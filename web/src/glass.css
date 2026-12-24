@@ -1,0 +1,275 @@
+/* Liquid glass (2026-12-23, Rylee: "the liquid glass through everything"). Loads after styles.css and calm.css, so taking
+   its import out of main.tsx puts the calm look back, as calm.css does for the look before it.
+
+   Two kinds of surface, so a long list still scrolls smoothly:
+   - Live glass floats over things that move (side panel, peek card, menus, dialogs, phone tab bar, Ask button). It blurs
+     what is under it. In Chromium glass.ts also bends it at the edge; WebKit (the Mac app, iPhone) has no bend, only blur.
+   - Still glass is part of the page (sidebar, cards, inputs). What is behind it is already soft and never moves, so a see-
+     through fill looks the same as a blur and costs nothing.
+   Words never depend on the blur: a browser can say it blurs and draw nothing. Every live pane carries a nearly solid
+   middle (--g-pane) and stays clear glass only at its rim, where there are no words.
+   Off for print, for "reduce transparency", for more contrast, and with <html data-glass="off">. */
+
+@property --lens { syntax: "*"; inherits: false; }
+
+:root, [data-theme="paper"] {
+  --g-live: linear-gradient(180deg, rgba(255,255,255,.74), rgba(247,249,255,.62));
+  --g-read: linear-gradient(180deg, rgba(255,255,255,.86), rgba(249,250,255,.78));      /* glass with paragraphs on it */
+  --g-pane: rgba(252,253,255,.90);                                                       /* laid on g-live or g-read behind words: 96% or more together */
+  --g-over: linear-gradient(180deg, rgba(255,255,255,.95), rgba(247,249,255,.91));       /* small controls over a map */
+  --g-menu: rgba(252,253,255,.96);                                                       /* a menu that opens on glass */
+  --g-still: linear-gradient(180deg, rgba(255,255,255,.80), rgba(255,255,255,.62));
+  --g-side: linear-gradient(180deg, rgba(255,255,255,.62), rgba(255,255,255,.40));
+  --g-ctl: linear-gradient(180deg, rgba(255,255,255,.90), rgba(255,255,255,.55));
+  --g-rim: inset 0 1px 0 #fff, inset 1px 0 0 rgba(255,255,255,.75), inset -1px 0 0 rgba(255,255,255,.55), inset 0 -1px 0 rgba(255,255,255,.65), inset 0 -10px 18px -16px rgba(61,83,230,.34), 0 0 0 .75px rgba(27,47,160,.15);
+  --g-drop: 0 1px 2px rgba(12,18,56,.05), 0 14px 34px -14px rgba(20,34,140,.24);
+  --g-lift: 0 2px 6px rgba(12,18,56,.07), 0 28px 70px -16px rgba(20,34,140,.38);
+  --g-blur: blur(22px) saturate(1.7);
+  --g-field: rgba(255,255,255,.72); --g-field-line: rgba(12,18,56,.17);
+  --g-on: rgba(27,47,196,.11);
+  --g-hold: rgba(250,251,255,.97); --g-band: rgba(236,240,253,.97);                      /* cells that stay put while a table slides under them */
+  --g-tint: linear-gradient(180deg, #3D53E6, #1B2FC4 55%, #1728A8);
+  --g-tint-rim: inset 0 1px 0 rgba(255,255,255,.55), inset 0 0 0 .75px rgba(255,255,255,.18), inset 0 -8px 12px -8px rgba(150,170,255,.65), 0 8px 18px -8px rgba(27,47,196,.60);
+  --g-scrim: rgba(12,18,56,.13);
+  --mute: #394166; --faint: #4C5479;     /* a step stronger than styles.css: quiet words also sit on the coloured light */
+}
+[data-theme="night"] {
+  --g-live: linear-gradient(180deg, rgba(46,54,108,.62), rgba(20,25,58,.60));
+  --g-read: linear-gradient(180deg, rgba(30,36,78,.82), rgba(15,19,45,.80));
+  --g-pane: rgba(20,25,56,.90); --g-over: linear-gradient(180deg, rgba(38,45,92,.95), rgba(20,25,58,.93));
+  --g-menu: rgba(27,32,68,.96);
+  --g-still: linear-gradient(180deg, rgba(38,45,92,.52), rgba(21,26,58,.52));
+  --g-side: linear-gradient(180deg, rgba(42,50,102,.46), rgba(18,22,52,.42));
+  --g-ctl: linear-gradient(180deg, rgba(157,169,255,.20), rgba(157,169,255,.08));
+  --g-rim: inset 0 1px 0 rgba(214,221,255,.34), inset 1px 0 0 rgba(214,221,255,.12), inset -1px 0 0 rgba(214,221,255,.08), inset 0 -1px 0 rgba(214,221,255,.14), inset 0 -14px 24px -18px rgba(120,138,255,.55), 0 0 0 .75px rgba(0,0,0,.5);
+  --g-drop: 0 16px 36px -16px rgba(0,0,0,.7);
+  --g-lift: 0 30px 80px -14px rgba(0,0,0,.85);
+  --g-field: rgba(9,11,26,.42); --g-field-line: rgba(190,200,255,.20);
+  --g-on: rgba(157,169,255,.17);
+  --g-hold: rgba(26,31,66,.97); --g-band: rgba(33,39,82,.97);
+  --g-tint: linear-gradient(180deg, #C6CEFF, #9DA9FF 55%, #8593F5);
+  --g-tint-rim: inset 0 1px 0 rgba(255,255,255,.8), inset 0 -8px 12px -8px rgba(255,255,255,.45), 0 8px 22px -8px rgba(120,138,255,.55);
+  --g-scrim: rgba(3,4,12,.38);
+  --mute: #BAC0E2; --faint: #A9B0D4; --red: #F77F6E;
+}
+
+@media screen {
+  /* ---------- the light behind the glass: the Passage ring, far out of focus. One fixed picture, never repainted ---------- */
+  html { background: var(--paper); }
+  body { background: transparent; }
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; transform: translateZ(0);
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-20 -20 140 140'%3E%3Cfilter id='b' x='-30%25' y='-30%25' width='160%25' height='160%25'%3E%3CfeGaussianBlur stdDeviation='3.4'/%3E%3C/filter%3E%3Cg fill='none' stroke='%234863FF' stroke-width='13' filter='url(%23b)'%3E%3Cpath stroke-opacity='.40' d='M90.61 34.41A43.5 43.5 0 1 1 65.59 9.39'/%3E%3Cpath stroke-opacity='.32' d='M28.66 52.62A21.5 21.5 0 1 1 47.38 71.34'/%3E%3C/g%3E%3C/svg%3E") no-repeat right -260px top -300px / 1180px 1180px,
+      radial-gradient(620px 760px at 0 100%, rgba(72,99,255,.30), transparent 72%),
+      radial-gradient(460px 460px at 0 0, rgba(125,146,255,.34), transparent 74%),
+      radial-gradient(900px 620px at 62% 108%, rgba(125,170,255,.26), transparent 72%), var(--paper); }
+  [data-theme="night"] body::before {
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-20 -20 140 140'%3E%3Cfilter id='b' x='-30%25' y='-30%25' width='160%25' height='160%25'%3E%3CfeGaussianBlur stdDeviation='3.4'/%3E%3C/filter%3E%3Cg fill='none' stroke='%233A50F0' stroke-width='13' filter='url(%23b)'%3E%3Cpath stroke-opacity='.62' d='M90.61 34.41A43.5 43.5 0 1 1 65.59 9.39'/%3E%3Cpath stroke-opacity='.46' d='M28.66 52.62A21.5 21.5 0 1 1 47.38 71.34'/%3E%3C/g%3E%3C/svg%3E") no-repeat right -260px top -300px / 1180px 1180px,
+      radial-gradient(620px 760px at 0 100%, rgba(40,62,220,.46), transparent 72%),
+      radial-gradient(460px 460px at 0 0, rgba(70,92,240,.34), transparent 74%),
+      radial-gradient(900px 620px at 62% 108%, rgba(36,70,200,.34), transparent 72%), var(--paper); }
+
+  /* ---------- live glass ---------- */
+  .panel, .peek, .modal, .drawer, .bd-dialog .bd-pick, .bd-dialog .prop { background: var(--g-read); border: 0; box-shadow: var(--g-rim), var(--g-lift); -webkit-backdrop-filter: var(--lens, var(--g-blur)); backdrop-filter: var(--lens, var(--g-blur)); }
+  /* The middle that keeps words readable with no blur, soft at its edge so the rim still shows glass. */
+  .panel, .modal, .drawer, .toast, .tabbar { isolation: isolate; } .modal { position: relative; }
+  :is(.panel, .modal, .drawer, .toast, .tabbar)::before { content: ""; position: absolute; inset: 16px; z-index: -1; border-radius: 12px; background: var(--g-pane); box-shadow: 0 0 10px 10px var(--g-pane); pointer-events: none; }
+  :is(.toast, .tabbar)::before { inset: 11px 14px; border-radius: 999px; box-shadow: 0 0 6px 7px var(--g-pane); }
+  .peek, .bd-dialog .bd-pick, .bd-dialog .prop { background: linear-gradient(var(--g-pane), var(--g-pane)), var(--g-read); }   /* these scroll, so the fill has to be their own */
+  .toast, .ask-fab { background: var(--g-live); border: 0; box-shadow: var(--g-rim), var(--g-drop); -webkit-backdrop-filter: var(--lens, var(--g-blur)); backdrop-filter: var(--lens, var(--g-blur)); }
+  .legend, .map-ctl .seg, .map-tools .seg { background: var(--g-over); border: 0; box-shadow: var(--g-rim), var(--g-drop); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); }
+  .panel-back, .modal-back { background: var(--g-scrim); }
+  .bd-dialog::backdrop { background: var(--g-scrim); }
+  .panel { top: 12px; right: 12px; bottom: 12px; border-radius: 26px; max-width: calc(100% - 24px); overflow: hidden; }
+  .modal { border-radius: 24px; }
+  .peek { border-radius: 20px; }
+  .peek-hero .imgbox, .peek-hero img, .peek-avatar { border-radius: 20px 20px 0 0; }
+  .peek-avatar { background: transparent; }
+  .peek-f { background: transparent; }
+  .toast { color: var(--ink); border-radius: 999px; padding: 12px 20px; font-weight: 560; }
+  .toast.stay { border-radius: 22px; }
+  .toast-x { border-color: var(--g-field-line); border-radius: 999px; }
+  .ask-fab { width: 48px; height: 48px; color: var(--accent); }
+  .ask-fab:hover { box-shadow: var(--g-rim), var(--g-lift); }
+  .ask-fab svg { width: 22px; height: 22px; }
+  .at-menu, .mode-m, .photo-menu, .mention-list, .dghost { background: var(--g-menu); border: 0; border-radius: 18px; box-shadow: var(--g-rim), var(--g-lift); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); }
+  .mode-m { background: linear-gradient(var(--g-hold), var(--g-hold)) var(--sheet); }   /* opens over words, often from inside a card */
+  .mode-m button { border-radius: 13px; } .mode-m button:hover, .mode-m button[aria-checked="true"], .mode-m button.on { background: var(--g-on); }
+  body:has(.panel) .ask-fab { visibility: hidden; }     /* else the panel's edge bends it into view */
+
+  /* ---------- still glass: sidebar and cards ---------- */
+  .app { --side: 254px; }
+  .app.side-min { --side: 82px; }
+  .side { top: 12px; height: calc(100vh - 24px); height: calc(100dvh - 24px); margin: 12px 0 12px 12px; border: 0; border-radius: 24px; padding: 14px 10px; background: var(--g-side); box-shadow: var(--g-rim), var(--g-drop); scrollbar-width: none; }
+  .side::-webkit-scrollbar { display: none; }
+  .side-ask { background: var(--g-ctl); border: 0; border-radius: 999px; height: 36px; padding: 0 12px; box-shadow: var(--g-rim); flex: none; }
+  .side-ask kbd { border: 0; padding: 0; }
+  .side-min .side-ask { width: 40px; height: 40px; }
+  .navlink { border-radius: 999px; padding: 0 12px; }
+  .side-min .navlink { padding: 0; }
+  .navlink.on { background: var(--g-ctl); box-shadow: var(--g-rim); }
+  .sidebar-h { padding-left: 12px; }
+  .brand { padding-left: 8px; }
+  .sheet { background: var(--g-still); border: 0; border-radius: 20px; box-shadow: var(--g-rim), var(--g-drop); }
+  .main .sheet.danger-zone { box-shadow: var(--g-rim), 0 0 0 1px color-mix(in srgb, #D93829 45%, transparent); }
+  .link-wait, .receipt, .prop { border-radius: 16px; }
+  .prop { background: var(--g-still); border-color: transparent; box-shadow: var(--g-rim), var(--g-drop); }   /* what waits for Confirm */
+  .banner { border-radius: 18px; padding-left: 16px; }
+  .kpis { border: 0; border-radius: 20px; background: var(--g-still); box-shadow: var(--g-rim), var(--g-drop); }
+  .datenav { border: 0; border-radius: 999px; background: var(--g-ctl); box-shadow: var(--g-rim); overflow: hidden; }
+  .composer { background: transparent; }
+  .tl, .wk { border: 0; border-radius: 20px; box-shadow: var(--g-rim), var(--g-drop); }
+  .jcard, .tray .sheet-h { background: transparent; }
+  .tray .sheet-h { background: var(--g-menu); border-radius: 20px 20px 0 0; }
+  table.log td.grp { background: var(--side-hover); }
+  /* Cards side by side line up: the gap meant for stacked cards pushed every one after the first down. */
+  .grid > .sheet + .sheet { margin-top: 0; }
+  .panel .sheet, .modal .sheet, .sheet .sheet { background: transparent; box-shadow: inset 0 0 0 1px var(--rule); border-radius: 14px; }
+
+  /* ---------- controls: capsules ---------- */
+  .btn, .btn.sm { border-radius: 999px; }
+  .btn:not(.ghost):not(.danger):not(.light), [data-theme="night"] .btn:not(.ghost):not(.danger):not(.light) { border: 0; background: var(--g-tint); box-shadow: var(--g-tint-rim); }
+  /* Inside a card a plain button is quiet (styles.css .sheet .btn), so it gets clear glass, not the blue. */
+  .btn.ghost, .sheet .btn:not(.ghost):not(.danger):not(.light):not(.primary) { border: 0; background: var(--g-ctl); box-shadow: var(--g-rim); }
+  .btn.ghost:hover, .sheet .btn:not(.ghost):not(.danger):not(.light):not(.primary):hover { background: var(--g-ctl); box-shadow: var(--g-rim), 0 6px 16px -8px rgba(27,47,196,.45); color: var(--accent); }
+  .input, .select { background-color: var(--g-field); border-color: var(--g-field-line); border-radius: 12px; }
+  .input.sm, .select.sm { border-radius: 10px; }
+  .listbar .input, .head .input { border-radius: 999px; padding-left: 14px; }
+  .seg { border: 0; border-radius: 999px; padding: 3px; background: var(--g-field); box-shadow: inset 0 0 0 1px var(--g-field-line); }
+  .seg button { border-radius: 999px; padding: 0 12px; }
+  .seg button.on { background: var(--g-ctl); box-shadow: var(--g-rim), 0 3px 8px -3px rgba(12,18,56,.28); }
+  .fchip { border-radius: 999px; background: var(--g-field); border-color: var(--g-field-line); }
+  .fchip.on { background: var(--ink); border-color: var(--ink); }
+  .home-try button { border: 0; background: var(--g-ctl); box-shadow: var(--g-rim); color: var(--ink); }
+  .home-try button:hover { color: var(--accent); }
+  .x { border-radius: 50%; }
+
+  /* ---------- Ask: the bar on Home and the box in the panel ---------- */
+  .home-ask, [data-theme="night"] .home-ask { border: 0; border-radius: 999px; min-height: 62px; padding: 0 12px 0 22px; background: var(--g-live); box-shadow: var(--g-rim), var(--g-lift); }
+  .home-ask:focus-within, [data-theme="night"] .home-ask:focus-within { box-shadow: var(--g-rim), 0 0 0 3px color-mix(in srgb, var(--accent) 34%, transparent), var(--g-lift); }
+  .home-ask .send { width: 40px; height: 40px; border-radius: 50%; }
+  .ask-box, [data-theme="night"] .ask-box { border: 0; border-radius: 26px; background: var(--g-ctl); box-shadow: var(--g-rim), var(--g-drop); }
+  .ask-box:focus-within { box-shadow: var(--g-rim), 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent), var(--g-drop); }
+  .ask-box .ask-send, .ask-box .ask-cam { width: 38px; height: 38px; border-radius: 50%; }
+  .ask-box .ask-cam { background: transparent; box-shadow: none; }
+  .ask-q { background: var(--g-on); border-radius: 20px 20px 6px 20px; padding: 10px 15px; }
+  .mode-b { border-radius: 999px; }
+
+  /* ---------- Home: the numbers and the two columns sit on glass ---------- */
+  .home-kpis { border: 0; border-radius: 24px; background: var(--g-still); box-shadow: var(--g-rim), var(--g-drop); overflow: hidden; }
+  .home-kpis .kpi-card, .home-kpis .kpi-card + .kpi-card { padding: 20px 22px; }
+  .home-cols { gap: 24px; }
+  .home-cols > .stack { gap: 24px !important; }
+  .home-cols .sect, .home-cols .sheet, .home-brief { background: var(--g-still); border-radius: 24px; padding: 18px 22px 10px; box-shadow: var(--g-rim), var(--g-drop); }
+  .home-brief { padding-bottom: 20px; }
+
+  /* ---------- the other screens ---------- */
+  /* Boxes a step inside the page: day cards, brief numbers, list pickers, pipeline cards, ways to connect. */
+  .daycard, .brief-stat, .calc-pick, .mail-way, .capbox:not(.compact), .crm-card, .fx-card, .fx-stops li, .fx-body section, .sm-legend, .sm-ask, .try-role, .try-sandbox, .wz-card, .op-prev { background: var(--g-still); border: 0; border-radius: 18px; box-shadow: var(--g-rim), 0 6px 18px -12px rgba(20,34,140,.30); }
+  .daycard:hover, .crm-card:hover, .fx-card:hover, .try-role:hover, .calc-pick:hover, .brief-stat:hover { box-shadow: var(--g-rim), var(--g-drop); }
+  .crm-card { border-radius: 14px; }
+  .daycard.today { box-shadow: var(--g-rim), 0 0 0 1.5px var(--ink); }
+  .calc-pick.on, .fx-card.on { box-shadow: var(--g-rim), 0 0 0 2px var(--accent); }
+  .capbox:not(.compact) { outline: 1.5px dashed var(--g-field-line); outline-offset: -9px; }
+  .calc-out, .act-note, .team-sum, .op-picked { background: var(--g-field); border-color: var(--g-field-line); border-radius: 14px; }
+  .drop { background: var(--g-field); border-color: var(--g-field-line); border-radius: 18px; }
+  .chip { border: 0; border-radius: 999px; background: var(--g-ctl); box-shadow: var(--g-rim); }
+  .chip:hover { background: var(--g-ctl); color: var(--accent); }
+  .sm-chips .chip.on { background: var(--g-tint); box-shadow: var(--g-tint-rim); }
+  .crm-col { background: var(--g-field); border-radius: 20px; box-shadow: inset 0 0 0 1px var(--g-field-line); }
+  .scan-cam { border-radius: 24px; }
+  .vis-menu { background: var(--g-menu); border: 0; border-radius: 18px; box-shadow: var(--g-rim), var(--g-lift); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); }
+
+  /* Calendar: one sheet of glass with thin lines, not 35 white tiles */
+  .cal { border: 0; border-radius: 22px; gap: 0; background: var(--g-still); box-shadow: var(--g-rim), var(--g-drop); }
+  .cal-wd { background: transparent; border-bottom: 1px solid var(--g-field-line); padding: 9px 10px; }
+  .cal-day { background: transparent; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .cal-day.out { background: var(--g-on); }
+  .cal-day.over { background: var(--blue-bg); }
+
+  /* Team: the list is the clearer pane, the conversation the thicker one */
+  .team { border: 0; border-radius: 24px; background: var(--g-still); box-shadow: var(--g-rim), var(--g-drop); }
+  .team-side { background: var(--g-on); border-color: var(--g-field-line); }
+  .ch { border-radius: 14px; } .ch:hover { background: var(--g-field); } .ch.on { background: var(--g-ctl); box-shadow: var(--g-rim); }
+
+  /* Tables that scroll both ways. The cells that stay put are nearly solid, or the row under them reads through. */
+  table.log th { background: var(--g-hold); }
+  table.log.bare th, .bare table.log th, .calm table.log th { background: transparent; }
+  .sheet table.log th:first-child { border-top-left-radius: 0; }
+  .tl, .wk { background: var(--g-still); }
+  .tl-hours, .tl-hours .corner, .tl-label, .wk thead th, .wk .ucol, .ro-h, .ro-name, .ro-foot, table.log.people-table td:first-child, table.log.people-table th:first-child { background: var(--g-hold); }
+  .tl-group, .tl-group > div:first-child, .wk .grp td, .wk td.grp, .ro-group, table.log tr.grp td { background: var(--g-band); }
+  .tl-track.down { background: repeating-linear-gradient(-45deg, transparent, transparent 6px, var(--g-on) 6px, var(--g-on) 12px); }
+  .ts-cell.st-draft, .ts-key.st-draft { background: var(--g-on); }
+
+  /* Maps: what floats over the picture is live glass; the panel beside it is a sheet */
+  .fx-side { background: var(--g-still); border: 0; border-radius: 24px; box-shadow: var(--g-rim), var(--g-drop); margin: 12px 12px 12px 12px; overflow: hidden; }
+  .fx-sheet { background: var(--g-hold); }
+  .fx-search .input, .fx-ctl .seg, .fx-locate, .fx-close, .sm-lchip, .maplibregl-popup-content, .maplibregl-ctrl-group, .maplibregl-ctrl-attrib { background: var(--g-over) !important; border: 0; box-shadow: var(--g-rim), var(--g-drop) !important; -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); }
+  .maplibregl-popup-content { background: linear-gradient(var(--g-pane), var(--g-pane)), var(--g-read) !important; border-radius: 18px !important; }
+  .maplibregl-popup-tip { opacity: .75; }
+  td.day-row { background: var(--g-band); }
+  @media (max-width: 860px) { table.cards tr:has(td[colspan]) { background: var(--g-band); } table.cards tr:has(td[colspan]) > td { background: transparent; } }   /* dates and customer names between rows */
+  [data-theme="night"] .ev.ev-expiry { color: #FFAE6B; }
+  .maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib a { color: var(--ink) !important; }
+  html[data-theme="night"] :is(.maplibregl-ctrl-icon, .maplibregl-ctrl-attrib-button) { filter: invert(1); }
+  .maplibregl-ctrl-group { border-radius: 14px; overflow: hidden; }
+  .fx-search .input { border-radius: 999px; padding-left: 16px; } .fx-search .input:focus { box-shadow: var(--g-rim), 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent) !important; }
+  .sm-lchip[aria-pressed="true"] { background: var(--g-tint) !important; color: var(--on-accent); box-shadow: var(--g-tint-rim) !important; }
+  .fx-hint { background: rgba(12,16,48,.88); box-shadow: inset 0 1px 0 rgba(214,221,255,.4), 0 14px 34px -14px rgba(0,0,0,.6); -webkit-backdrop-filter: blur(14px) saturate(1.6); backdrop-filter: blur(14px) saturate(1.6); }
+
+  /* The strip at the top (demo, test account, viewing as someone) */
+  .viewbar, .viewbar.test, .viewbar.guest { background: rgba(12,16,48,.95); border: 0; box-shadow: inset 0 -1px 0 rgba(157,169,255,.45); -webkit-backdrop-filter: blur(16px) saturate(1.7); backdrop-filter: blur(16px) saturate(1.7); }
+  .viewbar button { border-radius: 999px; }
+
+  /* Setup, sign-up and sign-in */
+  .wz, .wz-start, .auth, .book { background: transparent; }
+  .wz-top { background: var(--g-side); border: 0; margin: 12px 12px 0; border-radius: 999px; padding: 10px 20px; box-shadow: var(--g-rim), var(--g-drop); }
+  .wz-side { background: var(--g-still); border: 0; margin: 12px; border-radius: 24px; box-shadow: var(--g-rim), var(--g-drop); }
+  .wz-compose, [data-theme="night"] .wz-compose { border: 0; border-radius: 26px; background: var(--g-live); box-shadow: var(--g-rim), var(--g-lift); }
+  .wz-compose:focus-within { box-shadow: var(--g-rim), 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent), var(--g-lift); }
+  .wz-attach, .wz-send { border-radius: 50%; }
+  .wz-found { border-radius: 18px; background: var(--g-on); }
+  .wz-msg.owner { background: var(--g-on); border-radius: 20px 20px 6px 20px; }
+  .wz-choice.primary, .wz-choice.primary:hover:not(:disabled) { background: linear-gradient(180deg, #3D53E6, #1B2FC4 55%, #1728A8); border-radius: 24px; box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 0 0 .75px rgba(255,255,255,.18), inset 0 -14px 22px -14px rgba(150,170,255,.65), 0 18px 40px -18px rgba(27,47,196,.70); }
+  .auth-art { margin: 12px 0 12px 12px; height: calc(100vh - 24px); height: calc(100dvh - 24px); top: 12px; border-radius: 30px; box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 1px 0 0 rgba(255,255,255,.2), inset 0 -26px 40px -26px rgba(150,170,255,.75), 0 30px 70px -26px rgba(20,34,140,.55); }
+  .auth-form > .box[role="alert"] { background: var(--g-still); border-radius: 28px; padding: 28px; box-shadow: var(--g-rim), var(--g-lift); }   /* You no longer have access */
+  .auth-form .input, .auth-form .select { border-radius: 14px; } .auth-form .btn.block { border-radius: 999px; }
+
+  @media (max-width: 860px) {
+    /* A thicker fill on phones: they are the ones read outside in the sun. */
+    :root, [data-theme="paper"] { --g-live: linear-gradient(180deg, rgba(255,255,255,.80), rgba(248,250,255,.68)); --g-read: linear-gradient(180deg, rgba(255,255,255,.92), rgba(250,251,255,.88)); --g-still: linear-gradient(180deg, rgba(255,255,255,.88), rgba(255,255,255,.76)); }
+    [data-theme="night"] { --g-live: linear-gradient(180deg, rgba(42,50,102,.78), rgba(18,22,52,.78)); --g-read: linear-gradient(180deg, rgba(30,36,78,.90), rgba(15,19,45,.90)); --g-still: linear-gradient(180deg, rgba(38,45,92,.62), rgba(21,26,58,.62)); }
+    body::before, [data-theme="night"] body::before { background-size: 720px 720px, auto, auto, auto, auto; background-position: right -230px top -170px, 0 0, 0 0, 0 0, 0 0; }
+    html:not([data-theme="night"]) body::before { opacity: .72; }
+    .app, .app.side-min { grid-template-columns: 1fr; }
+    /* A wide blur this close to the bottom of the screen runs out of picture in Chromium and lets sharp words through. */
+    .tabbar { left: 12px; right: 12px; bottom: calc(10px + var(--safe-b)); height: 64px; padding: 5px; border: 0; border-radius: 999px; background: var(--g-live); box-shadow: var(--g-rim), var(--g-lift); -webkit-backdrop-filter: var(--lens, blur(8px) saturate(1.6)); backdrop-filter: var(--lens, blur(8px) saturate(1.6)); }
+    .tabbar a { border-radius: 999px; }
+    .tabbar a.on { background: var(--g-on); color: var(--accent); }
+    .main { padding-bottom: calc(var(--nav) + 48px + var(--safe-b)); }
+    .ask-fab { bottom: calc(var(--nav) + 24px + var(--safe-b)); right: 14px; }
+    .toast { bottom: calc(var(--nav) + 26px + var(--safe-b)); }
+    .panel { top: 6vh; left: 6px; right: 6px; bottom: calc(6px + var(--safe-b)); width: auto; max-width: none; border-radius: 28px; }
+    .home-cols .sect, .home-cols .sheet, .home-brief { padding: 16px 16px 8px; }
+    .home-kpis .kpi-card, .home-kpis .kpi-card + .kpi-card { padding: 16px; }
+    .home-cols, .home-cols > .stack { gap: 18px !important; }
+    .auth-art { margin: 10px 10px 0; height: auto; border-radius: 26px; }
+    .wz-top { margin: 8px 8px 0; border-radius: 22px; padding: 10px 14px; }
+    /* here it opens over the conversation, so it has to cover it */
+    .wz-side { margin: 8px; background: linear-gradient(var(--g-hold), var(--g-hold)) var(--sheet); }
+    .wz-parts-toggle { margin: 8px 8px 0; width: auto; border: 0; border-radius: 999px; background: var(--g-still); box-shadow: var(--g-rim); }
+    .fx-side { margin: 10px 0 0; }
+  }
+}
+
+/* ---------- plain surfaces: asked for by the system or by the person ---------- */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root, [data-theme="paper"], [data-theme="night"] { --g-live: var(--sheet); --g-pane: var(--sheet); --g-over: var(--sheet); --g-read: var(--sheet); --g-menu: var(--sheet); --g-still: var(--sheet); --g-side: var(--side-bg); --g-ctl: var(--sheet); --g-hold: var(--sheet); --g-band: var(--side-bg); --g-field: var(--sheet); --g-field-line: var(--field); --g-rim: 0 0 0 1px var(--field); --g-blur: none; --g-scrim: var(--scrim); }
+  html body::before, html[data-theme="night"] body::before { background: var(--paper); }
+}
+html[data-glass="off"] { --g-live: var(--sheet); --g-pane: var(--sheet); --g-over: var(--sheet); --g-read: var(--sheet); --g-menu: var(--sheet); --g-still: var(--sheet); --g-side: var(--side-bg); --g-ctl: var(--sheet); --g-hold: var(--sheet); --g-band: var(--side-bg); --g-field: var(--sheet); --g-field-line: var(--field); --g-rim: 0 0 0 1px var(--rule); --g-blur: none; --g-scrim: var(--scrim); }
+html[data-glass="off"] body::before { background: var(--paper) !important; }
+html[data-glass="off"] :is(.panel, .peek, .modal, .toast, .ask-fab, .tabbar) { --lens: none !important; }
+html[data-glass="off"] :is(.viewbar, .fx-hint) { background: #0C1238; -webkit-backdrop-filter: none; backdrop-filter: none; }

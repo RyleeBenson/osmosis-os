@@ -1,0 +1,118 @@
+// Standalone unit tests for worker/src/model-adapter.ts (OpenAI, Anthropic, and local Ollama /api/chat).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createRequire } from 'node:module';
+import { build as bundle } from 'esbuild';
+
+let M, srv, ollamaUrl, lastReq, mode = 'dict';
+
+before(async () => {
+  const r = await bundle({
+    stdin: {
+      contents: `export * from './worker/src/model-adapter';`,
+      resolveDir: process.cwd(),
+      loader: 'ts',
+    },
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'cjs',
+    packages: 'external',
+    logLevel: 'error',
+  });
+  const m = { exports: {} };
+  new Function('module', 'exports', 'require', r.outputFiles[0].text)(m, m.exports, createRequire(import.meta.url));
+  M = m.exports;
+
+  srv = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', d => { body += d; });
+    req.on('end', () => {
+      lastReq = { url: req.url, body: JSON.parse(body || '{}') };
+      if (mode === 'error') {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'boom' }));
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        message: {
+          role: 'assistant',
+          content: '<think>scratch</think>Checking now.',
+          tool_calls: mode === 'string'
+            ? [{ function: { name: 'lookup_job', arguments: '{"id":"J-100"}' } }]
+            : [{ id: 'tc1', function: { name: 'lookup_job', arguments: { id: 'J-100' } } }],
+        },
+        done_reason: 'stop',
+        prompt_eval_count: 140,
+        eval_count: 28,
+      }));
+    });
+  });
+  await new Promise(resolve => srv.listen(0, '127.0.0.1', resolve));
+  ollamaUrl = `http://127.0.0.1:${srv.address().port}`;
+});
+
+after(() => srv?.close());
+
+test('toOllama handles system, base64 images, tool history, skips web_search, and sets think/jsonMode', () => {
+  const req = M.toOllama('qwen3.5:9b', {
+    max_tokens: 1200,
+    system: [{ type: 'text', text: 'You are OSMO.' }],
+    tools: [
+      { type: 'web_search_20250305', name: 'web_search' },
+      { name: 'board', description: 'Read board', input_schema: { type: 'object', properties: {} } },
+    ],
+    messages: [
+      { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'data:image/png;base64,AAAA' } }, { type: 'text', text: 'Read this.' }] },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'u1', name: 'board', input: { date: '2026-12-24' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'u1', content: '{"jobs":4}' }] },
+    ],
+  }, { thinking: 'off', jsonMode: true });
+
+  assert.equal(req.think, false);
+  assert.equal(req.format, 'json');
+  assert.equal(req.tools.length, 1);
+  assert.deepEqual(req.messages[1].images, ['AAAA']);
+  assert.deepEqual(req.messages[3], { role: 'tool', content: '{"jobs":4}', tool_name: 'board' });
+});
+
+test('toOllama rejects raw PDF documents cleanly', () => {
+  assert.throws(() => M.toOllama('gemma4:12b', {
+    messages: [{ role: 'user', content: [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERi0=' } }] }],
+  }), /PDF documents directly/);
+});
+
+test('fromOllama normalizes dict and JSON-string tool args and flags broken JSON', () => {
+  const dictReply = M.fromOllama('gemma4:12b', {
+    message: { content: '<think>x</think>Ready.', tool_calls: [{ function: { name: 'add_job', arguments: { customer: 'Fairmeasure' } } }] },
+    done_reason: 'stop', prompt_eval_count: 80, eval_count: 15,
+  });
+  assert.equal(dictReply.content[0].text, 'Ready.');
+  assert.deepEqual(dictReply.content[1].input, { customer: 'Fairmeasure' });
+  const strReply = M.fromOllama('qwen3.5:9b', {
+    message: { content: '', tool_calls: [{ id: 'c9', function: { name: 'add_job', arguments: '{"customer":"ACME"}' } }] },
+    done_reason: 'stop',
+  });
+  assert.deepEqual(strReply.content[0].input, { customer: 'ACME' });
+  const broken = M.fromOllama('gemma4:e4b', {
+    message: { content: '', tool_calls: [{ id: 'bad1', function: { name: 'add_job', arguments: '{"cut' } }] },
+    done_reason: 'stop',
+  });
+  assert.equal(broken.stop_reason, 'max_tokens');
+  assert.deepEqual(broken.cut, ['bad1']);
+});
+
+test('ollamaCall works end-to-end against /api/chat', async () => {
+  mode = 'dict';
+  let r = await M.ollamaCall(ollamaUrl, 'qwen3.5:9b', { messages: [{ role: 'user', content: 'hi' }] }, { thinking: 'off' });
+  assert.equal(r.ok, true);
+  assert.equal(lastReq.url, '/api/chat');
+  assert.equal(lastReq.body.think, false);
+  mode = 'string';
+  r = await M.ollamaCall(ollamaUrl, 'gemma4:12b', { messages: [{ role: 'user', content: 'hi' }] });
+  assert.equal(r.ok, true);
+  mode = 'error';
+  r = await M.ollamaCall(ollamaUrl, 'gemma4:e4b', { messages: [{ role: 'user', content: 'hi' }] });
+  assert.equal(r.ok, false);
+});

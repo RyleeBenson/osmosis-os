@@ -1,0 +1,59 @@
+// Builds the same env the Cloudflare Worker had (bindings, endpoints, secrets from the environment) for Node on Azure.
+// Shared by the web server (server/main.ts) and the scheduled-job runner (server/jobs.ts).
+import fs from 'node:fs';
+import path from 'node:path';
+import { PgD1, emptyDb } from '../worker/src/db/pg';
+import { provisionSchema, dropSchema } from './schema';
+
+export function buildEnv() {
+  const need = (k: string) => { const v = process.env[k]; if (!v) throw new Error(`Missing env ${k}`); return v; };
+  const dbUrl = need('DATABASE_URL');
+  const db = new PgD1(dbUrl);
+  // Companies approved at sign-up: one small pool per company schema, made on first use.
+  const schemaPools = new Map<string, PgD1>();
+  const schemaDb = (schema: string) => {
+    let d = schemaPools.get(schema);
+    if (!d) { d = new PgD1(dbUrl, { schema, max: 3 }); schemaPools.set(schema, d); }
+    return d as any;
+  };
+  const root = path.resolve(process.env.STATIC_DIR ?? 'dist/client');
+  const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+
+  // Search engines may list the two front doors and nothing else: every other page is a company's own, or opened from a private link.
+  const FRONT = ['app.serviceroad.ca', 'demo.serviceroad.ca'], listed = (url: URL) => FRONT.includes(url.hostname) && url.pathname === '/';
+
+  // Same behaviour as Cloudflare's asset binding with single-page-application fallback.
+  const ASSETS = {
+    async fetch(req: Request) {
+      const url = new URL(req.url);
+      let file = path.join(root, decodeURIComponent(url.pathname));
+      if (!file.startsWith(root)) return new Response('Not found', { status: 404 });
+      if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+        // A build file that isn't here (an older or newer version's) is missing, not the app's page kept for a year.
+        if (url.pathname.startsWith('/assets/')) return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+        file = path.join(root, 'index.html');
+      }
+      const ext = path.extname(file);
+      const immutable = url.pathname.startsWith('/assets/');
+      return new Response(fs.readFileSync(file), { headers: { 'content-type': TYPES[ext] ?? 'application/octet-stream', 'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache', ...(ext === '.html' && !listed(url) ? { 'x-robots-tag': 'noindex' } : {}) } });
+    },
+  };
+
+  const env: any = {
+    DB: db, EXPLORER: emptyDb, ASSETS,
+    schemaDb, provisionSchema: (schema: string) => provisionSchema(db, schema),
+    dropSchema: async (schema: string) => { const d = schemaPools.get(schema); schemaPools.delete(schema); await d?.pool.end().catch(() => {}); await dropSchema(db, schema); },
+    // Second company database (the public demo company). Each company's companies.db_binding names its binding.
+    ...(process.env.DEMO_DATABASE_URL ? { DEMO: new PgD1(process.env.DEMO_DATABASE_URL) } : {}),
+    APP_URL: process.env.APP_URL ?? 'https://app.serviceroad.ca',
+    MAIL_FROM: process.env.MAIL_FROM ?? 'DoNotReply@mail.serviceroad.ca',
+    ACS_ENDPOINT: process.env.ACS_ENDPOINT ?? 'https://sr-solutions-acs.canada.communication.azure.com',
+    AI_ENDPOINT: process.env.AI_ENDPOINT ?? 'https://sr-solutions-ai.services.ai.azure.com',
+    AI_OPENAI_ENDPOINT: process.env.AI_OPENAI_ENDPOINT ?? 'https://sr-solutions-ai.openai.azure.com',
+    VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY ?? 'BOrhwIAZ73f6jjSv8IyAwQrLd7ZOiY6HkrJPmsZ4AXztBQmY-uWj9_NjNOvhviX8DshdJiW6RaiNnDt4_MTqNB8', // public key (same as wrangler.jsonc)
+    ACS_KEY: need('ACS_KEY'), AI_KEY: need('AI_KEY'), MAPS_KEY: need('MAPS_KEY'),
+    VAPID_PRIVATE_JWK: need('VAPID_PRIVATE_JWK'), ADMIN_CONTACT: need('ADMIN_CONTACT'),
+    ...Object.fromEntries(['SHARED_APPS', 'SHARED_YOUTUBE_ID', 'SHARED_YOUTUBE_SECRET', 'GOOGLE_AGENT_ID', 'GOOGLE_AGENT_SECRET', 'SHARED_GCAL_ID', 'SHARED_GCAL_SECRET', 'SHARED_TIKTOK_ID', 'SHARED_TIKTOK_SECRET', 'SHARED_META_ID', 'SHARED_META_SECRET', 'SEAT_MODELS', 'MCP_REGISTRY_TEST', 'AI_OVERFLOW', 'AI_LEAD', 'BUILDER_MODEL', 'BUILD_TOP', 'BUILDER_GROUP', 'STRIPE_WEBHOOK_BILLING', 'BILLING_LIVE_FROM', 'BILLING_ENFORCE', 'HALF_OFF_UNTIL', 'SIGNUP_DONE_URL', 'TRIAL_AI_USD', 'TRIAL_BUILD_CAD', 'FX_URL', 'SIGNUP_DAILY', 'BUILDER_IMAGE', 'BUILDER_REGION', 'BUILDER_TOKEN', 'BUILDER_CLIENT_ID', 'BUILDER_COMPANIES', 'OWN_AI_COMPANIES', 'LIVE_BROWSER_COMPANIES', 'AI_KEY_COMPANIES', 'FREE_ACCOUNTS', 'IDENTITY_ENDPOINT', 'IDENTITY_HEADER', 'ACS_SMS_FROM', 'ACS_SMS_ENDPOINT', 'ACS_SMS_KEY', 'SMSGATE_USER', 'SMSGATE_PASS', 'SMSGATE_URL', 'SMSGATE_SIGNING_KEY', 'SMS_WEBHOOK_KEY', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_NUMBER', 'TWILIO_FORWARD_TO', 'TWILIO_DEFAULT_COMPANY', 'TWILIO_GREETING', 'TWILIO_TEXTING', 'TWILIO_API_URL', 'PUBLIC_URL', 'MS_CLIENT_ID', 'MS_CLIENT_SECRET', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'MAIL_TOKEN_KEY', 'OUTSIDE_TEST_ORIGIN', 'OUTSIDE_TEST_KNOWN', 'MAIL_SEND', 'MAIL_INBOUND_KEY', 'MAIL_INBOUND_DOMAIN', 'TWILIO_RECEPTIONIST', 'TWILIO_RECEPTIONIST_OPENING', 'TWILIO_RECEPTIONIST_WHO', 'SANDBOX_DAILY', 'REALTIME_ENDPOINT', 'REALTIME_KEY', 'REALTIME_DEPLOYMENT', 'AIRCALL_API_ID', 'AIRCALL_API_TOKEN', 'AIRCALL_NUMBER_ID', 'AIRCALL_NUMBER', 'AIRCALL_WEBHOOK_TOKEN', 'AIRCALL_DEFAULT_COMPANY', 'AIRCALL_TEXTING', 'AIRCALL_API_URL', 'BLOB_SAS_URL', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_CONNECT', 'STRIPE_WEBHOOK_ACCOUNTS', 'STRIPE_LIVE', 'STRIPE_API_BASE'].map(k => [k, process.env[k]])),
+  };
+  return env;
+}

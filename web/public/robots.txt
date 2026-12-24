@@ -1,0 +1,3 @@
+# Pages search engines should leave out say so themselves (server/env.ts), which only works if they can be read.
+User-agent: *
+Disallow: /api/

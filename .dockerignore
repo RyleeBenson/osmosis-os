@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.wrangler
+.secrets
+data
+research
+*.log
+demo/out
+
+# written and removed by a running test suite
+dist/test-server-*
