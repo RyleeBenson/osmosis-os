@@ -25,6 +25,10 @@ Run your business in one shared workspace with **zero AI**, **your own OpenAI or
 | Managed audio/video transcription & Twilio phone/SMS/AI receptionist | Not included | Included on paid plans |
 | Managed hosting, TLS, email delivery & 35-day geo backups | Self-managed | Included (Canada, Azure) |
 
+## Cloud-only features & DIY alternatives
+
+See **[CLOUD_FEATURES_AND_ALTERNATIVES.md](CLOUD_FEATURES_AND_ALTERNATIVES.md)** for the full list of all 13 features excluded from OSMOSIS OS (hosted frontier AI, cloud builder/films, hosted web search, cloud screenshots & live browser, transcription, Twilio phone/SMS/AI receptionist, ad studio, Stripe Connect, shared OAuth shortcuts, managed hosting/backups, and regional data modules) plus third-party / self-hosted alternatives you can use at your own risk.
+
 ## Local model caveats (measured on Azure A100 with Ollama, Dec 2026)
 
 OSMOSIS OS ships `worker/src/model-adapter.ts` to translate requests and responses for local Ollama `/api/chat` (`gemma4:e4b`, `qwen3.5:9b`, `gemma4:12b`, `gemma4:26b`):
