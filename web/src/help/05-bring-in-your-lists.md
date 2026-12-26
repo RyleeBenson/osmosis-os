@@ -26,9 +26,9 @@ One at a time instead: **Fleet** → **+ Unit**, **People** → **+ Person**, or
 
 ## Your locations
 Shops, offices and warehouses are where people and vehicles start from. Drive times and suggestions measure from them, so each one needs an address.
-1. **Settings** → **Company** → **Places you work from**.
+1. **Settings** → **Company**, in the card named after your **Shops**, **Offices** or **Yards** (or **Places you work from**).
 2. Type a name (like "North shop") and an address or town.
-3. Click **Add place** (or **Add location**). If the place isn't found on the map, it's still added: use **Change** and try the town name.
+3. Click **Add location** (or **Add place**). If the place isn't found on the map, it's still added: use **Change** and try the town name.
 
 A location named in a fleet import is created for you too. Check it has a place on the map.
 
