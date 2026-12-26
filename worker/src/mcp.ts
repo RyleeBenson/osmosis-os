@@ -27,13 +27,14 @@ import { isAccess, type Access } from './ops/access';
 import { testOrigin } from './ops/outside';
 import { platformAudit } from './platform-audit';
 import { endGrants } from './own-ai-end';
-import { appAllowed, covers, KNOWN_APPS, LEVEL_WORDS, mostFor, NOT_OPEN, openTo, OWN_AI_ROLES, OWN_AI_VERSION, saveSettings, settingsOf, tooMany, within, type Grant, type Reach } from './ops/own-ai';
+import { appAllowed, covers, KNOWN_APPS, LEVEL_WORDS, mostFor, NOT_OPEN, openTo, OWN_AI_VERSION, saveSettings, settingsOf, tooMany, within, type Grant, type Reach } from './ops/own-ai';
 import { hasRoom } from './limits';
 
 const HOUR = 3600_000;
-import { dateGuide, energyFor, lookupsFor } from './ask';
+import { dateGuide, lookupsFor } from './ask';
+import { isOilfield } from './ops/words';
 import { brief } from './ops/agent-changes';
-import { AGENT, PRODUCT } from './brand.ts';
+import { PRODUCT } from './brand.ts';
 
 type C = Context<{ Bindings: Env; Variables: any }>;
 const ASK_MS = 15 * 60_000, CODE_MS = 2 * 60_000, ACCESS_MS = 3600_000, REFRESH_MS = 30 * 86400_000;
@@ -275,7 +276,7 @@ async function build(c: C, g: Grant, st: Awaited<ReturnType<typeof standing>>, h
     async () => text(JSON.stringify(on ? { company: st.company, signed_in_as: st.who, role: st.role, today, dates: dateGuide(today, meta.company.timezone), timezone: meta.company.timezone, access: words, access_means: LEVEL_WORDS[level].says, open: at } : { company: st.company, available: false, why })));
   if (!on) return s;
 
-  const energy = await energyFor(meta.settings, () => ask('/api/explore/me'));
+  const energy = isOilfield(meta.settings);
   for (const l of lookupsFor(st.role, policy.areas ?? [], energy)) s.registerTool(l.name, { title: l.title, description: l.description, inputSchema: fromJsonSchema(l.input_schema), annotations: { readOnlyHint: true, openWorldHint: false } }, async (a: any) => {
     try { const d = await l.look(ask, a ?? {}, today); await note(l.name, l.title, a, 'look'); let to = ''; try { to = l.link?.(a ?? {}) ?? ''; } catch { /* no page for it */ } return text(to.startsWith('/') ? `${d}\n\nOpen in ${PRODUCT}: ${at}${to}` : d); }
     catch (e) { await note(l.name, l.title, a, 'look', '', (e as Error).message); return text(`Not available: ${(e as Error).message}`, true); }

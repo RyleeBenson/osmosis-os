@@ -66,8 +66,6 @@ export const SCREENS: [string, Screen[]][] = [
     { to: '/ads', label: 'Ad drafts', d: 'The AI drafts an ad from facts you approved; you publish it', perm: 'ads' },
   ]],
   ['Oilfield', [
-    { to: '/roads', label: 'Roads and addresses', d: 'Find an address, and road conditions on today’s routes' },
-    { to: '/sales', label: 'Market', d: 'New well licences and spuds, operators and facilities', perm: 'ops.read' },
   ]],
 ];
 const ALL = new Map(SCREENS.flatMap(s => s[1]).map(x => [x.to, x]));
@@ -75,7 +73,7 @@ export const screenOf = (to: string) => ALL.get(to);
 /** What turning on an area of Ops puts on the menu. */
 export const areaScreens = (area: string) => [...ALL.values()].filter(x => x.area === area).map(x => x.to);
 /** What a kind of work starts with beyond the core. Oilfield tools go to oilfield companies and nobody else. */
-export const INDUSTRY_SCREENS: Record<string, string[]> = { oilfield: ['/roads', '/sitemap', '/calculators'], rentals: ['/rentals', '/stock'], shop: ['/stock'] };
+export const INDUSTRY_SCREENS: Record<string, string[]> = { oilfield: ['/sitemap', '/calculators'], rentals: ['/rentals', '/stock'], shop: ['/stock'] };
 
 /** Does this company have the short menu? */
 export const shortMenu = (m: MenuPrefs) => Array.isArray(m?.on);

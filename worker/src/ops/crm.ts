@@ -1,6 +1,5 @@
-// CRM: who to call (ranked from public AER/Petrinex activity near the locations), the pipeline, every sales touch,
+// Sales: the pipeline, every sales touch,
 // and the weekly sales report. Numbers come from records; the AI only writes the summary of those numbers.
-import { isOilfield } from './words';
 import { withoutStrays } from './sums.ts';
 import { Hono, type Context } from 'hono';
 import { keepVersion } from './versions';
@@ -9,7 +8,6 @@ import type { Env, User } from '../env';
 import { logEvent } from './timeline';
 import { localToday } from './sample';
 import { addDays } from './rules';
-import { km } from './suggest';
 import { claude, newMeter } from '../ai';
 import { isKeyTrouble } from '../company-ai';
 import { sendEmail, shell, esc } from '../email';
@@ -22,43 +20,6 @@ const KINDS = ['call', 'email', 'meeting', 'visit', 'quote', 'note'];
 const str = typed;
 const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 const now = () => new Date().toISOString();
-const RADIUS_KM = 160;
-
-/** Ranked operators with recent activity within reach of the locations. */
-async function prospects(t: Tenant) {
-  if (!isOilfield(t.settings)) return { yards: [], list: [] };   // public Alberta drilling records: oilfield companies only
-  const db = t.db; const today = localToday(t.company.timezone); const since = addDays(today, -45);
-  const yards = (await db.prepare('SELECT * FROM yards WHERE lat IS NOT NULL').all<any>()).results;
-  if (!yards.length) return { yards: [], list: [] };
-  const near = (lat: number, lon: number) => yards.some(y => km(y, { lat, lon }) <= RADIUS_KM);
-  const bb = { s: Math.min(...yards.map(y => y.lat)) - 1.5, n: Math.max(...yards.map(y => y.lat)) + 1.5, w: Math.min(...yards.map(y => y.lon)) - 2.4, e: Math.max(...yards.map(y => y.lon)) + 2.4 };
-  const [lic, sp, fac, customers, opps, touches] = await Promise.all([
-    db.prepare('SELECT UPPER(licensee) op, lat, lon, issued_date d, well_name, field FROM licences WHERE issued_date>=? AND lat IS NOT NULL').bind(since).all<any>().then(r => r.results),
-    db.prepare("SELECT UPPER(licensee) op, lat, lon, activity_at d, contractor||' '||rig rig, well_name FROM spuds WHERE activity_at>=? AND lat IS NOT NULL").bind(since).all<any>().then(r => r.results),
-    db.prepare("SELECT UPPER(operator) op, COUNT(*) n FROM facilities WHERE status='ACTIVE' AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? GROUP BY 1 HAVING COUNT(*)>=5").bind(bb.s, bb.n, bb.w, bb.e).all<any>().then(r => r.results),
-    db.prepare('SELECT id,name,UPPER(operator_key) k FROM customers').all<any>().then(r => r.results),
-    db.prepare("SELECT id,stage,UPPER(operator_key) k FROM opportunities WHERE stage NOT IN ('lost')").all<any>().then(r => r.results),
-    db.prepare(`SELECT o.operator_key k, MAX(a.at) last FROM sales_activities a JOIN opportunities o ON o.id=a.opportunity_id GROUP BY 1`).all<any>().then(r => r.results),
-  ]);
-  const m = new Map<string, any>();
-  const get = (op: string) => m.get(op) ?? (m.set(op, { operator: op, licences: 0, spuds: 0, rigs: new Set<string>(), facilities: 0, latest: '', wells: [] as string[] }), m.get(op));
-  for (const r of lic) if (near(r.lat, r.lon)) { const o = get(r.op); o.licences++; o.latest = r.d > o.latest ? r.d : o.latest; if (o.wells.length < 3) o.wells.push(`${r.well_name} (licensed ${r.d})`); }
-  for (const r of sp) if (near(r.lat, r.lon)) { const o = get(r.op); o.spuds++; o.rigs.add(r.rig); o.latest = r.d.slice(0, 10) > o.latest ? r.d.slice(0, 10) : o.latest; if (o.wells.length < 3) o.wells.push(`${r.well_name} spudded ${r.d.slice(0, 10)} by ${r.rig}`); }
-  // Facility counts use the whole box; good enough to show who already has a big installed base nearby.
-  for (const f of fac) { const o = m.get(f.op); if (o) o.facilities = f.n; else if (f.n >= 60) get(f.op).facilities = f.n; }
-  const list = [...m.values()].map(o => {
-    const cu = customers.find(c => c.k && c.k === o.operator);
-    const op = opps.find(x => x.k === o.operator);
-    const score = Math.round(o.licences * 3 + o.spuds * 4 + o.rigs.size * 5 + Math.min(40, o.facilities * 0.08));
-    const why = [o.spuds && `${o.spuds} well${o.spuds > 1 ? "s" : ""} spudded`, o.rigs.size && `${o.rigs.size} rig${o.rigs.size > 1 ? 's' : ''} working`, o.licences && `${o.licences} new licence${o.licences > 1 ? "s" : ""}`, o.facilities && `${o.facilities} active facilities in the area`].filter(Boolean).join(' · ');
-    return { operator: o.operator, licences: o.licences, spuds: o.spuds, rigs: o.rigs.size, facilities: o.facilities, latest: o.latest, wells: o.wells, score, why, customer: cu ? { id: cu.id, name: cu.name } : null, opportunity: op ?? null, lastTouch: touches.find(x => x.k?.toUpperCase() === o.operator)?.last ?? null };
-  }).filter(o => o.score > 0).sort((a, b) => b.score - a.score).slice(0, 60);
-  return { yards: yards.map(y => y.name), radius: RADIUS_KM, since, list };
-}
-
-const pretty = (op: string) => op.toLowerCase().replace(/\b([a-z])/g, s => s.toUpperCase()).replace(/\b(Inc|Ltd|Corp|Ulc)\b\.?/gi, m => m[0].toUpperCase() + m.slice(1).toLowerCase()).replace(/\s+(Inc|Ltd|Corp|Ulc)\.?$/i, '').trim();
-
-crm.get('/prospects', async c => { need(c, 'crm'); return c.json(await prospects(c.get('tenant'))); });
 
 crm.get('/', async c => {
   const t = need(c, 'crm'); const db = t.db; const today = localToday(t.company.timezone);
@@ -83,7 +44,7 @@ crm.get('/', async c => {
 
 crm.post('/opportunities', async c => {
   const t = need(c, 'crm'); const b = await c.req.json<any>();
-  const name = str(b.name, 120) || (b.operator_key ? pretty(b.operator_key) : '');
+  const name = str(b.name, 120);
   if (!name) throw new Error('Name the opportunity.');
   const cust = b.customer_id || (b.operator_key ? (await t.db.prepare('SELECT id FROM customers WHERE UPPER(operator_key)=?').bind(str(b.operator_key, 120).toUpperCase()).first<any>())?.id : null) || null;
   const id = nid('op');
@@ -141,15 +102,16 @@ export async function weeklyNumbers(t: Tenant, end?: string) {
     db.prepare(`SELECT stage, COUNT(*) n, COALESCE(SUM(value),0) v FROM opportunities WHERE stage NOT IN ('won','lost') GROUP BY 1`).all<any>().then(r => r.results),
   ]);
   const jobs = await db.prepare(`SELECT COUNT(*) n, COUNT(DISTINCT customer_id) customers FROM jobs WHERE req_date>=? AND req_date<? AND status<>'cancelled'`).bind(from, to).first<any>();
-  const p = await prospects(t);
-  return { from, to, activitiesByRep: acts, stageMoves: moved, newOpportunities: created, won, lost, openPipeline: open, openPipelineTotal: { n: open.reduce((s: number, x: any) => s + Number(x.n), 0), v: open.reduce((s: number, x: any) => s + Number(x.v), 0) }, jobsDone: jobs, topUncontactedProspects: p.list.filter(x => !x.customer && !x.opportunity).slice(0, 5).map(x => ({ operator: pretty(x.operator), why: x.why, latest: x.latest })) };
+  // Who to call next: the open deals whose next step is due this week or already late, the oldest first.
+  const due = (await db.prepare(`SELECT name, next_step, next_date, owner FROM opportunities WHERE stage NOT IN ('won','lost') AND next_date IS NOT NULL AND next_date<=? ORDER BY next_date LIMIT 10`).bind(addDays(to, 7)).all<any>()).results;
+  return { from, to, activitiesByRep: acts, stageMoves: moved, newOpportunities: created, won, lost, openPipeline: open, openPipelineTotal: { n: open.reduce((s: number, x: any) => s + Number(x.n), 0), v: open.reduce((s: number, x: any) => s + Number(x.v), 0) }, jobsDone: jobs, dueToCall: due };
 }
 async function writeReport(env: Env, t: Tenant) {
   const n = await weeklyNumbers(t);
   const meter = newMeter();
   let text = '';
   try {
-    const r = await claude(env, meter, 'sr-haiku', { max_tokens: 4000, system: `You write the weekly sales report for ${companyContext(t.company.name, t.settings)}. Use ONLY the JSON numbers given; never invent a name, figure or event, and never add figures up: the totals are there. Sections: Headline (one sentence), Pipeline, Activity by person, Won / lost, Who to call next (from topUncontactedProspects, with the reason given). Short bullets, plain words, no preamble. If a section has no data say so in one line.`, messages: [{ role: 'user', content: JSON.stringify(n) }] });
+    const r = await claude(env, meter, 'sr-haiku', { max_tokens: 4000, system: `You write the weekly sales report for ${companyContext(t.company.name, t.settings)}. Use ONLY the JSON numbers given; never invent a name, figure or event, and never add figures up: the totals are there. Sections: Headline (one sentence), Pipeline, Activity by person, Won / lost, Who to call next (from dueToCall: the next step and its date). Short bullets, plain words, no preamble. If a section has no data say so in one line.`, messages: [{ role: 'user', content: JSON.stringify(n) }] });
     text = withoutStrays(r.content.filter((x: any) => x.type === 'text').map((x: any) => x.text).join('').trim(), n).text;
   } catch (e) { text = `The AI summary is unavailable right now (${(e as Error).message.slice(0, isKeyTrouble(e) ? 300 : 80)}). The numbers below are complete.`; }
   return { numbers: n, text, cost: meter.usd };
@@ -159,7 +121,7 @@ crm.post('/report/write', async c => { need(c, 'crm'); return c.json(await write
 crm.post('/report/email', async c => {
   const t = need(c, 'crm'); const u = c.get('user');
   const r = await writeReport(c.env, t);
-  await sendEmail(c.env, [u.email], `Weekly sales report · ${r.numbers.from} to ${r.numbers.to}`, shell('Weekly sales report', `<p style="white-space:pre-wrap;margin:0">${esc(r.text)}</p><p style="font-size:12px;color:#5D6589">Written by AI (GPT-6 Luna, Claude Haiku if busy) from the CRM and AER records only.</p>`), r.text);
+  await sendEmail(c.env, [u.email], `Weekly sales report · ${r.numbers.from} to ${r.numbers.to}`, shell('Weekly sales report', `<p style="white-space:pre-wrap;margin:0">${esc(r.text)}</p><p style="font-size:12px;color:#5D6589">Written by AI (GPT-6 Luna, Claude Haiku if busy) from your own records only.</p>`), r.text);
   return c.json({ sent: u.email });
 });
 
@@ -175,7 +137,7 @@ export async function mondaySalesReport(env: Env, t: Tenant) {
 }
 export type { Context };
 
-/** SAMPLE pipeline built from the real AER prospect list: invented stages, values and calls, all flagged sample. */
+/** SAMPLE pipeline: invented companies, stages, values and calls, all flagged sample. */
 export async function seedSampleCrm(t: Tenant) {
   const db = t.db;
   await db.batch([db.prepare('DELETE FROM sales_activities WHERE sample=1'), db.prepare('DELETE FROM opportunities WHERE sample=1')]);

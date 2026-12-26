@@ -5,7 +5,6 @@ import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, toastErr } from '../ui';
 import { useMeta, can, addDays, dayLabel, hm, typeLabel, isCrew, roleWord } from '../ops';
 import { cacheDrafts, openTicket, OutboxBar } from './Tickets';
-import { RoadReport } from './Roads';
 import { cacheSafety, flhaDone, MyJourney } from './Safety';
 import { ClockCard } from './Field';
 import { Pretrip, shrink } from '../pretrip';
@@ -82,7 +81,6 @@ export default function Sheets({ date: initial }: { date?: string }) {
                     {x.jnotes && <><dt>Notes</dt><dd className="small">{x.jnotes}</dd></>}
                     {x.access_notes && <><dt>Access</dt><dd className="small">{x.access_notes}</dd></>}
                   </dl>
-                  {x.job_id && date === meta.today && <RoadReport jobId={x.job_id} compact />}
                   {fieldUi && x.job_id && <FieldActions x={x} today={date === meta.today} onDone={reload} onPretrip={() => setPretrip(x)} onBreakdown={() => setBreakdown(x)} />}
                 </div>
               ))}

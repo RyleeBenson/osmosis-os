@@ -16,7 +16,7 @@ const pretty = (op: string) => op.toLowerCase().replace(/\b([a-z])/g, s => s.toU
 
 export default function Crm() {
   const { meta } = useMeta();
-  const [tab, setTab] = useState<'pipeline' | 'prospects' | 'activity' | 'report'>((new URLSearchParams(location.search).get('tab') as any) || 'pipeline');
+  const [tab, setTab] = useState<'pipeline' | 'activity' | 'report'>((new URLSearchParams(location.search).get('tab') as any) || 'pipeline');
   const [d, setD] = useState<any>(null);
   const [sel, setSel] = useState<any>(null);
   const load = () => api('/api/ops/crm').then(setD).catch(e => toastErr(e.message));
@@ -27,7 +27,7 @@ export default function Crm() {
     <>
       <div className="head">
         <div><h1>Sales pipeline</h1></div>
-        <div className="seg">{(['pipeline', 'prospects', 'activity', 'report'] as const).map(k => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); history.replaceState(null, '', `/sales/pipeline?tab=${k}`); }}>{{ pipeline: 'Pipeline', prospects: 'Who to call', activity: 'Activity', report: 'Weekly report' }[k]}</button>)}</div>
+        <div className="seg">{(['pipeline', 'activity', 'report'] as const).map(k => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); history.replaceState(null, '', `/sales/pipeline?tab=${k}`); }}>{{ pipeline: 'Pipeline', activity: 'Activity', report: 'Weekly report' }[k]}</button>)}</div>
       </div>
       {d && <div className="kpis">
         <div className="kpi"><b>{money(d.stats.openValue)}</b><span>open pipeline · {d.stats.open} deals</span></div>
@@ -36,7 +36,6 @@ export default function Crm() {
         <div className="kpi"><b>{d.stats.touchesWeek}</b><span>sales touches · 7 days</span></div>
       </div>}
       {tab === 'pipeline' && (!d ? <Skeleton rows={8} /> : <Pipeline d={d} onOpen={setSel} reload={load} />)}
-      {tab === 'prospects' && <Prospects onAdded={() => { load(); toast('Added to the pipeline.'); }} />}
       {tab === 'activity' && (!d ? <Skeleton rows={8} /> : <Activity d={d} reload={load} />)}
       {tab === 'report' && <Report />}
       {sel && <OppPanel opp={sel} onClose={() => setSel(null)} onSaved={() => { setSel(null); load(); }} />}
@@ -68,36 +67,6 @@ function Pipeline({ d, onOpen, reload }: { d: any; onOpen: (o: any) => void; rel
           </div>
         );
       })}
-    </div>
-  );
-}
-
-function Prospects({ onAdded }: { onAdded: () => void }) {
-  const [p, setP] = useState<any>(null);
-  const [q, setQ] = useState('');
-  const load = () => api('/api/ops/crm/prospects').then(setP);
-  useEffect(() => { load(); }, []);
-  async function add(x: any) {
-    try { await api('/api/ops/crm/opportunities', { method: 'POST', json: { operator_key: x.operator, source: 'aer', next_step: 'First call', notes: `AER activity: ${x.why}. ${x.wells.join('; ')}` } }); onAdded(); load(); } catch (e: any) { toastErr(e.message); }
-  }
-  if (!p) return <Skeleton rows={10} />;
-  const list = p.list.filter((x: any) => !q || x.operator.toLowerCase().includes(q.toLowerCase()));
-  return (
-    <div className="sheet scroll-x">
-      <div className="sheet-h"><h2>Most active operators within {p.radius} km of {p.yards.map((y: string) => y.replace(/ yard$/, '')).join(', ')}</h2><input className="input" style={{ maxWidth: 200 }} placeholder="Search…" value={q} onChange={e => setQ(e.target.value)} /></div>
-      <table className="log">
-        <thead><tr><th>Operator</th><th>Why now</th><th className="n">Score</th><th>Latest</th><th>Status</th><th /></tr></thead>
-        <tbody>{list.map((x: any) => (
-          <tr key={x.operator}>
-            <td><b>{pretty(x.operator)}</b><div className="tiny"><Link to={`/operators/${encodeURIComponent(x.operator)}`} className="mute">AER detail</Link></div></td>
-            <td className="small">{x.why}{x.wells[0] && <div className="tiny mute">{x.wells[0]}</div>}</td>
-            <td className="n"><b>{x.score}</b></td>
-            <td className="small">{x.latest || '—'}</td>
-            <td>{x.customer ? <Link to={`/customers/${x.customer.id}`}><span className="pill green">Customer</span></Link> : x.opportunity ? <span className={`pill ${STAGE[x.opportunity.stage]?.tone}`}>{STAGE[x.opportunity.stage]?.label}</span> : <span className="pill amber">Not contacted</span>}{x.lastTouch && <div className="tiny mute">last touch {x.lastTouch.slice(0, 10)}</div>}</td>
-            <td className="n">{!x.customer && !x.opportunity && <button className="btn sm" onClick={() => add(x)}>Add</button>}</td>
-          </tr>))}</tbody>
-      </table>
-      <div className="sheet-b tiny mute">Score = new licences ×3 + wells spudded ×4 + rigs working ×5 + installed facilities nearby. Source: AER ST1 and ST49 daily files (last 45 days) and the Petrinex facility list.</div>
     </div>
   );
 }
@@ -181,7 +150,6 @@ function OppPanel({ opp, onClose, onSaved }: { opp: any; onClose: () => void; on
           <div className="field"><label>Owner</label><input className="input" value={f.owner} onChange={e => setF({ ...f, owner: e.target.value })} /></div>
           <div className="two"><div className="field"><label>Next step</label><input className="input" value={f.next_step} onChange={e => setF({ ...f, next_step: e.target.value })} /></div><div className="field"><label>By</label><input className="input" type="date" value={f.next_date} onChange={e => setF({ ...f, next_date: e.target.value })} /></div></div>
           <div className="field"><label>Notes</label><textarea className="input" value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} /></div>
-          {opp.operator_key && <Link to={`/operators/${encodeURIComponent(opp.operator_key)}`} className="small">See their AER licences, spuds and facilities</Link>}
         </div>
         <div className="panel-f"><span className="sp" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save}>Save</button></div>
       </div>

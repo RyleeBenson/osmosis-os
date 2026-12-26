@@ -36,7 +36,7 @@ export async function ensureServiceDemo(env: Env, reload = false) {
     let base: any = {}; try { base = JSON.parse(nb?.settings || '{}'); } catch { /* none */ }
     for (const k of ['demoAnchor', 'booking', 'profile', 'brand', 'details', 'logo', 'industry', 'guestDemo', 'pay', 'wizard', 'setupHidden']) delete base[k];
     if (base.experimentalViews?.on) base.experimentalViews = { ...base.experimentalViews, by: 'Casey Morin' };
-    const settings = { ...base, presentation: true, guestDemo: true, industry: 'service', menu: { hidden: ['/roads'], order: [] }, profile: PROFILE, details: DETAILS, setupHidden: true, teamLock: true };
+    const settings = { ...base, presentation: true, guestDemo: true, industry: 'service', menu: { hidden: [], order: [] }, profile: PROFILE, details: DETAILS, setupHidden: true };
     const schema = `co_${hex(6)}`;
     await env.provisionSchema(schema);
     await env.DB.batch([

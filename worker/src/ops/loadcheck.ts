@@ -7,7 +7,6 @@
 // - Suggest: what went out on past jobs like this one (same site, same customer, same kind of vehicle), with what is
 //   in and on the shelf now. Every reason comes from a record. The AI can also read the job's scope and pick from
 //   the company's own equipment and stock; those are marked as AI suggestions. Office adds each one by hand.
-import type { Env } from '../env';
 import { keepVersion } from './versions';
 import { need, can, companyContext, type Tenant, isCrew } from './tenant';
 import { loadout, loadoutFor, clashesFor } from './loadout';
@@ -15,7 +14,7 @@ import { logEvent } from './timeline';
 import { notifyDispatch } from '../sms';
 import { claude, newMeter } from '../ai';
 import { isImageDataUrl, fileBase64 } from '../files';
-import { saveAttachments, attachmentsFor, attachmentFile, filesOf, dropFiles } from './attach';
+import { saveAttachments, attachmentsFor, attachmentFile } from './attach';
 import { utcToLocal } from './safety';
 import { PRODUCT } from '../brand.ts';
 

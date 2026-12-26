@@ -2,12 +2,11 @@
 // "Set up your company" checklist on the owner's Home. Company details, areas on/off and the time zone are saved
 // through PATCH /api/ops/settings (routes.ts). Permissions are enforced here with need().
 import { keepVersion } from './versions';
-import { deskWork, isOilfield } from './words';
+import { deskWork } from './words';
 import { Hono } from 'hono';
 import type { Env } from '../env';
 import { need, type Tenant } from './tenant';
 import { logEvent } from './timeline';
-import { parseLsd, lsdLocation, fmtLsd } from './roads';
 import { standardCode } from './unitneeds';
 import { licenceClasses } from './rules';
 import { typed, words } from '../asktext';
@@ -24,15 +23,10 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 
 export interface Place { label: string; lat: number; lon: number; source: string }
 
-/** Up to 5 places for an address, town or, for an oilfield company, legal land location (LSD). LSDs use the Alberta Township System layer. An address is looked
+/** Up to 5 places for an address or a town. It is looked
  *  up in the country it names, else the company's own; the whole world only when that finds nothing, because every country has a
  *  Main Street. Azure Maps "Get Search Address" 1.0: countrySet limits the search to those countries, and is left out for all. */
 export async function findPlaces(env: Env, q: string, country = 'CA'): Promise<Place[]> {
-  const lsd = parseLsd(q);
-  if (lsd) {
-    const p = await lsdLocation(lsd);
-    return p ? [{ label: fmtLsd(lsd), lat: p.lat, lon: p.lon, source: 'Alberta Township System' }] : [];
-  }
   if (!env.MAPS_KEY) return [];
   const look = async (only: string): Promise<Place[]> => {
     const u = `${env.MAPS_URL || 'https://atlas.microsoft.com'}/search/address/json?api-version=1.0${only && `&countrySet=${only}`}&limit=5&query=${encodeURIComponent(q)}&subscription-key=${env.MAPS_KEY}`;
@@ -64,6 +58,11 @@ async function yardBody(c: any, b: any) {
   return { name, address, lat, lon };
 }
 
+/** Every location on the map: directions links start at the nearest one. Any role may read it. */
+setup.get('/yards', async c => {
+  const t = c.get('tenant') as Tenant;
+  return c.json({ yards: (await t.db.prepare('SELECT id, name, lat, lon FROM yards WHERE lat IS NOT NULL ORDER BY name').all<any>()).results });
+});
 setup.post('/yards', async c => {
   const t = need(c, 'fleet.write');
   const y = await yardBody(c, await c.req.json<any>());

@@ -103,7 +103,7 @@ export function waysFor(env: Env, t: Tenant, id: string, kind: ToolKind, name: s
   else if (kind === 'payments') out.push(ask(name));
   else if (kind === 'spreadsheet') out.push({ ...moveOver(name, ['customers', 'people', 'units']), text: `Pick ${id === 'google-sheets' ? 'the sheet by its link, or download it as Excel,' : 'the file'} and bring over customers, people or vehicles. You check every column before anything is added. Your spreadsheet is not changed.` });
   else if (kind === 'crm') out.push(moveOver(name, ['customers']), ask(name));
-  else if (id === 'fieldcap') out.push({ key: 'open', to: '/settings', label: 'Upload the work order export', text: 'FieldCap work orders come in from its CSV export, on the Settings page.' }, moveOver(name, ['customers', 'people', 'units']), ask(name));
+  else if (id === 'fieldcap') out.push({ key: 'open', to: '/finance/fieldcap', label: 'Upload the work order export', text: 'FieldCap work orders come in from its CSV export, under Finance.' }, moveOver(name, ['customers', 'people', 'units']), ask(name));
   else if (kind === 'field') out.push(moveOver(name, ['customers', 'people', 'units']), ask(name));
   else if (kind === 'gps') out.push(moveOver(name, ['units']), ask(name));
   else if (kind === 'cards') out.push({ key: 'open', to: '/connections', off: sand, label: 'Upload a statement', text: `Download the statement as CSV and upload it under Connections. Charges are matched to people, vehicles and jobs, so do this once those are in ${PRODUCT}.` }, ask(name));

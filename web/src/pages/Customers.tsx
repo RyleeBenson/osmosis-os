@@ -1,9 +1,9 @@
 // Customers with their sites, contacts, jobs and one timeline.
 import { EditedMark } from '../history';
 import { useEffect, useState } from 'react';
-import { api, fmtInt } from '../api';
+import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, typeLabel, JOB_STATUS, oil } from '../ops';
+import { useMeta, can, typeLabel, JOB_STATUS } from '../ops';
 import { Timeline, KV, SampleTag } from '../entity';
 import { Conversation } from '../conversation';
 import { JobForm } from './Jobs';
@@ -19,7 +19,7 @@ export default function Customers() {
   const [d, setD] = useState<any>(null);
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
-  const [f, setF] = useState({ name: '', operator_key: '', msa_status: 'none' });
+  const [f, setF] = useState({ name: '', msa_status: 'none' });
   const [health, setHealth] = useState<Record<string, any>>({});
   useEffect(() => { api('/api/ops/customers').then(setD); if (can(meta, 'crm')) api('/api/ops/accounts/health').then(r => setHealth(Object.fromEntries(r.accounts.map((h: any) => [h.customer_id, h])))).catch(() => {}); }, []);
   if (!meta) return null;
@@ -35,7 +35,6 @@ export default function Customers() {
       </div>
       {adding && <div className="sheet sheet-b row wrap" style={{ marginBottom: 14, gap: 8 }}>
         <input className="input" style={{ flex: 2, minWidth: 180 }} aria-label="Customer name" placeholder="Customer name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
-        {oil() && <input className="input" style={{ flex: 2, minWidth: 180 }} aria-label="AER licensee name, optional" placeholder="AER licensee name, if they are an oil and gas operator (optional)" value={f.operator_key} onChange={e => setF({ ...f, operator_key: e.target.value })} />}
         <select className="select" aria-label="Master service agreement" style={{ flex: 1, minWidth: 130 }} value={f.msa_status} onChange={e => setF({ ...f, msa_status: e.target.value })}><option value="none">No service agreement</option><option value="pending">Agreement pending</option><option value="signed">Agreement signed</option></select>
         <button className="btn" onClick={add} disabled={!f.name.trim()}>Add</button>
       </div>}
@@ -45,7 +44,7 @@ export default function Customers() {
             <thead><tr><th>Customer</th><th>service agreement</th>{Object.keys(health).length > 0 && <th>Health</th>}<th className="n">Sites</th><th className="n">Open jobs</th><th className="n">All jobs</th><th>Last job</th></tr></thead>
             <tbody>{rows.map((c: any) => (
               <tr key={c.id} className="click" onClick={() => go(`/customers/${c.id}`)}>
-                <td><NameLink to={`/customers/${c.id}`}><b>{c.name}</b></NameLink>{c.operator_key && <div className="tiny mute">{c.operator_key}</div>}</td>
+                <td><NameLink to={`/customers/${c.id}`}><b>{c.name}</b></NameLink></td>
                 <td><span className={`pill ${MSA[c.msa_status]?.tone}`}>{MSA[c.msa_status]?.label}</span></td>
                 {Object.keys(health).length > 0 && <td>{health[c.id] ? <><span className={`pill ${HEALTH[health[c.id].status][1]}`}>{HEALTH[health[c.id].status][0]}</span>{health[c.id].reasons[0] && <div className="tiny mute">{health[c.id].reasons[0]}</div>}</> : null}</td>}
                 <td className="n">{c.sites}</td><td className="n">{c.open_jobs}</td><td className="n">{c.jobs}</td><td className="small">{c.last_job ?? '—'}</td>
@@ -63,14 +62,14 @@ export function CustomerPage({ id }: { id: string }) {
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState('');
   const [newJob, setNewJob] = useState(false);
-  const [site, setSite] = useState({ facility_id: '', name: '', lsd: '' });
+  const [site, setSite] = useState({ name: '', lsd: '' });
   const load = () => api(`/api/ops/customers/${id}`).then(setD).catch(e => setErr(e.message));
   useEffect(() => { load(); }, [id]);
   if (err) return <div className="empty"><h1>{err}</h1><Link to="/customers">Back to customers</Link></div>;
   if (!d || !meta) return <Skeleton rows={8} />;
   const c = d.customer, write = can(meta, 'customers.write');
   const open = d.jobs.filter((j: any) => !['complete', 'ticketed', 'invoiced', 'cancelled'].includes(j.status));
-  async function addSite() { try { await api(`/api/ops/customers/${c.id}/sites`, { method: 'POST', json: site }); setSite({ facility_id: '', name: '', lsd: '' }); toast('Site added.'); load(); } catch (e: any) { toastErr(e.message); } }
+  async function addSite() { try { await api(`/api/ops/customers/${c.id}/sites`, { method: 'POST', json: site }); setSite({ name: '', lsd: '' }); toast('Site added.'); load(); } catch (e: any) { toastErr(e.message); } }
   return (
     <>
       <div className="ent-head">
@@ -80,7 +79,6 @@ export function CustomerPage({ id }: { id: string }) {
           <div className="mute small" style={{ marginTop: 4 }}>{d.open_count ?? open.length} open job{(d.open_count ?? open.length) === 1 ? '' : 's'} · {d.job_count ?? d.jobs.length} total · {d.sites.length} sites{c.rate_note ? ` · ${c.rate_note}` : ''}</div>
         </div>
         <div className="row wrap noprint">
-          {c.operator_key && <Link to={`/operators/${encodeURIComponent(c.operator_key)}`} className="btn ghost sm">AER activity</Link>}
           {can(meta, 'quotes') && <button className="btn ghost sm" onClick={async () => { try { const r = await api('/api/ops/quotes', { method: 'POST', json: { customer_id: c.id, title: 'New quote' } }); go(`/quotes/${r.id}`); } catch (e: any) { toastErr(e.message); } }}>+ Quote</button>}
 {can(meta, 'admin') && <button className="btn ghost sm" onClick={async () => { if (!confirm(`Remove ${c.name}? This is for a record added by mistake. One with history stays, and you will be told why.`)) return; try { await api(`/api/ops/customers/${c.id}`, { method: 'DELETE' }); toast(`${c.name} removed.`); go('/customers'); } catch (e: any) { toastErr(e.message); } }}>Remove</button>}
           {can(meta, 'jobs.write') && <button className="btn sm" onClick={() => setNewJob(true)}>+ Job</button>}
@@ -105,24 +103,18 @@ export function CustomerPage({ id }: { id: string }) {
           <Timeline events={d.timeline} entity="customer" id={c.id} onAdded={load} title="Everything with this customer" />
         </div>
         <div className="stack" style={{ gap: 14 }}>
-          {d.market && <div className="grid g3" style={{ gap: 8 }}>
-            <div className="sheet stat" style={{ padding: '10px 12px' }}><div className="eyebrow">Licences</div><div className="v" style={{ fontSize: 22 }}>{fmtInt(d.market.licences)}</div><div className="d">AER ST1 loaded</div></div>
-            <div className="sheet stat" style={{ padding: '10px 12px' }}><div className="eyebrow">Spuds</div><div className="v" style={{ fontSize: 22 }}>{fmtInt(d.market.spuds)}</div><div className="d">AER ST49</div></div>
-            <div className="sheet stat" style={{ padding: '10px 12px' }}><div className="eyebrow">Facilities</div><div className="v" style={{ fontSize: 22 }}>{fmtInt(d.market.facilities)}</div><div className="d">Petrinex</div></div>
-          </div>}
           <div className="sheet">
             <div className="sheet-h"><h2>Sites</h2><span className="tiny mute">{d.sites.length}</span></div>
             <table className="log"><tbody>{d.sites.map((s: any) => (
-              <tr key={s.id}><td><Link className="small" to={placeTo('site', s.id)}><b>{s.name}</b></Link><div className="tiny mono mute">{s.lsd}{s.facility_id ? ` · ${s.facility_id}` : ''}</div></td><td className="n">{s.lat != null && <Directions small lat={s.lat} lon={s.lon} />}{can(meta, 'admin') && <button className="btn ghost sm" style={{ marginLeft: 6 }} aria-label={`Remove site ${s.name}`} onClick={async () => { if (!confirm(`Remove the site ${s.name}? A site a job, work order or quote uses stays.`)) return; try { await api(`/api/ops/sites/${s.id}`, { method: 'DELETE' }); toast(`${s.name} removed.`); load(); } catch (e: any) { toastErr(e.message); } }}>Remove</button>}</td></tr>))}</tbody></table>
+              <tr key={s.id}><td><Link className="small" to={placeTo('site', s.id)}><b>{s.name}</b></Link><div className="tiny mono mute">{s.lsd}</div></td><td className="n">{s.lat != null && <Directions small lat={s.lat} lon={s.lon} />}{can(meta, 'admin') && <button className="btn ghost sm" style={{ marginLeft: 6 }} aria-label={`Remove site ${s.name}`} onClick={async () => { if (!confirm(`Remove the site ${s.name}? A site a job, work order or quote uses stays.`)) return; try { await api(`/api/ops/sites/${s.id}`, { method: 'DELETE' }); toast(`${s.name} removed.`); load(); } catch (e: any) { toastErr(e.message); } }}>Remove</button>}</td></tr>))}</tbody></table>
             {write && <div className="sheet-b row wrap" style={{ gap: 6, borderTop: '1px solid var(--rule-2)' }}>
-              {oil() && <input className="input" style={{ flex: 1, minWidth: 140 }} placeholder="Petrinex facility ID" value={site.facility_id} onChange={e => setSite({ ...site, facility_id: e.target.value })} />}
-              <input className="input" style={{ flex: 1, minWidth: 120 }} placeholder="or name + address" value={site.name} onChange={e => setSite({ ...site, name: e.target.value })} />
-              <button className="btn sm" onClick={addSite} disabled={!site.facility_id && !site.name}>Add site</button>
-              {oil() && <div className="tiny mute" style={{ width: '100%' }}>A facility ID (e.g. ABBT0012345) fills in the name, address and GPS from Petrinex.</div>}
+              <input className="input" style={{ flex: 1, minWidth: 120 }} aria-label="Site name" placeholder="Site name" value={site.name} onChange={e => setSite({ ...site, name: e.target.value })} />
+              <input className="input" style={{ flex: 2, minWidth: 160 }} aria-label="Address, optional" placeholder="Address (optional)" value={site.lsd} onChange={e => setSite({ ...site, lsd: e.target.value })} />
+              <button className="btn sm" onClick={addSite} disabled={!site.name.trim()}>Add site</button>
             </div>}
           </div>
           <AccountCards customerId={c.id} contacts={d.contacts} sites={d.sites} onChange={load} />
-          <div className="sheet"><div className="sheet-h"><h2>Account</h2></div><KV rows={[['AER name', oil() ? c.operator_key || null : null], ['Rates', c.rate_note || null], ['Billing email', c.billing_email || null], ['Notes', c.notes ? <span className="small">{c.notes}</span> : null]]} /></div>
+          <div className="sheet"><div className="sheet-h"><h2>Account</h2></div><KV rows={[['Rates', c.rate_note || null], ['Billing email', c.billing_email || null], ['Notes', c.notes ? <span className="small">{c.notes}</span> : null]]} /></div>
         </div>
       </div>
       {newJob && <JobForm date={meta.today} customerId={c.id} onClose={() => setNewJob(false)} onSaved={(jid) => { setNewJob(false); go(`/jobs/${jid}`); }} />}

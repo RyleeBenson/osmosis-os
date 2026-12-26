@@ -1,7 +1,6 @@
 // Accounts: the people at each customer or prospect, follow-up tasks with reminders, email filed against the
 // account automatically, account health from the records, and a cited "next step" the AI suggests (a person
 // decides whether it becomes a task).
-import { isOilfield } from './words';
 import { Hono, type Context } from 'hono';
 import { keepVersion } from './versions';
 import { companyContext, demoMembers, need, can, DEFAULT_SETTINGS, isClosed, type Tenant } from './tenant';
@@ -12,7 +11,7 @@ import { addDays, daysBetween } from './finance';
 import { claude, newMeter } from '../ai';
 import { pushToUser } from '../push';
 import { companyDb } from '../db/companies';
-import { checkAttachments, saveAttachments, attachmentsFor, attachmentFile, filesOf, dropFiles } from './attach';
+import { checkAttachments, saveAttachments, attachmentsFor, attachmentFile } from './attach';
 import { typed, words } from '../asktext';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
@@ -247,7 +246,7 @@ accounts.get('/health', async c => {
   const t = need(c, 'crm');
   const all = await healthAll(t);
   const rank = { at_risk: 0, watch: 1, healthy: 2, new: 3 };
-  return c.json({ accounts: all.sort((a, b) => rank[a.status] - rank[b.status] || b.revenue90 - a.revenue90), method: 'Revenue: work orders (and FieldCap imports) before GST, last 90 days against the 90 before. At risk: two or more of revenue down 30%, disputes, invoices over 60 days late, no sales contact in 30 days, no work booked since a recent job.' });
+  return c.json({ accounts: all.sort((a, b) => rank[a.status] - rank[b.status] || b.revenue90 - a.revenue90), method: 'Revenue: work orders (and imported ones) before GST, last 90 days against the 90 before. At risk: two or more of revenue down 30%, disputes, invoices over 60 days late, no sales contact in 30 days, no work booked since a recent job.' });
 });
 accounts.get('/health/:id', async c => {
   const t = need(c, 'crm');
@@ -279,10 +278,9 @@ accounts.post('/health/:id/next', async c => {
   const t = need(c, 'crm'); const db = t.db; const today = localToday(t.company.timezone);
   const [h] = await healthAll(t, c.req.param('id')); if (!h) throw new Error('Customer not found');
   const cu = await db.prepare('SELECT id, name, operator_key FROM customers WHERE id=?').bind(h.customer_id).first<any>();
-  const [acts, contacts, market, tasks] = await Promise.all([
+  const [acts, contacts, tasks] = await Promise.all([
     db.prepare(`SELECT a.kind, a.at, a.summary FROM sales_activities a WHERE a.customer_id=? ORDER BY a.at DESC LIMIT 8`).bind(cu.id).all<any>().then(r => r.results),
     db.prepare(`SELECT id, name, role, last_touch FROM contacts WHERE customer_id=?`).bind(cu.id).all<any>().then(r => r.results),
-    cu.operator_key && isOilfield(t.settings) ? db.prepare(`SELECT well_name, activity_at, contractor, rig FROM spuds WHERE UPPER(licensee)=? AND activity_at >= ? ORDER BY activity_at DESC LIMIT 6`).bind(cu.operator_key.toUpperCase(), addDays(today, -45)).all<any>().then(r => r.results).catch(() => [] as any[]) : Promise.resolve([] as any[]),
     db.prepare(`SELECT title, due_date FROM tasks WHERE customer_id=? AND done_at='' ORDER BY due_date LIMIT 5`).bind(cu.id).all<any>().then(r => r.results).catch(() => [] as any[]),
   ]);
   const sources: { ref: string; label: string; url: string }[] = [];
@@ -294,7 +292,6 @@ accounts.post('/health/:id/next', async c => {
     recent_activity: acts.map((a: any) => ({ kind: a.kind, at: a.at.slice(0, 10), summary: a.summary.slice(0, 200) })), activity_ref: ref('Sales activity', `/customers/${cu.id}`),
     contacts: contacts.map((k: any) => ({ id: k.id, name: k.name, role: k.role, last_touch: k.last_touch?.slice(0, 10) || null })),
     open_follow_ups: tasks,
-    ...(isOilfield(t.settings) ? { drilling_last_45_days: market.map((m: any) => ({ well: m.well_name, spudded: m.activity_at.slice(0, 10), rig: `${m.contractor ?? ''} ${m.rig ?? ''}`.trim() })), drilling_ref: market.length ? ref('AER spuds (ST49)', cu.operator_key ? `/operators/${encodeURIComponent(cu.operator_key)}` : '/sales') : null } : {}),
   };
   let out: any = null;
   try {

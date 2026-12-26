@@ -274,7 +274,7 @@ export async function loadSample(db: D1Database, today: string, actor: string, p
           ops.push(db.prepare('INSERT INTO bookings (id,unit_id,job_id,kind,start_at,end_at,note,created_by,sample,created_at) VALUES (?,?,?,?,?,?,?,?,1,?)').bind(bid, u.id, id, 'job', a, b, '', actor, now));
           for (const c of crewIds) ops.push(db.prepare('INSERT INTO crew (booking_id,person_id,role) VALUES (?,?,?)').bind(bid, c.person_id, c.role));
           const names = crewIds.map(c => people.find(p => p.id === c.person_id)!.name).join(', ');
-          evts.push({ kind: 'booked', title: `${u.unit_no} booked on ${job.number}${names ? ` with ${names}` : ''}`, body: `${a.replace('T', ' ')} → ${b.slice(11)} · ${cu.name}`, actor: 'Dispatch', at: new Date(Date.parse(d + 'T12:00:00Z') - (2 + R() * 20) * 3600_000).toISOString(), sample: true,
+          evts.push({ kind: 'booked', title: `${u.unit_no} booked on ${job.number}${names ? ` with ${names}` : ''}`, body: `${a.replace('T', ' ')} → ${b.slice(11)} · ${cu.name}`, actor: 'Office', at: new Date(Date.parse(d + 'T12:00:00Z') - (2 + R() * 20) * 3600_000).toISOString(), sample: true,
             links: [['job', id], ['unit', u.id], ['customer', cu.id], ...crewIds.map(c => ['person', c.person_id] as ['person', string])] });
           booked++;
         }

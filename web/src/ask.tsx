@@ -49,7 +49,7 @@ const OILFIELD: Record<string, string[]> = {
   owner: ['What needs a decision from me today?', 'Which vehicles lost money last month, and why?', "Who hasn't paid us?", 'Build a standby tracker the teams can fill in', 'Which jobs this week have no vehicle yet?', "What's due back this week?"],
   dispatcher: ['Which jobs today still need a vehicle?', 'Which hydrovacs are free tomorrow?', 'Who can run a picker on Thursday?', 'What vehicles are due for service this week?'],
   office: ['Which jobs are complete but not ticketed?', 'Who has certificates expiring this month?', 'What do we have booked this week?'],
-  sales: ['Who should I call this week and why?', 'What deals have follow-ups overdue?', 'Which operators are spudding the most wells near Drayton Valley?'],
+  sales: ['Who should I call this week and why?', 'What deals have follow-ups overdue?', 'Which quotes are still waiting on an answer?'],
   field: ['Start my timesheet', "I'm on this job", "What's my day tomorrow?", 'Which vehicle am I on today and where is the site?', 'End my day'],
   customer: ['What do I have booked this week?', 'Which vehicle is coming tomorrow?', 'Show my recent work orders'],
 };

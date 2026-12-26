@@ -7,9 +7,9 @@ import { onTheRoad, say, vw } from './ops';
 /** The side menu's groups, for the owner's order inside each one. */
 export const MENU_GROUPS: [string, [string, string][]][] = [
   ['Every day', [['/home', 'Home'], ['/board', 'Board'], ['/jobs', 'Jobs'], ['/fleet', 'Fleet'], ['/people', 'People'], ['/customers', 'Customers'], ['/calendar', 'Calendar'], ['/team', 'Team'], ['/files', 'Files'], ['/alerts', 'Alerts'], ['/pages', 'Pages'], ['/sitemap', 'Site map']]],
-  ['On the job', [['/capture', 'Capture'], ['/records', 'Records'], ['/safety', 'Safety'], ['/roads', 'Roads and addresses'], ['/scan', 'Scan parts'], ['/stock', 'Equipment and stock'], ['/calculators', 'Calculators'], ['/agents', 'Team agents'], ['/rentals', 'Rentals']]],
+  ['On the job', [['/capture', 'Capture'], ['/records', 'Records'], ['/safety', 'Safety'], ['/scan', 'Scan parts'], ['/stock', 'Equipment and stock'], ['/calculators', 'Calculators'], ['/agents', 'Team agents'], ['/rentals', 'Rentals']]],
   ['Office', [['/tickets', 'Work orders'], ['/sheets', 'Day sheets'], ['/timesheets', 'Timesheets'], ['/renewals', 'Renewals'], ['/live', 'Live location'], ['/calls', 'Calls and voicemail'], ['/inbox', 'Inbox'], ['/invoices', 'Invoices'], ['/finance', 'Finance'], ['/spend', 'Spend'], ['/scheduled', 'Scheduled reports']]],
-  ['Sales', [['/tasks', 'Follow-ups'], ['/quotes', 'Quotes'], ['/ads', 'Ad drafts'], ['/sales/pipeline', 'Pipeline'], ['/sales', 'Market']]],
+  ['Sales', [['/tasks', 'Follow-ups'], ['/quotes', 'Quotes'], ['/ads', 'Ad drafts'], ['/sales/pipeline', 'Pipeline']]],
   ['Bottom of the menu', [['/dash', 'Dashboard'], ['/connections', 'Connections']]],
 ];
 const DEFAULT = MENU_GROUPS.flatMap(g => g[1].map(i => i[0]));
@@ -32,5 +32,5 @@ export function addable(meta: { permissions: string[]; settings: any }, admin: b
   const s = meta.settings, oil = vw().oil;   // picked oilfield only (2026-12-19)
   return SCREENS.filter(([name]) => name !== 'Oilfield' || oil).map(([name, list]) => [say(name), list.map(x => ({ ...x, label: say(x.label), d: say(x.d) })).filter(x =>
     (!x.perm || meta.permissions.includes(x.perm) || (admin && !!x.area && !!s.areasOff?.includes(x.area)))
-    && !(x.to === '/agents' && !s.aiSeats) && !(x.to === '/sales' && (!oil || !admin)))] as const).filter(g => g[1].length);
+    && !(x.to === '/agents' && !s.aiSeats))] as const).filter(g => g[1].length);
 }

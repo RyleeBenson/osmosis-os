@@ -4,7 +4,7 @@ import { Costs } from './Capture';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, useSession, toastErr } from '../ui';
-import { useMeta, can, dayLabel, oil, roleGroup, vw, cap } from '../ops';
+import { useMeta, can, dayLabel, oil, vw, cap } from '../ops';
 import { JobForm } from './Jobs';
 import { ToolsSheet } from './Tools';
 import { LinkedSheet } from './LinkTools';
@@ -63,7 +63,7 @@ export function Connections() {
                   <span className={`pill ${tone}`}>{label}</span>
                   <div className="row wrap" style={{ gap: 6, justifyContent: 'flex-end' }}>
                     {p.how === 'file' && p.live && k === 'cards' && <label className="btn sm">{busy === p.id ? 'Importing…' : 'Upload statement'}<input type="file" accept=".csv,text/csv" hidden onChange={e => e.target.files?.[0] && upload(p, e.target.files[0])} /></label>}
-                    {p.id === 'fieldcap' && <Link to="/settings" className="btn sm">Upload export</Link>}
+                    {p.id === 'fieldcap' && <Link to="/finance/fieldcap" className="btn sm">Upload export</Link>}
                     {p.kind !== 'email' && (p.how === 'oauth' || p.how === 'api_key' || p.how === 'forward') && <button className="btn sm ghost" onClick={() => openAsk(`We use ${p.name}. Set up the closest thing that works in ${PRODUCT} today.`)}>Set up what works now</button>}
                     {p.demo && (p.kind === 'email' ? p.status === 'off' : p.status !== 'demo') && <button className="btn sm ghost" disabled={!!busy} onClick={() => demo(p)}>{busy === p.id ? 'Loading…' : 'Try with demo data'}</button>}
                     {(p.kind === 'email' ? p.demo_on : p.status !== 'off') && <button className="btn sm ghost" onClick={() => off(p)}>{p.kind === 'email' && p.status !== 'demo' ? 'Remove demo data' : 'Turn off'}</button>}
@@ -110,7 +110,7 @@ export const SENDCOPY = {
 const FWDSTEPS: [string, string][] = [
   ['Outlook / Microsoft 365', 'Settings, Mail, Forwarding: turn on forwarding to this address and keep a copy. An admin may need to allow forwarding outside the company.'],
   ['Gmail / Google Workspace', `Settings, See all settings, Forwarding and POP/IMAP: add this address, enter the code Google sends (it shows in the ${PRODUCT} inbox), then forward a copy.`],
-  ['Anything else', 'Add a forwarding rule on dispatch@ or office@ that sends a copy here.'],
+  ['Anything else', 'Add a forwarding rule on info@ or office@ that sends a copy here.'],
 ];
 
 /** Shown before any mailbox is connected, and again on one connected under older wording. Nothing is read before Agree. */

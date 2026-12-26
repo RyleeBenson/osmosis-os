@@ -12,9 +12,9 @@ import { EVENTS } from './ops/alerts';
 import type { Hono } from 'hono';
 import { companyContext } from './ops/tenant';
 import { isOilfield, kindWord, makesFor, ownWords, PLAIN, plainFacts } from './ops/words';
-import { ENERGY_TOOLS, type Energy } from './energy/lookups';
+import { ENERGY_TOOLS } from './energy/lookups';
 import { INTERNAL_HEADER, INTERNAL_TOKEN } from './internal';
-import type { Env, User } from './env';
+import type { User } from './env';
 import { AI_BUSY, claude, newMeter, cacheable, type AiModel } from './ai';
 import { fromHere, isKeyTrouble } from './company-ai';
 import { myComputer } from './ops/computers';
@@ -25,8 +25,6 @@ import { readAttached } from './askfiles';
 import { atLine } from './ops/records';
 import { TOOL_FACTS, TOOL_KINDS } from './ops/tools';
 import { hollow } from './ops/hollow';
-import { overtimeWords } from './ops/overtime';
-import { teamHours } from './ops/teamhours';
 import { askLinks, sentLately, namesLink, outsideHow, outsideLook, outsidePrepare } from './ops/outside';
 import { sharedApp, withShared } from './ops/shared-apps';
 import { findServices, type Service } from './ops/find-service';
@@ -36,10 +34,8 @@ import { AGENT, PRODUCT } from './brand.ts';
 import { WORK_DEF, workOutMath, numbersRead, strayAmounts, saysTotal, wasRead } from './ops/sums.ts';
 
 type Call = (path: string) => Promise<any>;
-/** The energy pack, for a company in that trade only. Its market side is off in Team mode (docs/history/TIERS-PLAN.md). */
-export const energyFor = async (settings: any, me: () => Promise<any>): Promise<Energy> => !isOilfield(settings) ? '' : (await me().catch(() => ({ mode: 'market' }))).mode === 'team' ? 'field' : 'all';
 // A tool is one app API call (path) or a few of them (run), always made with the asker's sign-in.
-export interface Tool { area?: string; /** Part of the energy pack (../energy): 'market' ones need its market data too. */ energy?: 'field' | 'market'; name: string; description: string; input_schema: any; path?: (a: any) => string; run?: (call: Call, a: any, today: string) => Promise<any>; roles: string[]; compact?: (d: any, a?: any) => any; link?: (a: any) => string }
+export interface Tool { area?: string; /** Part of the energy pack (../energy): only a company in that trade is offered it. */ energy?: boolean; name: string; description: string; input_schema: any; path?: (a: any) => string; run?: (call: Call, a: any, today: string) => Promise<any>; roles: string[]; compact?: (d: any, a?: any) => any; link?: (a: any) => string }
 /** Lookups that come back with only the team member's own jobs and days when a team sign-in asks (ops/scope.ts). */
 const OWN_ONLY = new Set(['board', 'calendar', 'day_sheets', 'work_orders', 'timesheets']);
 const ALL = ['owner', 'dispatcher', 'office', 'field', 'supervisor', 'sales', 'manager'];
@@ -223,11 +219,11 @@ const TOOLS: Tool[] = [
 // ---- owner answers: dates, voice, tool guide and the answer card ------------------------------------------------
 /** Lookups that come with the energy pack (../energy): offered only to a company whose kind of work is oilfield service. */
 TOOLS.push(...ENERGY_TOOLS);
-/** One rule for who may use a lookup, for Ask and for people's own AI: their role, the areas the owner leaves on for them, market on. */
-const mayUse = (t: Tool, role: string, areas: string[], energy: Energy) => t.roles.includes(role) && (!t.area || areas.includes(t.area)) && (!t.energy || energy === 'all' || energy === t.energy);
+/** One rule for who may use a lookup, for Ask and for people's own AI: their role and the areas the owner leaves on for them. */
+const mayUse = (t: Tool, role: string, areas: string[], energy: boolean) => t.roles.includes(role) && (!t.area || areas.includes(t.area)) && (!t.energy || energy);
 const NEEDS_DATES = new Set(['jobs', 'billing', 'labour_cost', 'intacct_export', 'on_call', 'calendar']);
 /** The lookups someone's own AI gets (mcp.ts). The two left out draw something on our own answer card and mean nothing outside it. */
-export const lookupsFor = (role: string, areas: string[], energy: Energy) => TOOLS.filter(t => mayUse(t, role, areas, energy) && !['draw_on_map', 'propose_booking'].includes(t.name))
+export const lookupsFor = (role: string, areas: string[], energy: boolean) => TOOLS.filter(t => mayUse(t, role, areas, energy) && !['draw_on_map', 'propose_booking'].includes(t.name))
   .map(t => ({ name: t.name, title: sourceName(t.name, {}), description: t.description, link: t.link,
     // Ask is told the dates to use every time; an outside AI isn't always, and a list of jobs between no dates reads as "no jobs".
     input_schema: NEEDS_DATES.has(t.name) ? { ...t.input_schema, required: ['from', 'to'] } : t.input_schema,
@@ -457,7 +453,7 @@ export function registerAsk(app: Hono<any>) {
     // The owner decides what the assistant may use for each role and each person (Settings → AI access).
     const policy = await call('/api/ops/ai-policy/me');
     if (!policy.enabled) return c.json({ answer: `Your administrator has turned ${AGENT} off for your account. Ask them if you need it.`, evidence: [], steps: [], role, cost: 0 });
-    const energy = await energyFor(meta.settings, () => call('/api/explore/me'));
+    const energy = isOilfield(meta.settings);
     // AI tiers (ops/seats.ts): which model answers this person, and their monthly questions. The question is counted here,
     // before the AI is called, and given back if the AI never answers. Off for the company: the small model, as before.
     // A customer or a demo guest has no seat, and both are refused that route (a guest's every save is), so it isn't called:

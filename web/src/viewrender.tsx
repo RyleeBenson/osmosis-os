@@ -5,7 +5,7 @@
 // person to confirm, then calls the regular record endpoint, which checks again and keeps the earlier version.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from './api';
-import { useMeta, can, isCrew } from './ops';
+import { useMeta, can } from './ops';
 import { Link, useRoute, toast, toastErr } from './ui';
 import { Modal } from './pages/Projects';
 import { makeMap, maplibregl, type Base } from './map';

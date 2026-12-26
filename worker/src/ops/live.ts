@@ -7,7 +7,7 @@
 // - Points are deleted after the company's keep period (settings.liveKeepDays, default LIVE_KEEP days).
 // - The public demo shows made-up positions from the demo vehicle feed; nothing about a real person.
 import { dayTaps, openSegment } from './clockday';
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, type Tenant } from './tenant';
 import { logEvent } from './timeline';

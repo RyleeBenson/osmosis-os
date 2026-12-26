@@ -69,7 +69,7 @@ export async function startSandbox(c: Ctx) {
 
   const key = hex(5), userId = `sbx-${key}`, companyId = `sandbox-${qa ? 'qa-' : ''}${key}`, schema = `co_${hex(6)}`, at = new Date().toISOString();
   const until = new Date(Date.now() + SANDBOX_HOURS * 3600_000).toISOString();
-  const settings = JSON.stringify({ teamLock: true, menu: { on: [], hidden: [], order: [] }, wizard: 'new', sandbox: true, sandboxUntil: until });
+  const settings = JSON.stringify({ menu: { on: [], hidden: [], order: [] }, wizard: 'new', sandbox: true, sandboxUntil: until });
   await env.provisionSchema(schema);
   await env.DB.batch([
     env.DB.prepare('INSERT INTO users (id,email,name,company,phone,role,created_at,is_test) VALUES (?,?,?,?,?,?,?,0)')

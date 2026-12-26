@@ -2,7 +2,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useAttachments, useDropPaste, AttachButton, AttachChips, AttachmentList, toWire } from './attach';
 import { api } from './api';
-import { Link, toast, toastErr } from './ui';
+import { Link, toastErr } from './ui';
 import { useMeta } from './ops';
 
 export interface TEvent { id: number | string; at: string; kind: string; title: string; body: string; actor: string; sample?: number; links: { entity: string; id: string }[] }

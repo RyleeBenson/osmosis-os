@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { toast, toastErr, Skeleton, Link, NameLink, useRoute } from '../ui';
-import { useMeta, can, dayLabel, typeLabel, roleWord, inCanada } from '../ops';
+import { useMeta, dayLabel, typeLabel, roleWord, inCanada } from '../ops';
 import { Modal } from './Projects';
 
 const cad = (n: number | null | undefined) => n == null ? '—' : `$${Math.round(n).toLocaleString('en-CA')}`;

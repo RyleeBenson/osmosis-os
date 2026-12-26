@@ -1,10 +1,9 @@
-// Dashboards a person builds (docs/history/TIERS-PLAN.md section 2). Inside a company, one dashboard holds widgets about the
-// company's own vehicles and people plus any market widget the plan and role allow; outside a company, market widgets.
-// Widgets only choose what to show: each one reads an API that already checks plan, mode and role on the server,
-// so adding a widget never widens access. Saved in the control plane.
+// Dashboards a person builds: widgets about the company's own vehicles, people and money. Widgets only choose what to
+// show: each one reads an API that already checks the role on the server, so adding a widget never widens access.
+// Saved in the control plane.
 import { Hono, type Context } from 'hono';
 import type { Env, User } from './env';
-import { access, entitled, refusal, type Access, LOST } from './plans';
+import { access, type Access, LOST } from './plans';
 import { can, need, type Role } from './ops/tenant';
 import { localToday } from './ops/sample';
 import { isGuest } from './guest';
@@ -15,52 +14,37 @@ export const dash = new Hono<{ Bindings: Env; Variables: any }>();
 const fail = (status: number, body: any) => Object.assign(new Error(body.error), { status, body });
 dash.onError((e: any, c) => c.json(e.body ?? { error: e.message }, (e.status ?? 400) as any));
 
-/** The widget list. `need` is an entitlement (market) or a role permission from CAN (team). */
-export const WIDGETS: Record<'market' | 'team', { type: string; label: string; need: string; settings: string[] }[]> = {
-  market: [
-    { type: 'market_totals', label: 'Activity this week', need: 'market.totals', settings: [] },
-    { type: 'operators', label: 'Busiest operators', need: 'market.full', settings: ['days', 'area'] },
-    { type: 'activity', label: 'New wells spudded', need: 'market.full', settings: [] },
-    { type: 'news', label: 'Industry headlines', need: 'news', settings: ['q'] },
-    { type: 'writeups', label: 'AI write-ups with sources', need: 'writeups', settings: [] },
-    { type: 'stocks', label: 'Share prices (end of day)', need: 'stocks', settings: ['symbols'] },
-  ],
-  team: [
-    { type: 'fleet_map', label: 'Vehicles on the map', need: 'ops.read', settings: ['yard'] },
-    { type: 'fleet', label: 'Every vehicle', need: 'ops.read', settings: ['yard', 'status'] },
-    { type: 'people', label: 'Every person', need: 'ops.read', settings: ['yard', 'status'] },
-    { type: 'journeys', label: 'Check-ins and trips', need: 'ops.read', settings: [] },
-    { type: 'board', label: "Today's jobs", need: 'ops.read', settings: [] },
-    { type: 'approvals', label: 'Work orders waiting for approval', need: 'tickets.approve', settings: [] },
-    { type: 'safety', label: 'Safety to review', need: 'safety.review', settings: [] },
-    { type: 'revenue', label: 'Revenue and money owed', need: 'finance', settings: [] },
-    // A saved custom view (custom.ts). The card only names it: the view is read as whoever is looking, so a published
-    // dashboard never shows a view or a record the viewer can't open.
-    { type: 'own_view', label: 'One of your own views', need: 'custom', settings: ['view'] },
-  ],
-};
-const DEFAULTS: Record<'market' | 'team', string[]> = {
-  market: ['market_totals', 'operators', 'news', 'activity'],
-  team: ['fleet_map', 'fleet', 'people', 'journeys', 'board'],
-};
+/** The widget list. `need` is a role permission from CAN. */
+export const WIDGETS: { type: string; label: string; need: string; settings: string[] }[] = [  { type: 'fleet_map', label: 'Vehicles on the map', need: 'ops.read', settings: ['yard'] },
+  { type: 'fleet', label: 'Every vehicle', need: 'ops.read', settings: ['yard', 'status'] },
+  { type: 'people', label: 'Every person', need: 'ops.read', settings: ['yard', 'status'] },
+  { type: 'journeys', label: 'Check-ins and trips', need: 'ops.read', settings: [] },
+  { type: 'board', label: "Today's jobs", need: 'ops.read', settings: [] },
+  { type: 'approvals', label: 'Work orders waiting for approval', need: 'tickets.approve', settings: [] },
+  { type: 'safety', label: 'Safety to review', need: 'safety.review', settings: [] },
+  { type: 'revenue', label: 'Revenue and money owed', need: 'finance', settings: [] },
+  // A saved custom view (custom.ts). The card only names it: the view is read as whoever is looking, so a published
+  // dashboard never shows a view or a record the viewer can't open.
+  { type: 'own_view', label: 'One of your own views', need: 'custom', settings: ['view'] },
+];
+const DEFAULTS = ['fleet_map', 'fleet', 'people', 'journeys', 'board'];
+const BUILDERS = ['owner', 'dispatcher', 'office', 'sales'];
+const MAX = 20;
 
 async function who(c: Ctx) {
-  const a = await access(c.env, c.get('user') as User, { company: c.req.header('x-company') ?? undefined, mode: c.req.header('x-mode') ?? undefined });
+  const a = await access(c.env, c.get('user') as User, c.req.header('x-company') ?? '');
   if (a.lost) throw fail(403, LOST);
+  if (!a.companyId) throw fail(403, { error: 'A dashboard belongs to a company. You are not in one yet.' });
   return a;
 }
-// One dashboard per person (no Market/Team switch, 2026-12-05). Inside a company it offers the company widgets plus
-// any market widget the person's plan and role allow; outside a company (Individual, free) only market widgets.
-const kindOf = (a: Access): 'market' | 'team' => (a.companyId ? 'team' : 'market');
-const isMarketWidget = (type: string) => WIDGETS.market.some(w => w.type === type);
-const allowedDef = (a: Access, def: { type: string; need: string }) => isMarketWidget(def.type) ? entitled(a, def.need) : !!a.role && can(a.role as Role, def.need);
-const catalog = (a: Access, mode: 'market' | 'team') => (mode === 'team' ? [...WIDGETS.team, ...WIDGETS.market] : WIDGETS.market).filter(w => allowedDef(a, w));
-const defOf = (type: string) => WIDGETS.team.find(w => w.type === type) ?? WIDGETS.market.find(w => w.type === type);
+const allowedDef = (a: Access, def: { type: string; need: string }) => !!a.role && can(a.role as Role, def.need);
+const catalog = (a: Access) => WIDGETS.filter(w => allowedDef(a, w));
+const defOf = (type: string) => WIDGETS.find(w => w.type === type);
 const SIZES = ['s', 'm', 'l'];
 
-function clean(a: Access, mode: 'market' | 'team', raw: any) {
+function clean(a: Access, raw: any) {
   const list = Array.isArray(raw) ? raw.slice(0, 16) : [];
-  const ok = new Map(catalog(a, mode).map(w => [w.type, w]));
+  const ok = new Map(catalog(a).map(w => [w.type, w]));
   return list.map((w: any, i: number) => {
     const def = ok.get(String(w?.type));
     if (!def) throw fail(400, { error: `"${String(w?.type ?? '')}" isn't a widget you can add here.` });
@@ -71,41 +55,34 @@ function clean(a: Access, mode: 'market' | 'team', raw: any) {
 }
 const row = (r: any) => ({ ...r, widgets: JSON.parse(r.widgets || '[]') });
 
-/** My dashboards for the mode I'm in, the ones published to my role, and the widgets I can add. */
+/** My dashboards in this company, the ones published to my role, and the widgets I can add. */
 dash.get('/', async c => {
   const a = await who(c);
-  const mode = kindOf(a);
-  const build = mode === 'team' ? entitled(a, 'dashboard.team') || entitled(a, 'dashboard.market') || ['owner', 'dispatcher', 'office', 'sales'].includes(a.role ?? '') : entitled(a, 'dashboard.market');
+  const build = BUILDERS.includes(a.role ?? '');   // field staff can't build, but they see dashboards an owner published to their role
   const guest = isGuest(c.get('user') as User);   // the demo is read-only: guests look at the suggested layout
-  // Field staff can't build, but they see dashboards an owner published to their role.
-  if (!build && !(mode === 'team' && a.companyId)) { const r = refusal(a, 'dashboard.market'); throw fail(r.status, r.body); }
   const u = c.get('user') as User;
-  const mine = !build ? [] : mode === 'team'
-    ? (await c.env.DB.prepare(`SELECT * FROM dashboards WHERE user_id=? AND ((mode='team' AND company_id=?) OR mode='market') ORDER BY created_at`).bind(u.id, a.companyId).all<any>()).results
-    : (await c.env.DB.prepare(`SELECT * FROM dashboards WHERE user_id=? AND mode='market' ORDER BY created_at`).bind(u.id).all<any>()).results;
-  const shared = a.companyId && a.role ? (await c.env.DB.prepare(`SELECT * FROM dashboards WHERE company_id=? AND mode='team' AND shared_role=? AND user_id<>? ORDER BY created_at`).bind(a.companyId, a.role, u.id).all<any>()).results : [];
+  const mine = !build ? [] : (await c.env.DB.prepare(`SELECT * FROM dashboards WHERE user_id=? AND company_id=? ORDER BY created_at`).bind(u.id, a.companyId).all<any>()).results;
+  const shared = (await c.env.DB.prepare(`SELECT * FROM dashboards WHERE company_id=? AND shared_role=? AND user_id<>? ORDER BY created_at`).bind(a.companyId, a.role, u.id).all<any>()).results;
+  // Only the widgets the viewer's role can use (a team member never gets a money widget).
+  const seen = (r: any) => { const d = row(r); return { ...d, widgets: d.widgets.filter((w: any) => { const def = defOf(w.type); return !!def && allowedDef(a, def); }) }; };
   return c.json({
-    mode, plan: a.plan, canBuild: build && !guest, canShare: !guest && mode === 'team' && entitled(a, 'dashboard.share') && a.role === 'owner',
-    catalog: catalog(a, mode), dashboards: mine.map(row), max: a.plan === 'individual' ? 1 : 20,
-    // A published dashboard only shows the widgets the viewer's role can use (a team member never gets a money widget).
-    shared: shared.map(r => { const d = row(r); return { ...d, readOnly: true, widgets: d.widgets.filter((w: any) => { const def = defOf(w.type); return !!def && allowedDef(a, def); }) }; }),
-    suggested: !build ? [] : DEFAULTS[mode].filter(t => catalog(a, mode).some(w => w.type === t)).map((type, i) => ({ id: `w${i}`, type, title: defOf(type)!.label, size: type === 'fleet_map' ? 'l' : 'm', settings: {} })),
+    canBuild: build && !guest, canShare: !guest && a.role === 'owner',
+    catalog: catalog(a), dashboards: mine.map(seen), max: MAX,
+    shared: shared.map(r => ({ ...seen(r), readOnly: true })),
+    suggested: !build ? [] : DEFAULTS.filter(t => catalog(a).some(w => w.type === t)).map((type, i) => ({ id: `w${i}`, type, title: defOf(type)!.label, size: type === 'fleet_map' ? 'l' : 'm', settings: {} })),
   });
 });
 
 dash.post('/', async c => {
   const a = await who(c);
   const b = await c.req.json<any>().catch(() => ({}));
-  const mode = kindOf(a);
-  const may = mode === 'team' ? entitled(a, 'dashboard.team') || entitled(a, 'dashboard.market') || ['owner', 'dispatcher', 'office', 'sales'].includes(a.role ?? '') : entitled(a, 'dashboard.market');
-  if (!may) { const r = refusal(a, 'dashboard.market'); throw fail(r.status, r.body); }
+  if (!BUILDERS.includes(a.role ?? '')) throw fail(403, { error: 'Your role can look at dashboards, not build them.' });
   const u = c.get('user') as User;
   const n = (await c.env.DB.prepare('SELECT COUNT(*) n FROM dashboards WHERE user_id=?').bind(u.id).first<{ n: number }>())?.n ?? 0;
-  const max = a.plan === 'individual' ? 1 : 20;
-  if (Number(n) >= max) throw fail(403, { error: a.plan === 'individual' ? 'Individual includes one dashboard. Edit the one you have, or talk to us about Teams.' : 'That is a lot of dashboards. Remove one first.' });
+  if (Number(n) >= MAX) throw fail(403, { error: 'That is a lot of dashboards. Remove one first.' });
   const id = crypto.randomUUID(), now = new Date().toISOString();
-  await c.env.DB.prepare('INSERT INTO dashboards (id,user_id,company_id,mode,name,widgets,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
-    .bind(id, u.id, mode === 'team' ? a.companyId : null, mode, String(b.name ?? 'My dashboard').slice(0, 60) || 'My dashboard', JSON.stringify(clean(a, mode, b.widgets)), now, now).run();
+  await c.env.DB.prepare(`INSERT INTO dashboards (id,user_id,company_id,mode,name,widgets,created_at,updated_at) VALUES (?,?,?,'team',?,?,?,?)`)
+    .bind(id, u.id, a.companyId, String(b.name ?? 'My dashboard').slice(0, 60) || 'My dashboard', JSON.stringify(clean(a, b.widgets)), now, now).run();
   return c.json({ id });
 });
 
@@ -117,13 +94,11 @@ async function mineOr404(c: Ctx) {
 }
 dash.put('/:id', async c => {
   const a = await who(c); const d = await mineOr404(c);
-  const kind = kindOf(a);
   const b = await c.req.json<any>().catch(() => ({}));
   // Edits keep history (Rylee, 2026-12-07): a dashboard's earlier layout is kept in the control database's record_versions.
-  if ((b.name !== undefined && String(b.name) !== d.name) || (b.widgets && JSON.stringify(clean(a, kind, b.widgets)) !== JSON.stringify(JSON.parse(d.widgets)))) await keepCopy(c.env.DB, 'dashboards', d, 'edit', (c.get('user') as User).id, 'Layout or name changed');
-  // An older market dashboard opened inside a company becomes a company dashboard when it's saved.
-  await c.env.DB.prepare('UPDATE dashboards SET name=?, widgets=?, mode=?, company_id=?, updated_at=? WHERE id=?')
-    .bind(String(b.name ?? d.name).slice(0, 60) || d.name, JSON.stringify(b.widgets ? clean(a, kind, b.widgets) : JSON.parse(d.widgets)), kind, kind === 'team' ? a.companyId : null, new Date().toISOString(), d.id).run();
+  if ((b.name !== undefined && String(b.name) !== d.name) || (b.widgets && JSON.stringify(clean(a, b.widgets)) !== JSON.stringify(JSON.parse(d.widgets)))) await keepCopy(c.env.DB, 'dashboards', d, 'edit', (c.get('user') as User).id, 'Layout or name changed');
+  await c.env.DB.prepare('UPDATE dashboards SET name=?, widgets=?, updated_at=? WHERE id=?')
+    .bind(String(b.name ?? d.name).slice(0, 60) || d.name, JSON.stringify(b.widgets ? clean(a, b.widgets) : JSON.parse(d.widgets)), new Date().toISOString(), d.id).run();
   return c.json({ ok: true });
 });
 dash.delete('/:id', async c => {
@@ -157,17 +132,17 @@ dash.post('/restore/:vid', async c => {
   await noteRestore(c.env.DB, v, u.id);
   return c.json({ ok: true, id: v.row_id });
 });
-/** An owner publishes a Team dashboard to everyone with one role (or takes it back with role: null). */
+/** An owner publishes a dashboard to everyone with one role (or takes it back with role: null). */
 dash.post('/:id/share', async c => {
   const a = await who(c); const d = await mineOr404(c);
-  if (d.mode !== 'team' || a.role !== 'owner' || !entitled(a, 'dashboard.share')) throw fail(403, { error: 'Only an owner can publish a Team dashboard to a role.' });
+  if (a.role !== 'owner' || d.company_id !== a.companyId) throw fail(403, { error: 'Only an owner can publish a dashboard to a role.' });
   const { role } = await c.req.json<{ role: string | null }>().catch(() => ({ role: null }));
   if (role != null && !['dispatcher', 'office', 'sales', 'field'].includes(role)) throw fail(400, { error: 'Pick scheduler, office, sales or field.' });
   await c.env.DB.prepare('UPDATE dashboards SET shared_role=? WHERE id=?').bind(role, d.id).run();
   return c.json({ ok: true });
 });
 
-// ---------- Team view: every vehicle and every person, for the Team dashboard (mounted under /api/ops) ----------
+// ---------- Team view: every vehicle and every person, for the dashboard (mounted under /api/ops) ----------
 export const teamView = new Hono<{ Bindings: Env; Variables: any }>();
 teamView.get('/', async c => {
   const t = need(c, 'ops.read'); const db = t.db;

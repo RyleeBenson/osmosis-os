@@ -1,6 +1,6 @@
 // Calendar: one view of jobs, shop days, time off and expiries; moving a job moves its vehicles with it;
 // and subscription links so anyone's schedule shows up in Google, Apple or Outlook calendar and stays in sync.
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, type Tenant, isCrew } from './tenant';
 import { localToday } from './sample';

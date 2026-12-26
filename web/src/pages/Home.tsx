@@ -138,7 +138,6 @@ export default function Home() {
               {d.finance.next30 && <Row onClick={() => go('/finance?tab=forecast')} left={<span className="small">Next 30 days</span>} right={<><b>about {money(d.finance.next30.expected)}</b><div className="tiny mute">likely {money(d.finance.next30.low)}–{money(d.finance.next30.high)}</div></>} />}
             </Card>}
             {!noSafety && <SafetyCard s={sf} />}
-            {!menuHides(meta.settings.menu, '/roads') && <RoadsCard />}
             <Card title="Top customers · next 7 days" empty="No booked work in the next 7 days.">
               {d.revenue.topCustomers.map((c: any) => <Row key={c.id} onClick={() => go(`/customers/${c.id}`)} left={<b><L to={`/customers/${c.id}`}>{c.name}</L></b>} right={<span className="small">about {money(c.value)}</span>} />)}
             </Card>
@@ -152,7 +151,7 @@ export default function Home() {
               <Row left={<span className="small">Done in the last 7 days</span>} right={<b>{d.jobs.done7}</b>} />
               <Row onClick={() => go('/jobs')} left={<span className="small">{`Done, no ${vw().workOrder} yet`}</span>} right={<b style={{ color: d.jobs.notTicketed ? 'var(--amber)' : undefined }}>{d.jobs.notTicketed}</b>} />
               <Row left={<span className="small">People off today</span>} right={<span className="small">{d.people.off.length ? d.people.off.map((p: any, i: number) => <span key={p.id ?? i}>{i ? ', ' : ''}<L to={`/people/${p.id}`}>{p.name}</L></span>) : 'nobody'}</span>} />
-              {d.revenue.fieldcapTickets > 0 && <Row left={<span className="small">FieldCap work orders · 30 days</span>} right={<span className="small">{d.revenue.fieldcapTickets ? `${d.revenue.fieldcapTickets} · ${money(d.revenue.fieldcap30)}` : <Link to="/finance/fieldcap">Import an export</Link>}</span>} />}
+              {d.revenue.fieldcapTickets > 0 && <Row left={<span className="small">Imported work orders · 30 days</span>} right={<span className="small">{d.revenue.fieldcapTickets ? `${d.revenue.fieldcapTickets} · ${money(d.revenue.fieldcap30)}` : <Link to="/finance/fieldcap">Import an export</Link>}</span>} />}
             </Card>
             <Card title="Just happened" empty="Nothing yet today.">
               {onceEach(d.recent).slice(0, 7).map((e: any) => <Row key={e.id} onClick={e.to ? () => go(e.to) : undefined} left={<span className="small">{linkify(e.title, d.links, e.id)}{e.times > 1 && <span className="mute"> · {e.times} times</span>}</span>} right={<span className="tiny mute">{new Date(e.at).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>} />)}
@@ -160,7 +159,7 @@ export default function Home() {
           </div>
         </div>
       )}
-      <p className="tiny faint" style={{ marginTop: 10 }}>Dollar figures are estimates: {'hours booked × your rates'}.{d?.revenue?.fieldcapTickets > 0 ? ' They become exact once FieldCap work orders or invoices are connected.' : ''}</p>
+      <p className="tiny faint" style={{ marginTop: 10 }}>Dollar figures are estimates: {'hours booked × your rates'}.{d?.revenue?.fieldcapTickets > 0 ? ' They become exact once work orders or invoices are in.' : ''}</p>
     </>
   );
 }
@@ -201,20 +200,6 @@ function Card({ title, tone, empty, children }: { title: string; tone?: string; 
       <div className="sect-h"><h2>{tone && <span className="dot" style={{ background: tone === 'red' ? 'var(--red)' : tone === 'amber' ? 'var(--amber)' : 'var(--green)' }} />}{title}</h2>{kids.length > 0 && tone && <span className="n">{kids.length}</span>}</div>
       {kids.length ? <div>{kids.slice(0, 9)}</div> : empty ? <div className="sect-empty">{empty}</div> : null}
     </section>
-  );
-}
-/** Today's routes from Alberta 511, loaded on its own so a slow feed never holds up the page. */
-function RoadsCard() {
-  const { go } = useRoute();
-  const [r, setR] = useState<any>(null);
-  useEffect(() => { api('/api/ops/roads/report').then(setR).catch(() => setR({ routes: [] })); }, []);
-  if (!r || !r.routes.length) return null;
-  const bad = r.routes.filter((x: any) => x.alerts > 0);
-  return (
-    <Card title="Roads today" tone={bad.length ? 'amber' : 'green'} empty="">
-      {bad.slice(0, 4).map((x: any) => { const c = x.conditions.find((k: any) => k.bad); const e = x.events.find((k: any) => /closure|closed|incident|collision/i.test(`${k.type} ${k.what}`)); return <Row key={x.job_id} onClick={() => go(`/jobs/${x.job_id}`)} left={<><b>{x.number}</b> {x.customer}<div className="tiny mute">{c ? `${c.road}: ${c.condition}${c.also ? `, ${c.also}` : ''}` : e ? `${e.road}: ${e.what.slice(0, 90)}` : `${x.alerts} alert${x.alerts > 1 ? 's' : ''}`}</div></>} right={<span className="pill amber">Road</span>} />; })}
-      <Row onClick={() => go('/roads')} left={<span className="small">{bad.length ? `${bad.length} of ${r.routes.length} routes have alerts` : `All ${r.routes.length} routes today: ${r.routes[0]?.worst ?? 'no reports'}`}</span>} right={<span className="small mute">Alberta 511</span>} />
-    </Card>
   );
 }
 

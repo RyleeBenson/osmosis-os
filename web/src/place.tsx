@@ -7,7 +7,7 @@ import { Link } from './ui';
 type Pt = { lat: number; lon: number };
 type Yard = Pt & { id: string; name: string };
 let yards: Promise<Yard[]> | null = null;
-const loadYards = () => (yards ??= api('/api/ops/roads/yards').then(r => r.yards as Yard[]).catch(() => { yards = null; return []; }));
+const loadYards = () => (yards ??= api('/api/ops/setup/yards').then(r => r.yards as Yard[]).catch(() => { yards = null; return []; }));
 const near = (list: Yard[], p: Pt) => list.slice().sort((a, b) => Math.hypot(a.lat - p.lat, (a.lon - p.lon) * 0.6) - Math.hypot(b.lat - p.lat, (b.lon - p.lon) * 0.6))[0] ?? null;
 
 /** The nearest location with a location, or null while loading or when no location has one. */
@@ -21,7 +21,7 @@ const ll = (p: Pt) => `${p.lat},${p.lon}`;
 export const appleDir = (to: Pt, from?: Pt | null) => `https://maps.apple.com/?${from ? `saddr=${ll(from)}&` : ''}daddr=${ll(to)}&dirflg=d`;
 export const googleDir = (to: Pt, from?: Pt | null) => `https://www.google.com/maps/dir/?api=1${from ? `&origin=${ll(from)}` : ''}&destination=${ll(to)}&travelmode=driving`;
 
-export type PlaceKind = 'site' | 'fac' | 'lsd' | 'pad' | 'well' | 'yard' | 'pt';
+export type PlaceKind = 'site' | 'yard' | 'pt';
 /** The site map opened on one place. */
 export const placeTo = (kind: PlaceKind, id: string, label?: string) => `/sitemap?kind=${kind}&id=${encodeURIComponent(id)}${label ? `&label=${encodeURIComponent(label)}` : ''}`;
 

@@ -5,7 +5,7 @@ import { api, rememberCompany, when } from '../api';
 import { useMeta, roleWord } from '../ops';
 import { Skeleton, toast, toastErr, Toaster, useSession } from '../ui';
 import { ChangeCard, type Change } from '../propose';
-import { AGENT, PRODUCT } from '../../../worker/src/brand';
+import { PRODUCT } from '../../../worker/src/brand';
 
 type Level = 'look' | 'change' | 'full';
 type Reach = Level | 'off';

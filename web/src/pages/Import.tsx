@@ -3,7 +3,7 @@
 // <Importer> is the page's body, and also opens in a side panel (ImportPanel) from the setup assistant and Connections.
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { Link, toast, toastErr } from '../ui';
+import { Link, toastErr } from '../ui';
 import { useMeta, can, typeLabel, ow } from '../ops';
 import { PRODUCT } from '../../../worker/src/brand';
 

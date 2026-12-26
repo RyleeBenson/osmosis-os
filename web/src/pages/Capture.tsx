@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, toastErr } from '../ui';
-import { useMeta, can, dayLabel, ow } from '../ops';
+import { useMeta, can, dayLabel } from '../ops';
 import { UnitsNeeded } from './Jobs';
 
 const KIND: Record<string, string> = { field_ticket: 'Work order', supplier_invoice: 'Supplier invoice or receipt', whiteboard: 'Office whiteboard', work_order: 'Work request', time_off: 'Time off', maintenance: 'Shop day', message: 'Message' };

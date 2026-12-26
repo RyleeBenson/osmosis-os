@@ -1,7 +1,7 @@
 // The the office board: one day, rows = vehicles (or teams), columns = hours. Jobs wait in the tray on the left;
 // place them on a vehicle by dragging (desktop), tapping Place then a row (phone), or asking Suggest.
 import { EditedMark } from '../history';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, useSession, toastErr } from '../ui';
 import { MapDay } from './MapDay';

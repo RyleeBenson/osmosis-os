@@ -1,7 +1,7 @@
 // Remove a vehicle, a person or a customer that was added by mistake (Mac app check on 0000095: "does the owner
 // control it"). Owner only. A record with history stays: the answer says what depends on it and what to do instead.
 // What goes with the record is only what belongs to it alone (its contacts, work orders held, status history, timeline links).
-import { filesOf, dropFiles } from './attach';
+import { filesOf } from './attach';
 import { dropFile } from '../files';
 import { Hono } from 'hono';
 import type { Env } from '../env';

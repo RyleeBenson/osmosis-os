@@ -1,6 +1,6 @@
 // The owner's numbers. Everything here is computed from records already in the app, and every figure can be
 // opened down to the records under it:
-//   revenue   = work orders (pre-GST subtotal, not void) by work date + FieldCap work orders that the app doesn't already have
+//   revenue   = work orders (pre-GST subtotal, not void) by work date + imported work orders that the app doesn't already have
 //   AR        = invoices sent and not paid, aged by days past due; DSO from open AR against the last 90 days of revenue
 //   profit    = revenue − labour (timesheet hours × pay rate, plus the overtime premium; work order staff hours where no timesheet)
 //               − fuel (card fuel by vehicle, shared across that vehicle's work orders that day) − supplier costs (ex GST)
@@ -42,7 +42,7 @@ export function range(t: Tenant, q: { from?: string; to?: string; preset?: strin
   return { from: addDays(today, -29), to: today, label: 'Last 30 days' };
 }
 
-// ---------------- revenue lines: one row per work order, app and FieldCap ----------------
+// ---------------- revenue lines: one row per work order, app and imported ----------------
 export interface RevLine { src: 'app' | 'fieldcap'; id: string; number: string; date: string; customer_id: string | null; customer: string; unit_id: string | null; unit_no: string; service: string; job_id: string | null; job: string; amount: number; status: string; hours: number; crew: any[]; start_at: string; end_at: string }
 export async function revenueLines(db: D1Database, from: string, to: string): Promise<RevLine[]> {
   const [app, fc] = await Promise.all([
@@ -55,7 +55,7 @@ export async function revenueLines(db: D1Database, from: string, to: string): Pr
   ]);
   return [
     ...app.map((x: any): RevLine => { let crew: any[] = []; try { crew = JSON.parse(x.crew || '[]'); } catch { /* */ } return { src: 'app', id: x.id, number: x.number, date: x.work_date, customer_id: x.customer_id, customer: x.customer ?? 'Unknown customer', unit_id: x.unit_id, unit_no: x.unit_no ?? '', service: x.service || 'Other', job_id: x.job_id, job: x.job ?? '', amount: Number(x.subtotal) || 0, status: x.status, hours: hrs(x.start_at, x.end_at), crew, start_at: x.start_at, end_at: x.end_at }; }),
-    ...fc.map((x: any): RevLine => ({ src: 'fieldcap', id: x.id, number: x.ticket_no || x.id, date: x.work_date, customer_id: x.customer_id, customer: x.customer || 'Unknown customer', unit_id: x.unit_id, unit_no: x.unit_no ?? '', service: x.service || 'Other', job_id: null, job: '', amount: Number(x.amount) || 0, status: x.status || 'FieldCap', hours: Number(x.hours) || 0, crew: [], start_at: '', end_at: '' })),
+    ...fc.map((x: any): RevLine => ({ src: 'fieldcap', id: x.id, number: x.ticket_no || x.id, date: x.work_date, customer_id: x.customer_id, customer: x.customer || 'Unknown customer', unit_id: x.unit_id, unit_no: x.unit_no ?? '', service: x.service || 'Other', job_id: null, job: '', amount: Number(x.amount) || 0, status: x.status || 'Imported', hours: Number(x.hours) || 0, crew: [], start_at: '', end_at: '' })),
   ];
 }
 
@@ -105,7 +105,7 @@ export async function financeSummary(t: Tenant, q: { from?: string; to?: string;
   const prevLines = await revenueLines(db, prevFrom, prevTo);
   return {
     today, range: R,
-    method: 'Revenue is work orders before GST by work date (void work orders left out), plus FieldCap work orders the app does not already have. AR is sent, unpaid invoices including GST, aged by days past the due date.',
+    method: 'Revenue is work orders before GST by work date (void work orders left out), plus imported work orders the app does not already have. AR is sent, unpaid invoices including GST, aged by days past the due date.',
     revenue: {
       total: r0(total), tickets: inR.length, previous: r0(prevLines.reduce((n, l) => n + l.amount, 0)), previous_range: { from: prevFrom, to: prevTo },
       from_fieldcap: r0(inR.filter(l => l.src === 'fieldcap').reduce((n, l) => n + l.amount, 0)),
@@ -183,7 +183,7 @@ export async function profitData(t: Tenant, from: string, to: string) {
     for (const x of tks) add(tCost, x.id, 'labour', tot > 0 ? cost * x.amount / tot : cost / tks.length);
     add(uCost, l.unit_id ?? tks[0]?.unit_id, 'labour', cost);
   }
-  // No timesheet for that job and day (older work, FieldCap era): the team on the work order × work order hours × rate.
+  // No timesheet for that job and day (older work, imported): the team on the work order × work order hours × rate.
   for (const x of app) {
     if (x.job_id && covered.has(`${x.job_id}|${x.date}`)) continue;
     const h = x.hours || 0; if (!h || !x.crew.length) continue;
@@ -274,7 +274,7 @@ export async function profit(t: Tenant, by: 'job' | 'unit' | 'customer', from: s
       g.revenue += x.amount; g.labour += c.labour; g.fuel += c.fuel; g.supplier += c.supplier; g.ownership += c.ownership; g.tickets++; if (x.src === 'fieldcap') g.fieldcap += x.amount;
       m.set(k, g);
     }
-    rows = [...m.values()].map(g => finish({ ...g, notes: g.fieldcap > 0 ? [`$${r0(g.fieldcap).toLocaleString('en-CA')} of revenue from FieldCap (no costs attached)`] : [] }));
+    rows = [...m.values()].map(g => finish({ ...g, notes: g.fieldcap > 0 ? [`$${r0(g.fieldcap).toLocaleString('en-CA')} of revenue from imported work orders (no costs attached)`] : [] }));
   }
   rows.sort((a, b) => a.profit - b.profit);
   const tot = rows.reduce((s, r) => ({ revenue: s.revenue + r.revenue, labour: s.labour + r.labour, fuel: s.fuel + r.fuel, supplier: s.supplier + r.supplier, ownership: s.ownership + r.ownership }), { revenue: 0, ...zero() });

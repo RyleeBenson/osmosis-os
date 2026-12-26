@@ -21,6 +21,6 @@ To see one, open Fairmeasure's page at demo.serviceroad.ca/book/fairmeasure: bal
 ## Requests
 - Requests from the page wait on the **Bookings** tab. Open one and click **Check and confirm**. Confirming promises it to the customer. Nothing is charged.
 - Took one by phone or email? **Take a request**, fill it in, and it's saved as a request that still needs a person to confirm it.
-- Delivery: deliver to an address, or **Pickup at the yard**.
+- Delivery: deliver to an address, or **Pickup at the shop**.
 
 What's out and what's due back today also shows on the board. OSMO can tell you too: "What's out on rent and due back this week?"

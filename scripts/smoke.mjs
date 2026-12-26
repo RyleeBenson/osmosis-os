@@ -30,22 +30,20 @@ if (cookie) {
   const w = await fetch(`${BASE}/api/ops/jobs`, { method: 'POST', headers: H, body: '{}' });
   ok('guest write refused', w.status === 403);
   ok('guest kept out of the audit log', (await fetch(`${BASE}/api/ops/audit`, { headers: H })).status === 403);
-  // Legacy endpoints that once leaked: the list of every user's email, and other people's AI reports.
+  // Legacy endpoints that once leaked: the list of every user's email.
   const team = await fetch(`${BASE}/api/team`, { headers: H }); const tb = await team.text();
   ok('no list of users for guests', !tb.includes('"users"'), String(team.status));
-  const reps = await (await fetch(`${BASE}/api/reports`, { headers: H })).json().catch(() => ({}));
-  ok('guest owner sees no one else\'s AI reports', Array.isArray(reps.reports) && reps.reports.length === 0, String(reps.reports?.length));
   ok('guest is not the platform owner', (await (await fetch(`${BASE}/api/me`, { headers: H })).json()).user?.role === 'guest');
   await fetch(`${BASE}/api/auth/signout`, { method: 'POST', headers: H });
 }
 // Every no-sign-up role: lands in the demo as that role, can't save, and sees only what the role allows.
 const EXPECT = {
-  owner: { '/api/ops/finance/summary': 200, '/api/ops/sites/route': 200, '/api/ops/portal': 403, '/api/ops/records?q=rate': 200 },
-  dispatcher: { '/api/ops/board': 200, '/api/ops/sites/route': 200, '/api/ops/finance/summary': 403 },
-  office: { '/api/ops/tickets': 200, '/api/ops/finance/summary': 200, '/api/ops/sites/route': 200 },
-  sales: { '/api/ops/sites/route': 200, '/api/ops/crm': 200, '/api/ops/finance/summary': 403, '/api/ops/audit': 403 },
-  field: { '/api/ops/field/clock': 200, '/api/ops/sites/route': 403, '/api/ops/finance/summary': 403, '/api/ops/customers': 403 },
-  customer: { '/api/ops/portal': 200, '/api/ops/board': 403, '/api/ops/sites/route': 403, '/api/ops/records?q=rate': 403 },
+  owner: { '/api/ops/finance/summary': 200, '/api/ops/portal': 403, '/api/ops/records?q=rate': 200 },
+  dispatcher: { '/api/ops/board': 200, '/api/ops/finance/summary': 403 },
+  office: { '/api/ops/tickets': 200, '/api/ops/finance/summary': 200 },
+  sales: { '/api/ops/crm': 200, '/api/ops/finance/summary': 403, '/api/ops/audit': 403 },
+  field: { '/api/ops/field/clock': 200, '/api/ops/finance/summary': 403, '/api/ops/customers': 403 },
+  customer: { '/api/ops/portal': 200, '/api/ops/board': 403, '/api/ops/records?q=rate': 403 },
 };
 for (const [role, paths] of Object.entries(EXPECT)) {
   const r = await fetch(`${TRY}/api/try`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ role }) });
@@ -55,7 +53,7 @@ for (const [role, paths] of Object.entries(EXPECT)) {
   const m = await (await fetch(`${BASE}/api/ops/meta`, { headers: H })).json().catch(() => ({}));
   ok(`guest ${role}: lands as ${role}`, m.role === role, m.role ?? m.error);
   for (const [path, want] of Object.entries(paths)) { const st = (await fetch(BASE + path, { headers: H })).status; ok(`guest ${role}: GET ${path} → ${want}`, st === want, `got ${st}`); }
-  ok(`guest ${role}: can't save`, (await fetch(`${BASE}/api/ops/sites/route`, { method: 'POST', headers: H, body: '{"facility_id":"x"}' })).status === 403);
+  ok(`guest ${role}: can't save`, (await fetch(`${BASE}/api/ops/jobs`, { method: 'POST', headers: H, body: '{}' })).status === 403);
   await fetch(`${BASE}/api/auth/signout`, { method: 'POST', headers: H });
 }
 const jobs = await fetch(`${BASE}/api/health/jobs`); ok('jobs health answers', jobs.status === 200 || jobs.status === 503, `status ${jobs.status}`);

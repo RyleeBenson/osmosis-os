@@ -19,7 +19,7 @@ Choose one on the same page:
 - **Plain voicemail**: a recorded greeting and a beep.
 
 ## Calls and voicemail
-**Calls and voicemail** (under Office on the menu, or **Add**) is where every call, voicemail and message lands, with the recording and the words written out, so nobody has to listen first. Owner, dispatch and office see it. **Mark dealt with** when someone has called back.
+**Calls and voicemail** (under Office on the menu, or **Add**) is where every call, voicemail and message lands, with the recording and the words written out, so nobody has to listen first. Owners, schedulers and office see it. **Mark dealt with** when someone has called back.
 
 **Write out calls you answer** is off until the owner turns it on: answered calls are then recorded and written out too. Callers hear that the call is recorded, and anyone who presses 1 is put through without being recorded. Tell your staff before you turn it on.
 

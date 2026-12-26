@@ -134,7 +134,7 @@ export function DeleteWorkspace() {
       <div className="sheet-h"><h2>Delete workspace</h2></div>
       <div className="sheet-b stack small">
         {!d.can ? <p className="mute" style={{ margin: 0 }}>{d.why.join(' ')}</p> : <>
-          <p style={{ margin: 0 }}>Close <b>{d.name}</b> for good. The plan is cancelled, everyone loses access right away, and its pages and links stop working. Service Road removes its records and files within {d.days} days; until then, ask at serviceroad.ca/#contact if it was a mistake.</p>
+          <p style={{ margin: 0 }}>Close <b>{d.name}</b> for good. Everyone loses access right away, and its pages and links stop working. Its records and files stay in this copy of OSMOSIS until whoever runs the server removes them.</p>
           {!open ? <div><button className="btn ghost sm danger-t" onClick={() => setOpen(true)}>Delete workspace…</button></div> : <div className="stack small" style={{ gap: 8 }}>
             <p className="tiny mute" style={{ margin: 0 }}>Want a copy first? Use Export company data on this page before you delete.</p>
             <label htmlFor="del-name" className="small">Type <b>{d.name}</b> to confirm</label>
@@ -183,9 +183,8 @@ export function CompanyRules() {
   async function save(patch: any) { try { await api('/api/ops/settings', { method: 'PATCH', json: patch }); toast('Saved.'); reload(); } catch (e: any) { toastErr(e.message); } }
   return (
     <div className="sheet">
-      <div className="sheet-h"><h2>Dispatch rules</h2></div>
+      <div className="sheet-h"><h2>Scheduling rules</h2></div>
       <div className="sheet-b stack small">
-        {vw().oil && <label className="row"><input type="checkbox" checked={!!(s as any).teamLock} onChange={e => save({ teamLock: e.target.checked }).then(() => { location.href = '/'; })} /><span><b>Turn off market screens for everyone</b>. Market activity, the market map, operators and AI market reports are switched off for the whole company, on the server. Everything about your own vehicles, people and work stays.</span></label>}
         <label className="row"><input type="checkbox" checked={!!s.autoSheets} onChange={e => save({ autoSheets: e.target.checked })} /><span><b>Send tomorrow's day sheets automatically</b> every evening at 7 PM (8 PM in summer). People linked to an employee get a phone notification; everyone else's sheet is ready to print.</span></label>
         <div className="row wrap">
           <label className="row">Warn above <input className="input" style={{ width: 64 }} type="number" defaultValue={s.warnHours} onBlur={e => save({ warnHours: e.target.value })} /> h/day</label>
@@ -471,7 +470,7 @@ export function MenuCard() {
   if (!meta || !can(meta, 'admin') || meta.settings.presentation || meta.settings.shell === 'lifecycle') return null;
   const m = meta.settings.menu as MenuPrefs, short = shortMenu(m), order = m?.order ?? [];
   const rank = (a: [string, string], b: [string, string]) => menuRank(m, a[0]) - menuRank(m, b[0]);
-  const offHere = (to: string) => { const x = screenOf(to); return (!!x?.area && !!meta.settings.areasOff?.includes(x.area)) || (to === '/agents' && !meta.settings.aiSeats) || (to === '/sales' && !!meta.settings.teamLock); };
+  const offHere = (to: string) => { const x = screenOf(to); return (!!x?.area && !!meta.settings.areasOff?.includes(x.area)) || (to === '/agents' && !meta.settings.aiSeats); };
   const groups = MENU_GROUPS.map(([name, items]) => [say(name), items.map(([to, n]) => [to, say(n)] as [string, string]).filter(i => !menuHides(m, i[0]) && !offHere(i[0])).sort(rank)] as const).filter(g => g[1].length);
   async function save(json: any) { setBusy(true); try { await api('/api/ops/settings', { method: 'PATCH', json }); await reload(); } catch (e: any) { toastErr(e.message); } finally { setBusy(false); } }
   function move(items: readonly [string, string][], i: number, d: -1 | 1) {
@@ -514,7 +513,6 @@ export function AreasCard() {
       <div className="sheet-b stack small">
         <p className="mute" style={{ margin: 0 }}>Turn off what your company doesn't do, and it disappears for everyone. {`Scheduling, ${vw().vehicles}, people, jobs, ${vw().workOrders} and invoices are always on.`} Nothing is deleted: turn an area back on and its records are still there.</p>
         {AREA_LIST.map(([k, l]) => <label key={k} className="row"><input type="checkbox" checked={!off.includes(k)} onChange={() => flip(k)} /><span>{say(l)}</span></label>)}
-        {vw().oil && <label className="row"><input type="checkbox" aria-label="Oil and gas market screens" checked={!(meta.settings as any).teamLock} onChange={e => api('/api/ops/settings', { method: 'PATCH', json: { teamLock: !e.target.checked } }).then(() => { location.href = '/settings#areas'; location.reload(); }).catch((err: any) => toastErr(err.message))} /><span>Oil and gas market screens: AER licences and drilling activity, the market map, operators and facilities</span></label>}
       </div>
     </div>
   );

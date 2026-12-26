@@ -5,7 +5,7 @@ import { keepVersion } from './versions';
 import { mayTouchTicket } from './tickets';
 import { Hono, type Context } from 'hono';
 import type { Env, User } from '../env';
-import { need, can, demoMembers, type Tenant, type Role, isCrew } from './tenant';
+import { can, demoMembers, type Tenant, type Role, isCrew } from './tenant';
 import { pushToUser } from '../push';
 import { claude, newMeter } from '../ai';
 import { ownTalk } from './custom';
@@ -18,7 +18,7 @@ const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 const nowIso = () => new Date().toISOString();
 const str = typed;
 export const ROLES = ['owner', 'dispatcher', 'office', 'field', 'supervisor', 'sales', 'manager'];
-const ENTITIES = ['job', 'ticket', 'unit', 'customer', 'invoice', 'person', 'facility', 'site', 'pad', 'well', 'lsd', 'yard', 'record', 'view'];
+const ENTITIES = ['job', 'ticket', 'unit', 'customer', 'invoice', 'person', 'site', 'yard', 'record', 'view'];
 const okPhoto = (p: unknown) => typeof p === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(p) && p.length < 900_000;
 
 /** Every company starts with these: id, name, what it is for, who is in it. The ids are older than the names. */
@@ -249,8 +249,8 @@ export async function mayOpen(c: Context<Ctx>, entity: string, id: string) {
   const t = T(c); if (entity === 'record' || entity === 'view') return !!(await ownTalk(c, entity, id));   // first: a private list stays private from schedulers and office too
   // A manager opens what office opens (0000126 added the role; comments had been left out, so job comments said Not found).
   if (['owner', 'dispatcher', 'office', 'manager'].includes(t.role)) return true;
-  // Staff notes on a facility or site (gate codes, road, hazards) are for everyone who drives there.
-  if (['facility', 'site', 'pad', 'well', 'lsd', 'yard'].includes(entity)) return isCrew(t.role) || t.role === 'sales';
+  // Staff notes on a site or location (gate codes, road, hazards) are for everyone who drives there.
+  if (['site', 'yard'].includes(entity)) return isCrew(t.role) || t.role === 'sales';
   const db = t.db;
   if (t.role === 'customer') {
     if (entity === 'job') return !!(await db.prepare('SELECT 1 FROM jobs WHERE id=? AND customer_id=?').bind(id, t.customerId).first());
@@ -308,7 +308,7 @@ comments.post('/:entity/:id', async c => {
   const cid = nid('cm');
   await t.db.prepare('INSERT INTO comments (id,entity,entity_id,user_id,author,author_role,body,photo,visibility,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(cid, entity, id, u.id, t.actor, t.role, body, okPhoto(b.photo) ? b.photo : '', JSON.stringify(vis), nowIso()).run();
   try { await saveAttachments(c.env, t, u.id, 'comment', cid, files); } catch (e) { await t.db.prepare('DELETE FROM attachments WHERE owner=? AND owner_id=?').bind('comment', cid).run(); await t.db.prepare('DELETE FROM comments WHERE id=?').bind(cid).run(); throw e; }
-  const url = own ? own.link : ['pad', 'well', 'lsd', 'yard'].includes(entity) ? `/sitemap?kind=${entity}&id=${encodeURIComponent(id)}` : entity === 'facility' ? `/sitemap?kind=fac&id=${encodeURIComponent(id)}` : entity === 'site' ? `/sitemap?kind=site&id=${encodeURIComponent(id)}` : entity === 'job' ? `/jobs/${id}` : entity === 'ticket' ? `/tickets/${id}` : entity === 'unit' ? `/fleet/${id}` : entity === 'customer' ? `/customers/${id}` : entity === 'invoice' ? `/invoices/${id}` : `/people/${id}`;
+  const url = own ? own.link : ['site', 'yard'].includes(entity) ? `/sitemap?kind=${entity}&id=${encodeURIComponent(id)}` : entity === 'job' ? `/jobs/${id}` : entity === 'ticket' ? `/tickets/${id}` : entity === 'unit' ? `/fleet/${id}` : entity === 'customer' ? `/customers/${id}` : entity === 'invoice' ? `/invoices/${id}` : `/people/${id}`;
   const missed: string[] = [];
   const told = await mentions(c.env, t, body, (r, who) => own ? can(r as Role, 'custom') && own.sees({ id: who, role: r as Role }) : vis.includes(r), own ? `${t.actor} mentioned you on ${own.name}`.slice(0, 110) : `${t.actor} mentioned you`, url, u.id, cid, missed);
   // A customer's comment always reaches schedulers and the office.
@@ -348,12 +348,12 @@ export async function seedSampleSpace(t: Tenant, env: Env) {
   const s7 = P('safety', d, 'field', 'Near miss: a loader backed toward the test weights while we were setting them on the scale deck. Spotter waved him off. Asked the site for a cone line.', 30);
   const s8 = P('safety', 'Owner', 'owner', 'Thanks for reporting it. Everyone: cones and a spotter around the weights on every truck scale job, no exceptions. Logged with the customer.', 29, s7.id);
   const s9 = P('office', 'Office', 'office', 'Month end Friday. Any tickets still in draft, please get them signed today.', 8);
-  const s10 = P('announcements', 'Owner', 'owner', 'Welcome to the team space. Use #dispatch for the day’s work, #shop for trucks, #safety for anything that could hurt someone. @mention people to ping their phone.', 72);
+  const s10 = P('announcements', 'Owner', 'owner', 'Welcome to the team space. Use #schedule for the day’s work, #shop for repairs, #safety for anything that could hurt someone. @mention people to ping their phone.', 72);
   await db.batch([s1, s2, s3, s4, s5, s6, s7, s8, s9, s10].map(x => x.st));
   // A few comments on records, one visible to the customer.
   if (job) await db.batch([
-    db.prepare('INSERT INTO comments (id,entity,entity_id,user_id,author,author_role,body,photo,visibility,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)').bind(nid('cm'), 'job', job.id, 'sample', 'Dispatch', 'dispatcher', 'Sign in at the front desk. Ask for Grant, extension 3.', '', JSON.stringify(['owner', 'dispatcher', 'office', 'field']), ago(22)),
-    db.prepare('INSERT INTO comments (id,entity,entity_id,user_id,author,author_role,body,photo,visibility,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)').bind(nid('cm'), 'job', job.id, 'sample', 'Dispatch', 'dispatcher', 'Technician is on the way, ETA 06:45. We’ll call when we’re at the door.', '', JSON.stringify(['owner', 'dispatcher', 'office', 'field', 'customer']), ago(21)),
+    db.prepare('INSERT INTO comments (id,entity,entity_id,user_id,author,author_role,body,photo,visibility,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)').bind(nid('cm'), 'job', job.id, 'sample', 'Office', 'dispatcher', 'Sign in at the front desk. Ask for Grant, extension 3.', '', JSON.stringify(['owner', 'dispatcher', 'office', 'field']), ago(22)),
+    db.prepare('INSERT INTO comments (id,entity,entity_id,user_id,author,author_role,body,photo,visibility,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)').bind(nid('cm'), 'job', job.id, 'sample', 'Office', 'dispatcher', 'Technician is on the way, ETA 06:45. We’ll call when we’re at the door.', '', JSON.stringify(['owner', 'dispatcher', 'office', 'field', 'customer']), ago(21)),
   ]);
   void env;
 }

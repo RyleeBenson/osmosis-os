@@ -8,7 +8,7 @@ import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, can, type Tenant, isCrew } from './tenant';
 import { utcToLocal, localToUtc } from './safety';
-import { checkAttachments, saveAttachments, attachmentsFor, attachmentFile, filesOf, dropFiles } from './attach';
+import { checkAttachments, saveAttachments, attachmentsFor, attachmentFile } from './attach';
 import { typed, words } from '../asktext';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };

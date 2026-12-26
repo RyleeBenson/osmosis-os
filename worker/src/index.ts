@@ -1,4 +1,3 @@
-import { isOilfield } from './ops/words';
 import { freshRate } from './fx';
 import { isClosed } from './ops/tenant';
 import { syncAllSeats } from './ops/billing';
@@ -18,16 +17,10 @@ import { frameResponse } from './ops/builder/frame';
 import { useApp as useBuilderApp } from './ops/builder/routes';
 import { freshenAll } from './ops/builder/linked';
 import { startSandbox, sandboxGuard, wipeSandboxes } from './sandbox';
-import { explore, marketGuard } from './energy/explore';
 import { dash } from './dash';
 import { pushToUser } from './push';
 import { tile, staticSatellite } from './maps';
-import { ingestAER } from './energy/aer';
-import { ingestNews } from './energy/news';
-import { runDispatch } from './energy/office';
-import { reportEmail } from './render';
-import { sendEmail, shell, esc } from './email';
-import { terra, newMeter } from './ai';
+import { sendEmail, shell } from './email';
 import { ops, eveningSheets, mondayReports } from './ops/routes';
 import { approveLink } from './ops/tickets';
 import { icsFeed } from './ops/calendar';
@@ -130,7 +123,7 @@ app.get('/api/workspace/:slug', async c => {
 // Scheduled jobs: last run of each, and whether any is overdue or failing (for an uptime check to alert on).
 const STARTED = Date.now();
 app.get('/api/health/jobs', async c => {
-  const JOBS: [string, string, number][] = [['30 12 * * *', 'aer-ingest', 1560], ['15 13 * * *', 'morning-brief', 1560], ['0 2 * * *', 'crew-sheets', 1560], ['0 14 * * 1', 'monday-reports', 11520], ['0 8 * * *', 'nightly-roll', 1560], ['*/5 * * * *', 'journey-watch', 15], ['*/15 * * * *', 'reports-and-reminders', 40]];
+  const JOBS: [string, string, number][] = [['15 13 * * *', 'morning-brief', 1560], ['0 2 * * *', 'crew-sheets', 1560], ['0 14 * * 1', 'monday-reports', 11520], ['0 8 * * *', 'nightly-roll', 1560], ['*/5 * * * *', 'journey-watch', 15], ['*/15 * * * *', 'reports-and-reminders', 40]];
   const rows = (await c.env.DB.prepare(`SELECT cron, MAX(finished_at) last, MAX(CASE WHEN ok=1 THEN finished_at END) last_ok FROM job_runs GROUP BY cron`).all<any>().catch(() => ({ results: [] as any[] }))).results;
   const now = Date.now();
   const jobs = JOBS.map(([cron, name, staleMin]) => {
@@ -159,17 +152,6 @@ app.get('/api/auth/test/:token', async c => {
   const { setCookie } = await import('hono/cookie');
   setCookie(c, 'sh_session', token, { httpOnly: true, secure: c.env.APP_URL.startsWith('https'), sameSite: 'Lax', path: '/', maxAge: 7 * 86400 });
   return c.redirect('/');
-});
-
-// Satellite thumbnails embedded in emails (no cookie in a mail client). Only serves locations that
-// appear as stops in a stored report, so it can't be used as a free map proxy.
-app.get('/api/sat-public/:ev', async c => {
-  const lat = Number(c.req.query('lat')), lon = Number(c.req.query('lon'));
-  const ev = c.req.param('ev');
-  const hit = await c.env.DB.prepare(`SELECT 1 FROM reports WHERE body LIKE ? LIMIT 1`).bind(`%"evidence":${JSON.stringify(ev)}%`).first();
-  if (!hit || !Number.isFinite(lat) || !Number.isFinite(lon)) return c.text('Not found', 404);
-  const r = await staticSatellite(c.env, lat, lon);
-  return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') ?? 'image/png', 'cache-control': r.ok ? 'public, max-age=2592000' : 'no-store' } });
 });
 
 // Customers approving a work order from an emailed link: no sign-in, the unguessable token is the key.
@@ -203,14 +185,12 @@ app.route('/api/pay', payLink);
 // FieldCap CSV by email: an email relay posts the forwarded message here. The per-company token is the key.
 app.post('/api/inbound/fieldcap/:token', async c => { try { const r = await inboundFieldcap(c.env, c.req.param('token'), c.req.raw); return c.json(r.body, r.status as any); } catch (e) { return err(c, e); } });
 
-// The public facility and market tool: works signed out, gates by plan (docs/history/TIERS-PLAN.md).
-app.route('/api/explore', explore);
 // Company sign-up with manual approval (worker/src/signup.ts).
 app.route('/api/signup', signup);
 // Map tiles (Azure Maps), proxied so the key stays on the server.
 app.get('/api/tiles/:set/:z/:x/:y', async c => {
-  // Signed-out visitors (the public explorer) get map tiles too, capped per network: each tile costs us.
-  if (!(await currentUser(c)) && !allow(`tiles:${ipOf(c)}`, 1500, 3600_000)) return c.text('Too many map tiles from this network this hour. Create a free account to keep going.', 429);
+  // Signed-out visitors get map tiles too, capped per network: each tile costs us.
+  if (!(await currentUser(c)) && !allow(`tiles:${ipOf(c)}`, 1500, 3600_000)) return c.text('Too many map tiles from this network this hour. Try again later.', 429);
   const set = c.req.param('set') as 'road' | 'satellite' | 'hybrid';
   if (!['road', 'satellite', 'hybrid'].includes(set)) return c.text('bad set', 400);
   const r = await tile(c.env, set, +c.req.param('z'), +c.req.param('x'), +c.req.param('y').replace(/\.\w+$/, ''));
@@ -233,7 +213,7 @@ app.use('/api/*', sandboxGuard);
 // A retried change (lost reply, ingress retry, double tap) runs once: same Idempotency-Key, same answer.
 app.use('/api/*', idempotency as any);
 
-// Customers (and owners previewing as one) can't reach internal data outside the portal: market intel, AI reports, team.
+// Customers (and owners previewing as one) can't reach internal data outside the portal.
 app.use('/api/*', async (c, next) => {
   const p = c.req.path;
   if (/^\/api\/(ops|me|auth|push|notify|tiles|sat|ask|dash)\b/.test(p)) return next();
@@ -245,7 +225,7 @@ app.use('/api/*', async (c, next) => {
   if (!roles.length) return c.json({ error: 'Your account is not part of a company yet.' }, 403);
   const viewingCustomer = roles.includes('owner') && c.req.header('x-view-as') === 'customer';
   if (viewingCustomer || (roles.length > 0 && roles.every(r => r === 'customer'))) return c.json({ error: 'Not available in the customer portal.' }, 403);
-  // Field staff: their day, vehicles and jobs live under /api/ops; market data and AI reports are for the office.
+  // Field staff: their day, vehicles and jobs live under /api/ops.
   const viewingField = roles.includes('owner') && c.req.header('x-view-as') === 'field';
   if (viewingField || (roles.length > 0 && roles.every(r => r === 'field' || r === 'supervisor'))) return c.json({ error: 'Not available for field staff.' }, 403);
   // Any AI used from here on is the company's they work in (company-ai.ts): the one the page names, or the one that opens by itself.
@@ -253,13 +233,6 @@ app.use('/api/*', async (c, next) => {
   const staff = mem.filter(m => m.role !== 'customer');
   return forCompany((pickMembership(staff, c.req.header('x-company')) ?? pickMembership(staff) ?? staff[0]).id, next);
 });
-
-// The control-plane database (DB) also holds the main company's legacy tables (work orders, ingest runs). Only that
-// company's own staff may read or write them; demo visitors and other companies never see them.
-const mainStaff = (c: any, roles: string[]) => ((c.get('mem') ?? []) as { role: string; db_binding: string }[]).some(m => m.db_binding === 'DB' && roles.includes(m.role));
-
-// Team mode mutes the market side, here too.
-app.use('/api/*', async (c, next) => /^\/api\/(overview|operators|geo|dispatch|reports)(\/|$)/.test(c.req.path) ? marketGuard(c, next) : next());
 
 app.get('/api/me', c => c.json({ user: (c.get('user') as User), vapidPublicKey: c.env.VAPID_PUBLIC_KEY }));
 // The companies this person belongs to, for the Workspaces card (only shown when there is more than one).
@@ -306,171 +279,6 @@ app.get('/api/sat', async c => {
   return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') ?? 'image/png', 'cache-control': r.ok ? 'private, max-age=2592000' : 'no-store' } });
 });
 
-// Map data as GeoJSON for the viewport.
-function bbox(q: string | undefined) {
-  const b = (q ?? '').split(',').map(Number);
-  return b.length === 4 && b.every(Number.isFinite) ? b : null;
-}
-app.get('/api/geo/facilities', async c => {
-  const b = bbox(c.req.query('bbox')); if (!b) return err(c, 'bbox required');
-  const op = c.req.query('operator');
-  const rows = (await c.env.DB.prepare(`SELECT id,name,operator,type,status,lsd,lat,lon FROM facilities WHERE lon BETWEEN ? AND ? AND lat BETWEEN ? AND ? ${op ? 'AND operator LIKE ?' : ''} LIMIT 4000`)
-    .bind(b[0], b[2], b[1], b[3], ...(op ? [`%${op.toUpperCase()}%`] : [])).all<any>()).results;
-  return c.json({ type: 'FeatureCollection', features: rows.map(r => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [r.lon, r.lat] }, properties: r })) });
-});
-app.get('/api/geo/activity', async c => {
-  const days = Math.min(120, Number(c.req.query('days') ?? 30));
-  const since = new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
-  const lic = (await c.env.DB.prepare('SELECT licence id, well_name name, licensee operator, issued_date date, substance, field, surface_lsd lsd, lat, lon FROM licences WHERE issued_date>=? AND lat IS NOT NULL').bind(since).all<any>()).results;
-  const sp = (await c.env.DB.prepare('SELECT uwi id, well_name name, licensee operator, activity_at date, contractor, rig, uwi lsd, lat, lon FROM spuds WHERE activity_at>=? AND lat IS NOT NULL').bind(since).all<any>()).results;
-  const f = (rows: any[], kind: string) => rows.map(r => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [r.lon, r.lat] }, properties: { ...r, kind } }));
-  return c.json({ type: 'FeatureCollection', features: [...f(lic, 'licence'), ...f(sp, 'spud')] });
-});
-
-app.get('/api/overview', async c => {
-  const db = c.env.DB;
-  const d7 = new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10);
-  const d30 = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
-  const [fac, lic7, sp7, rigs, last, top, contractors, reports] = await Promise.all([
-    db.prepare('SELECT COUNT(*) n FROM facilities').first<{ n: number }>(),
-    db.prepare('SELECT COUNT(*) n FROM licences WHERE issued_date>=?').bind(d7).first<{ n: number }>(),
-    db.prepare('SELECT COUNT(*) n FROM spuds WHERE activity_at>=?').bind(d7).first<{ n: number }>(),
-    db.prepare("SELECT COUNT(DISTINCT contractor||'#'||rig) n FROM spuds WHERE activity_at>=?").bind(d7).first<{ n: number }>(),
-    db.prepare('SELECT source, MAX(ran_at) at, SUM(rows) rows FROM ingest_runs WHERE ok=1 GROUP BY source').all<any>(),
-    db.prepare(`SELECT UPPER(licensee) operator, COUNT(*) spuds, COUNT(DISTINCT contractor||'#'||rig) rigs FROM spuds WHERE activity_at>=? GROUP BY 1 ORDER BY spuds DESC LIMIT 12`).bind(d30).all<any>(),
-    db.prepare(`SELECT contractor, COUNT(*) n, COUNT(DISTINCT rig) rigs FROM spuds WHERE activity_at>=? AND contractor<>'' GROUP BY 1 ORDER BY n DESC LIMIT 8`).bind(d30).all<any>(),
-    db.prepare('SELECT id,title,created_at,cost_usd FROM reports WHERE user_id=? ORDER BY created_at DESC LIMIT 5').bind((c.get('user') as User).id).all<any>(),
-  ]);
-  const licTop = (await db.prepare(`SELECT UPPER(licensee) operator, COUNT(*) n FROM licences WHERE issued_date>=? GROUP BY 1`).bind(d30).all<any>()).results;
-  const licMap = new Map(licTop.map(r => [r.operator, r.n]));
-  return c.json({
-    facilities: fac?.n ?? 0, licences7: lic7?.n ?? 0, spuds7: sp7?.n ?? 0, rigs7: rigs?.n ?? 0, ingest: last.results,
-    operators: top.results.map(r => ({ ...r, licences: licMap.get(r.operator) ?? 0 })), contractors: contractors.results, reports: reports.results,
-  });
-});
-
-app.get('/api/operators', async c => {
-  const days = Math.min(120, Number(c.req.query('days') ?? 30));
-  const since = new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
-  const db = c.env.DB;
-  const sp = (await db.prepare(`SELECT UPPER(licensee) op, COUNT(*) spuds, COUNT(DISTINCT contractor||'#'||rig) rigs, GROUP_CONCAT(DISTINCT field_centre) areas, MAX(activity_at) last FROM spuds WHERE activity_at>=? GROUP BY 1`).bind(since).all<any>()).results;
-  const li = (await db.prepare(`SELECT UPPER(licensee) op, COUNT(*) licences, SUM(CASE WHEN drilling LIKE 'HORIZONTAL%' THEN 1 ELSE 0 END) hz, GROUP_CONCAT(DISTINCT field) fields, GROUP_CONCAT(DISTINCT substance) substances FROM licences WHERE issued_date>=? GROUP BY 1`).bind(since).all<any>()).results;
-  const m = new Map<string, any>();
-  for (const r of sp) m.set(r.op, { operator: r.op, spuds: r.spuds, rigs: r.rigs, areas: r.areas, last: r.last, licences: 0, hz: 0, fields: '', substances: '' });
-  for (const r of li) { const o = m.get(r.op) ?? { operator: r.op, spuds: 0, rigs: 0, areas: '', last: '' }; Object.assign(o, { licences: r.licences, hz: r.hz, fields: r.fields, substances: r.substances }); m.set(r.op, o); }
-  const list = [...m.values()].map(o => ({ ...o, score: o.licences + o.spuds * 2 + o.rigs * 3 })).sort((a, b) => b.score - a.score).slice(0, 60);
-  return c.json({ days, operators: list });
-});
-
-app.get('/api/operators/:name', async c => {
-  const name = decodeURIComponent(c.req.param('name')).toUpperCase();
-  const db = c.env.DB;
-  const key = name.split(' ').slice(0, 2).join(' ');
-  const [facilities, licences, spuds, tickets] = await Promise.all([
-    db.prepare(`SELECT type, status, COUNT(*) n FROM facilities WHERE UPPER(operator) LIKE ? GROUP BY 1,2 ORDER BY n DESC`).bind(key + '%').all<any>(),
-    db.prepare(`SELECT * FROM licences WHERE UPPER(licensee)=? ORDER BY issued_date DESC LIMIT 50`).bind(name).all<any>(),
-    db.prepare(`SELECT * FROM spuds WHERE UPPER(licensee)=? ORDER BY activity_at DESC LIMIT 50`).bind(name).all<any>(),
-    mainStaff(c, ['owner', 'dispatcher', 'office', 'sales']) ? db.prepare(`SELECT * FROM tickets WHERE UPPER(customer) LIKE ? ORDER BY work_date DESC LIMIT 50`).bind('%' + key + '%').all<any>() : Promise.resolve({ results: [] as any[] }),
-  ]);
-  return c.json({ operator: name, facilities: facilities.results, licences: licences.results, spuds: spuds.results, tickets: tickets.results });
-});
-
-// Office: streams progress lines, then the stored report id. Emails + pushes the requester.
-app.post('/api/dispatch', async c => {
-  const user = (c.get('user') as User);
-  const b = await c.req.json<{ question: string; origin?: { lat: number; lon: number; label: string }; send?: boolean }>();
-  const question = String(b.question ?? '').trim().slice(0, 1500);
-  if (question.length < 4) return err(c, 'Ask a question first.');
-  const { readable, writable } = new TransformStream();
-  const w = writable.getWriter(); const te = new TextEncoder();
-  const emit = (o: unknown) => w.write(te.encode(JSON.stringify(o) + '\n'));
-  c.executionCtx.waitUntil((async () => {
-    try {
-      await emit({ step: 'reading the question' });
-      const { report, evidence } = await runDispatch(c.env, user, question, b.origin ?? null, s => { emit({ step: s }); });
-      const id = crypto.randomUUID().slice(0, 13).replace('-', '');
-      const url = `${c.env.APP_URL}/r/${id}`;
-      await c.env.DB.prepare('INSERT INTO reports (id,user_id,question,title,body,evidence,route,cost_usd,created_at,sent_to) VALUES (?,?,?,?,?,?,?,?,?,?)')
-        .bind(id, user.id, question, report.title, JSON.stringify(report), JSON.stringify(evidence), JSON.stringify(report.route ?? ''), report.models.usd, report.generated_at, b.send === false ? '' : user.email).run();
-      if (b.send !== false) {
-        await emit({ step: 'sending email and phone notification' });
-        const { html, text } = reportEmail(report, evidence, url, c.env.APP_URL);
-        await Promise.allSettled([
-          sendEmail(c.env, [user.email], report.title, html, text),
-          pushToUser(c.env, user.id, { title: report.title, body: `${report.stops.length} stops${report.route ? ` · ${report.route.totalKm} km` : ''} · tap to open`, url: `/r/${id}` }),
-        ]);
-      }
-      await emit({ done: true, id, cost: report.models.usd });
-    } catch (e) {
-      await emit({ error: e instanceof Error ? e.message : String(e) });
-    } finally { await w.close(); }
-  })());
-  return new Response(readable, { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
-});
-
-app.get('/api/reports', async c => {
-  const u = c.get('user') as User;
-  // Service Road's own platform owner sees every report; a test login with the old owner flag does not (audit 2026-12-11).
-  const rows = (await c.env.DB.prepare('SELECT id,title,question,created_at,cost_usd FROM reports WHERE user_id=? OR ?=1 ORDER BY created_at DESC LIMIT 100').bind(u.id, isPlatformOwner(u, c.env) ? 1 : 0).all<any>()).results;
-  return c.json({ reports: rows });
-});
-// A report belongs to the person who asked for it (and the platform owner); anyone else gets "not found".
-const ownReport = (c: any): Promise<any> => { const u = c.get('user') as User; return (c.env as Env).DB.prepare(`SELECT * FROM reports WHERE id=? AND (user_id=? OR ?=1)`).bind(c.req.param('id'), u.id, isPlatformOwner(u, c.env) ? 1 : 0).first<any>(); };
-app.get('/api/reports/:id', async c => {
-  const r = await ownReport(c);
-  if (!r) return err(c, 'Not found', 404);
-  return c.json({ id: r.id, report: JSON.parse(r.body), evidence: JSON.parse(r.evidence), created_at: r.created_at });
-});
-app.post('/api/reports/:id/send', async c => {
-  const r = await ownReport(c);
-  if (!r) return err(c, 'Not found', 404);
-  const { to } = await c.req.json<{ to: string[] }>();
-  // Only send to people who have signed up: no emailing strangers from the app.
-  const list = (to ?? []).map(s => String(s).trim().toLowerCase()).slice(0, 10);
-  const known = list.length ? (await c.env.DB.prepare(`SELECT id,email FROM users WHERE email IN (${list.map(() => '?').join(',')})`).bind(...list).all<any>()).results : [];
-  if (!known.length) return err(c, 'Those people need to sign up first, then you can send them reports.');
-  const report = JSON.parse(r.body), evidence = JSON.parse(r.evidence);
-  const { html, text } = reportEmail(report, evidence, `${c.env.APP_URL}/r/${r.id}`, c.env.APP_URL);
-  await sendEmail(c.env, known.map(k => k.email), report.title, html, text);
-  for (const k of known) await pushToUser(c.env, k.id, { title: report.title, body: `From ${(c.get('user') as User).name || (c.get('user') as User).email}`, url: `/r/${r.id}` });
-  return c.json({ sent: known.map(k => k.email) });
-});
-
-// FieldCap: CSV import until FieldCap grants API access.
-app.post('/api/fieldcap/import', async c => {
-  if (!mainStaff(c, ['owner', 'office'])) return err(c, 'Only the office can import work orders here.', 403);
-  const user = (c.get('user') as User);
-  const csv = await c.req.text();
-  const rows = parseCsv(csv);
-  if (rows.length < 2) return err(c, 'Upload a CSV export with a header row.');
-  const h = rows[0].map(x => x.toLowerCase().trim());
-  const pick = (r: string[], ...names: string[]) => { for (const n of names) { const i = h.findIndex(x => x.includes(n)); if (i >= 0) return (r[i] ?? '').trim(); } return ''; };
-  const now = new Date().toISOString();
-  const stmt = c.env.DB.prepare('INSERT OR REPLACE INTO tickets (id,customer,location,facility_id,crew,work_date,hours,amount,status,description,imported_at,imported_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
-  const batch = rows.slice(1).filter(r => r.some(Boolean)).map((r, i) => stmt.bind(
-    pick(r, 'ticket', 'number', 'id') || `row-${i + 1}`, pick(r, 'customer', 'client', 'company'), pick(r, 'location', 'lsd', 'site'),
-    pick(r, 'facility'), pick(r, 'crew', 'employee', 'tech'), pick(r, 'date'), Number(pick(r, 'hour')) || 0,
-    Number(pick(r, 'amount', 'total', 'value').replace(/[$,]/g, '')) || 0, pick(r, 'status'), pick(r, 'description', 'work', 'notes'), now, user.email));
-  for (let i = 0; i < batch.length; i += 80) await c.env.DB.batch(batch.slice(i, i + 80));
-  return c.json({ imported: batch.length });
-});
-
-app.get('/api/connectors', async c => {
-  if (!mainStaff(c, ['owner', 'office'])) return c.json({ runs: [], tickets: { n: 0, at: null }, explorer: null });
-  const db = c.env.DB;
-  const [runs, tickets, explorer] = await Promise.all([
-    db.prepare('SELECT source, file, rows, ran_at, ok, note FROM ingest_runs ORDER BY id DESC LIMIT 14').all<any>(),
-    db.prepare('SELECT COUNT(*) n, MAX(imported_at) at FROM tickets').first<any>(),
-    c.env.EXPLORER.prepare('SELECT (SELECT COUNT(*) FROM contacts)+(SELECT COUNT(*) FROM site_contacts) contacts, (SELECT COUNT(*) FROM site_map_preferences) marks').first<any>(),
-  ]);
-  return c.json({ runs: runs.results, tickets, explorer });
-});
-
-app.post('/api/admin/ingest', async c => {
-  if (!isPlatformOwner(c.get('user') as User, c.env)) return err(c, 'Owners only', 403);
-  return c.json({ log: [...await ingestAER(c.env.DB), ...await ingestNews(c.env)] });
-});
-
 app.route('/api/dash', dash);
 app.route('/api/ops', ops);
 app.route('/api/brief', briefRoutes);
@@ -489,28 +297,9 @@ app.all('/api/*', c => c.json({ error: 'Not found' }, 404));
 app.get('/try', async c => isClientHost(c) ? c.redirect(DEMO_TRY_URL, 302) : await c.env.ASSETS.fetch(c.req.raw));
 app.get('*', c => c.env.ASSETS.fetch(c.req.raw));
 
-function parseCsv(text: string): string[][] {
-  const out: string[][] = []; let row: string[] = [], cell = '', q = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (q) { if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; }
-    else if (ch === '"') q = true; else if (ch === ',') { row.push(cell); cell = ''; }
-    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); out.push(row); row = []; cell = ''; }
-    else cell += ch;
-  }
-  if (cell || row.length) { row.push(cell); out.push(row); }
-  return out;
-}
-
 // ---------- scheduled ----------
 // The morning brief, tomorrow's day sheets and Monday's sales report go out by each company's own clock: looked at every quarter
 // hour, sent once. Their old daily times stay as a second look.
-/** The regulator's drilling files and the news about them: only when a company here works in the oilfield. */
-async function energyFiles(env: Env) {
-  const cos = (await env.DB.prepare('SELECT settings FROM companies').all<{ settings: string }>()).results;
-  if (!cos.some(co => { try { return isOilfield(JSON.parse(co.settings || '{}')); } catch { return false; } })) return;
-  await ingestAER(env.DB); await ingestNews(env);
-}
 async function morningBrief(env: Env) {
   // One personal brief per person (worker/src/brief.ts): their company's own records.
   const r = await sendMorningBriefs(env);
@@ -535,7 +324,6 @@ async function purgePositions(env: Env) {
 export default {
   fetch: app.fetch,
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    if (event.cron === '30 12 * * *') ctx.waitUntil(energyFiles(env));
     const quarter = event.cron === '*/15 * * * *';
     if (quarter || event.cron === '15 13 * * *') ctx.waitUntil(morningBrief(env));
     if (quarter || event.cron === '0 14 * * 1') ctx.waitUntil(mondayReports(env));

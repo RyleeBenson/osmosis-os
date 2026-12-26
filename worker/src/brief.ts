@@ -13,8 +13,6 @@ import { sendEmail, esc } from './email';
 import { isGuest, ipOf } from './guest';
 import { hasRoom, once } from './limits';
 import { localTime, ZONE_DEFAULT } from './zones';
-import { isOilfield } from './ops/words';
-import { drilling, loadMarket, type Market } from './energy/brief';
 import { pushToUser } from './push';
 import { PRODUCT } from './brand.ts';
 
@@ -23,11 +21,9 @@ export type Tone = 'urgent' | 'warn' | 'good' | 'info';
 export interface BriefItem { title: string; detail?: string; meta?: string; href?: string; ext?: string; tone?: Tone; tag?: string }
 export interface BriefSection { id: string; title: string; lead: string; items: BriefItem[]; total: number; more?: { label: string; href: string } }
 export interface BriefStat { label: string; value: string; sub?: string; href: string; tone?: Tone }
-export interface Area { name: string; licences: number; spuds: number; operators: string[]; rigs: string[]; lat: number | null; lon: number | null; km: number | null; yard: string | null; customers: string[] }
 export interface Brief {
   day: string; dayLabel: string; weekday: string; zone: string; company: string; companyId: string; role: Role; roleLabel: string;
-  firstName: string; greeting: string; summary: string; stats: BriefStat[]; sections: BriefSection[]; areas: Area[];
-  market: { from: string; to: string; licences: number; spuds: number; fileDate: string } | null;
+  firstName: string; greeting: string; summary: string; stats: BriefStat[]; sections: BriefSection[];
   generatedAt: string; base: string; empty: boolean;
 }
 
@@ -51,7 +47,7 @@ export function baseFor(env: Env, settings: Partial<CompanySettings>) {
 
 // ---------- the brief ----------
 interface Who { id: string; name: string; email: string }
-export async function buildBrief(env: Env, t: Tenant, who: Who, market?: Market | null): Promise<Brief> {
+export async function buildBrief(env: Env, t: Tenant, who: Who): Promise<Brief> {
   const today = localToday(t.company.timezone);
   const base = baseFor(env, t.settings);
   const first = (who.name || '').trim().split(/\s+/)[0] || '';
@@ -59,7 +55,6 @@ export async function buildBrief(env: Env, t: Tenant, who: Who, market?: Market 
   const sections: BriefSection[] = [];
   const stats: BriefStat[] = [];
   const opsRole = can(role, 'home');
-  const marketOk = !t.settings.teamLock && isOilfield(t.settings) && ['owner', 'sales', 'office', 'dispatcher'].includes(role);
 
   const n = opsRole || can(role, 'quotes') ? await homeNumbers(t).catch(e => { console.error('brief numbers', e); return null; }) : null;
   const calls = can(role, 'sms') ? await callsToReturn(env, t, false).catch(() => []) : [];
@@ -115,12 +110,6 @@ export async function buildBrief(env: Env, t: Tenant, who: Who, market?: Market 
     sections.push({ id: 'horizon', title: 'On the horizon', lead: `${plural(upcoming.length, 'job')} requested for the next 7 days.${booked}${util}`.trim(), items, total: items.length, more: { label: 'Open jobs', href: `${base}/jobs` } });
   }
 
-  // ---- Who is drilling near you: only for an oilfield company (energy/brief.ts) ----
-  let areas: Area[] = [];
-  let marketInfo: Brief['market'] = null;
-  const drill = marketOk ? await drilling(env, t, base, market) : null;
-  if (drill) { areas = drill.areas; marketInfo = drill.market; sections.push(drill.section); }
-
   // ---- Sales (sales role) ----
   if (n?.sales && (role === 'sales' || role === 'owner') && (n.sales.open || n.sales.wonMonth)) {
     const items: BriefItem[] = [];
@@ -147,16 +136,12 @@ export async function buildBrief(env: Env, t: Tenant, who: Who, market?: Market 
     const issues = [n.trucks.down.length && plural(n.trucks.down.length, 'vehicle') + ' down', n.atRisk.length && plural(n.atRisk.length, 'job') + (n.trucks.total ? ' short a unit' : ' short of people'), calls.length && plural(calls.length, 'call') + ' to return'].filter(Boolean) as string[];
     if (issues.length) parts.push(`${issues.join(', ').replace(/, ([^,]*)$/, ' and $1')}.`.replace(/^./, c => c.toUpperCase()));
   }
-  if (marketInfo) {
-    const top = areas.find(a => a.km != null && a.km <= 250) ?? areas[0];
-    parts.push(`${marketInfo.licences + marketInfo.spuds} new licences and spuds in the latest AER files${top ? `, busiest around ${top.name}` : ''}.`);
-  }
   const empty = !sections.some(s => s.items.length) && !stats.length;
   return {
     day: today, dayLabel: dayLong(today), weekday: dayName(today), zone: t.company.timezone || ZONE_DEFAULT, company: t.company.name, companyId: t.company.id, role, roleLabel: ROLE_LABEL[role] ?? role,
     firstName: first, greeting: `Good morning${first ? `, ${first}` : ''}.`,
     summary: parts.join(' ') || 'A quiet start. Nothing new needs you this morning.',
-    stats, sections, areas: areas.slice(0, 8), market: marketInfo, generatedAt: new Date().toISOString(), base, empty,
+    stats, sections, generatedAt: new Date().toISOString(), base, empty,
   };
 }
 
@@ -172,7 +157,6 @@ export function briefSubject(b: Brief) {
   if (st('Jobs today')) bits.push(`${st('Jobs today')} jobs today`);
   const down = Number(st('Vehicles down') ?? 0); if (down) bits.push(`${down} vehicle${down === 1 ? '' : 's'} down`);
   const decide = b.sections.find(s => s.id === 'decide')?.total ?? 0; if (decide) bits.push(`${decide} to decide`);
-  if (!bits.length && b.market) bits.push(`${b.market.licences + b.market.spuds} new wells`);
   return `${b.firstName ? b.firstName + ', your' : 'Your'} ${b.weekday} brief${bits.length ? ': ' + bits.join(', ') : ''}`;
 }
 
@@ -198,18 +182,6 @@ function statCell(s: BriefStat) {
 ${s.sub ? `<div style="font-size:13px;color:${C.mute};margin-top:2px">${esc(s.sub)}</div>` : ''}</a></td>`;
 }
 
-function areaRow(a: Area, base: string) {
-  const counts = [a.licences && plural(a.licences, 'licence'), a.spuds && plural(a.spuds, 'spud')].filter(Boolean).join(', ');
-  const where = a.km != null ? `${a.km} km from ${a.yard}` : '';
-  const map = mapsLink(a.lat, a.lon);
-  return `<tr><td style="padding:10px 0;border-top:1px solid ${C.line}">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td style="font-size:15px;line-height:1.4;color:${C.ink}"><b>${esc(a.name)}</b> <span style="color:${C.mute}">· ${esc(counts)}</span>
-<div style="font-size:13px;color:${C.mute};margin-top:2px">${esc([where, a.operators.slice(0, 3).join(', ')].filter(Boolean).join(' · '))}${a.customers.length ? ` · <span style="color:${TONE.good};font-weight:600">${esc(a.customers.join(', '))}</span>` : ''}</div></td>
-<td align="right" valign="middle" style="white-space:nowrap;padding-left:10px;font-size:13px">${map ? `<a href="${esc(map)}" style="color:${C.accent};text-decoration:none;font-weight:600">Map</a>` : ''}</td>
-</tr></table></td></tr>`;
-}
-
 export function briefEmail(b: Brief) {
   const full = `${b.base}/brief`;
   const pre = b.summary.slice(0, 140);
@@ -219,16 +191,15 @@ ${b.stats.reduce((rows: BriefStat[][], s, i) => { if (i % 2 === 0) rows.push([s]
   const sections = b.sections.filter(s => s.items.length || s.id === 'decide').map(s => {
     const shown = s.items.slice(0, EMAIL_LIMIT);
     const rest = s.items.length - shown.length;
-    const areas = s.id === 'drilling' && b.areas.length ? `<tr><td style="padding:2px 0 14px"><div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${C.mute};margin-bottom:2px">Busiest areas</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${b.areas.slice(0, 4).map(a => areaRow(a, b.base)).join('')}</table></td></tr>` : '';
     return `<tr><td style="padding:8px 24px 6px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border:1px solid ${C.line};border-radius:12px"><tr><td style="padding:20px 20px 8px">
 <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:${C.accent};font-weight:700">${esc(s.title)}</div>
 <div style="font-size:15px;line-height:1.5;color:${C.ink};margin:6px 0 16px">${esc(s.lead)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${areas}${shown.map(itemRow).join('')}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${shown.map(itemRow).join('')}</table>
 ${s.more ? `<div style="padding:2px 0 14px;font-size:14px"><a href="${esc(rest > 0 ? `${full}#${s.id}` : s.more.href)}" style="color:${C.accent};text-decoration:none;font-weight:600">${rest > 0 ? `See all ${s.items.length} in the full brief` : esc(s.more.label)} &rarr;</a></div>` : ''}
 </td></tr></table></td></tr>`;
   }).join('');
-  const sources = b.market ? `AER ST1 licence and ST49 spud files for ${dayShort(b.market.from)} and ${dayShort(b.market.to)}, and ${esc(b.company)}'s own records in ${PRODUCT}.` : `${esc(b.company)}'s own records in ${PRODUCT}.`;
+  const sources = `${esc(b.company)}'s own records in ${PRODUCT}.`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"><title>${esc(briefSubject(b))}</title></head>
 <body style="margin:0;padding:0;background:${C.canvas};font-family:${FONT};color:${C.ink};-webkit-text-size-adjust:100%">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${esc(pre)}${'&#8199;&#65279;&#847; '.repeat(40)}</div>
@@ -288,7 +259,7 @@ export async function sendMorningBriefs(env: Env, only?: { userId?: string; comp
   const rows = (await env.DB.prepare(
     `SELECT u.id user_id, u.email, u.name, u.is_test, m.role, m.person_id, co.id company_id, co.name, co.timezone, co.db_binding, co.settings
        FROM memberships m JOIN users u ON u.id=m.user_id JOIN companies co ON co.id=m.company_id`).all<any>()).results;
-  const locked = await lockedCompanies(env); let market: Market | null | undefined;   // the drilling files are read once, and only if a company uses them
+  const locked = await lockedCompanies(env);
   const out: { user: string; company: string; ok: boolean; error?: string }[] = [];
   for (const r of rows) {
     if (locked.has(r.company_id)) continue;
@@ -301,8 +272,7 @@ export async function sendMorningBriefs(env: Env, only?: { userId?: string; comp
     if (!only && !(now.time >= '06:15' && now.time < '11:00' && await once(env, `brief:${r.company_id}:${r.user_id}:${now.day}`))) continue;
     try {
       const t = await tenantFor(env, r, r.name || r.email); if (!t) continue;
-      if (market === undefined && isOilfield(t.settings)) market = await loadMarket(env).catch(() => null);
-      const b = await buildBrief(env, t, { id: r.user_id, name: r.name, email: r.email }, market);
+      const b = await buildBrief(env, t, { id: r.user_id, name: r.name, email: r.email });
       if (b.empty && !only) continue;
       const e = briefEmail(b);
       await sendEmail(env, [only?.to || r.email], e.subject, e.html, e.text);

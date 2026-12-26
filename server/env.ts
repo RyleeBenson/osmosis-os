@@ -2,7 +2,7 @@
 // Shared by the web server (server/main.ts) and the scheduled-job runner (server/jobs.ts).
 import fs from 'node:fs';
 import path from 'node:path';
-import { PgD1, emptyDb } from '../worker/src/db/pg';
+import { PgD1 } from '../worker/src/db/pg';
 import { provisionSchema, dropSchema } from './schema';
 
 export function buildEnv() {
@@ -42,7 +42,7 @@ export function buildEnv() {
   };
 
   const env: any = {
-    DB: db, EXPLORER: emptyDb, ASSETS,
+    DB: db, ASSETS,
     schemaDb, provisionSchema: (schema: string) => provisionSchema(db, schema),
     dropSchema: async (schema: string) => { const d = schemaPools.get(schema); schemaPools.delete(schema); await d?.pool.end().catch(() => {}); await dropSchema(db, schema); },
     // Second company database (the public demo company). Each company's companies.db_binding names its binding.

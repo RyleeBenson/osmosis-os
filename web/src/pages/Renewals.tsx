@@ -42,7 +42,7 @@ export default function Renewals() {
     {tab === 'done' && (!d.done.length ? <div className="sheet sheet-b rn-none"><b>Nothing renewed in the last 60 days.</b></div>
       : <div className="sheet rn-list">{d.done.map((r: any) => <div key={r.id} className="rn-item"><div className="rn-row still"><span className="rn-t"><b>{r.link ? <Link to={r.link}>{r.name}</Link> : r.name}</b><span className="small mute">{r.what} · confirmed by {r.done_by}, {when(r.done_at)}{r.has_file && <> · <a href={`/api/ops/renewals/${r.id}/file`} target="_blank" rel="noreferrer">See the card</a></>}</span></span>{r.now ? <span className="pill amber">The record now says {day(r.now)}</span> : <span className="pill green">Good until {day(r.new_date)}</span>}</div></div>)}</div>)}
     {tab === 'auditor' && d.can_audit && <Auditor />}
-    {tab !== 'auditor' && can(meta, 'admin') && <p className="tiny mute" style={{ marginTop: 12 }}>The {d.days} days comes from <button className="linkish tiny" onClick={() => go('/settings')}>Settings, Dispatch rules</button>.</p>}
+    {tab !== 'auditor' && can(meta, 'admin') && <p className="tiny mute" style={{ marginTop: 12 }}>The {d.days} days comes from <button className="linkish tiny" onClick={() => go('/settings')}>Settings, Scheduling rules</button>.</p>}
   </>;
 }
 

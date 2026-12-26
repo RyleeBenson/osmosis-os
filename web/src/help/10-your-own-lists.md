@@ -3,7 +3,7 @@
 
 Need a list OSMOSIS doesn't have a screen for, like instruments for sale, loaners out with customers, or applicants? Describe it in plain words. OSMOSIS drafts the fields, and you check them before it's made.
 
-Owners, dispatchers, office, sales and managers can make one. Your lists show in the left menu under **Your own** (on a phone, under **More**). All of them, with everything else your company has made, are on **Your own categories**.
+Owners, schedulers, office, sales and managers can make one. Your lists show in the left menu under **Your own** (on a phone, under **More**). All of them, with everything else your company has made, are on **Your own categories**.
 
 ## Make a list
 1. Ask for it in OSMO, or go to **Add** → **Make a list**.

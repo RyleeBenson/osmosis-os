@@ -9,7 +9,7 @@
 1. Open **app.serviceroad.ca** in your phone's browser (Safari on iPhone, Chrome on Android).
 2. Sign in with your email and the code.
 3. The first time, OSMOSIS suggests adding it to your home screen. Do it: it opens full screen like an app, and on iPhone that's what allows notifications.
-4. People on the **Field** role land on **My day**: their jobs, the clock and their tickets. Everyone else lands where their role starts.
+4. People on the **Staff** role land on **My day**: their jobs, the clock and their work orders. Everyone else lands where their role starts.
 
 ## The clock needs signal
 **Start day**, **Arrived on site** and **End day** need signal. If a tap doesn't go through, OSMOSIS says so and nothing is recorded: tap again when you have signal. Your taps draft your timesheet, so open **My time** and fix the **Start** or **Finish** before you submit the day. The office sees it marked as changed, and can fix it too.

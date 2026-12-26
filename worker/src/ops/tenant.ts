@@ -2,11 +2,10 @@
 import { FREE_WORDS, freeOpen } from './free';
 import { isGuest } from '../guest';
 import type { MenuPrefs } from './screens';
-import { INDUSTRIES, kindOf, isOilfield } from './words';
+import { INDUSTRIES, kindOf } from './words';
 import { pickMembership, LOST } from '../plans';
 import type { Context, Next } from 'hono';
 import type { Env, User } from '../env';
-import { platformAudit } from '../platform-audit';
 import { clientIp } from '../clientip';
 import { companyDb } from '../db/companies';
 import { forCompany } from '../company-ai';
@@ -27,7 +26,6 @@ export interface CompanySettings {
   autoSheets: boolean;       // send each person's day sheet automatically the evening before
   weeklySales: boolean;      // email + push the AI weekly sales report Monday morning
   presentation?: boolean;    // public demo company: fictional data, no sample labels
-  teamLock?: boolean;        // market screens turned off for the whole company, refused on the server (no Market/Team switch since 2026-12-05)
   profile?: CompanyProfile;  // the owner's description of the company, fed into every AI prompt
   booking?: boolean;         // the public booking page (/book/<slug>) is on (worker/src/ops/rentals.ts)
   brand?: BrandProfile;      // how the company presents itself (Settings, Brand and voice): guides wording, never proves a claim
@@ -257,7 +255,6 @@ export async function tenantMiddleware(c: Context<{ Bindings: Env; Variables: an
   let m = pickMembership(rows, want);
   // Someone's own AI (mcp.ts) is connected to one company: that one or nothing, never another of theirs.
   if (c.req.header('x-company-only') && m?.id !== want) return c.json({ error: 'That company can’t be opened with this sign-in any more.' }, 403);
-  if (!m && user.kind === 'public') return c.json({ error: 'Free and Individual accounts use the facility explorer, not a company workspace.', public: true }, 403);
   if (!m && want && rows.length) return c.json(LOST, 403);
   if (!m) {
     // An owner added this email to their company: join it with the role they picked.

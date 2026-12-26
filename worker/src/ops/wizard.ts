@@ -13,7 +13,7 @@ import { need, type Tenant, AREAS, INDUSTRIES } from './tenant';
 import { deskWork, isOilfield, kindOf, makesFor, vocab, relabel, cap, type Vocab } from './words';
 import { MENU_CORE, SCREENS, areaScreens, screenOf } from './screens';
 /** Screens the setup assistant can put on the menu when the owner's answers call for one, beyond the areas and the core. */
-const EXTRA_SCREENS = SCREENS.flatMap(s => s[1]).filter(x => !x.area && !MENU_CORE.includes(x.to) && !['/roads', '/sales', '/agents'].includes(x.to));
+const EXTRA_SCREENS = SCREENS.flatMap(s => s[1]).filter(x => !x.area && !MENU_CORE.includes(x.to) && !['/agents'].includes(x.to));
 import { readSite, siteUrl, socialOf } from './siteread';
 import { sortSite, sortPrompt, HELD, SITE_PARTS, type Item, type Brand } from './sitesort';
 import { claude, newMeter, toolAnswer, type AiModel, type Meter } from '../ai';

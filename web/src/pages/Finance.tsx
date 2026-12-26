@@ -24,8 +24,8 @@ export default function Finance({ tab: tab0 }: { tab?: string }) {
   useEffect(() => { if (meta && can(meta, 'finance')) api('/api/ops/fieldcap').then(r => setFc((r?.totals?.tickets ?? 0) > 0)).catch(() => {}); }, [meta?.role]);
   if (!meta) return null;
   if (!can(meta, 'finance')) return <div className="empty"><h1>Finance</h1><p>Owners and the office see the company's numbers.</p></div>;
-  // The FieldCap tab shows once work orders have been imported, or when someone opens it from Connections (Rylee, 2026-12-06).
-  const tabs: [string, string][] = [['overview', 'Overview'], ['profit', 'Profit'], ['forecast', 'Forecast'], ['ar', 'Owed to us'], ...(fc || tab === 'fieldcap' ? [['fieldcap', 'FieldCap import'] as [string, string]] : [])];
+  // The import tab shows once work orders have been imported, or when someone opens it from Connections (Rylee, 2026-12-06).
+  const tabs: [string, string][] = [['overview', 'Overview'], ['profit', 'Profit'], ['forecast', 'Forecast'], ['ar', 'Owed to us'], ...(fc || tab === 'fieldcap' ? [['fieldcap', 'Imported work orders'] as [string, string]] : [])];
   const pick = (k: string) => { setTab(k); history.replaceState(null, '', k === 'profit' ? '/finance/profit' : k === 'fieldcap' ? '/finance/fieldcap' : `/finance${k === 'overview' ? '' : `?tab=${k}`}`); };
   return (
     <>
@@ -42,7 +42,7 @@ export default function Finance({ tab: tab0 }: { tab?: string }) {
       {tab === 'profit' && <Profit rq={rq} />}
       {tab === 'forecast' && <Forecast />}
       {tab === 'ar' && <Receivables />}
-      {tab === 'fieldcap' && <FieldCap />}
+      {tab === 'fieldcap' && <ImportedWork />}
     </>
   );
 }
@@ -83,7 +83,7 @@ function Overview({ rq, go, onTab }: { rq: string; go: (to: string) => void; onT
           <Aging s={s} />
           {f ? <Drivers f={f} /> : <Skeleton rows={4} />}
         </div>
-        <p className="tiny mute" style={{ marginTop: 12 }}>{s.method}{s.revenue.from_fieldcap ? ` ${$(s.revenue.from_fieldcap)} of this period came from FieldCap.` : ''}{s.revenue.not_customer_approved.tickets ? ` Includes ${plural(s.revenue.not_customer_approved.tickets, 'ticket')} (${$(s.revenue.not_customer_approved.amount)}) not yet approved by the customer.` : ''}</p>
+        <p className="tiny mute" style={{ marginTop: 12 }}>{s.method}{s.revenue.from_fieldcap ? ` ${$(s.revenue.from_fieldcap)} of this period came from imported work orders.` : ''}{s.revenue.not_customer_approved.tickets ? ` Includes ${plural(s.revenue.not_customer_approved.tickets, 'ticket')} (${$(s.revenue.not_customer_approved.amount)}) not yet approved by the customer.` : ''}</p>
       </>}
     </>
   );
@@ -100,7 +100,7 @@ function MonthBars({ months }: { months: any[] }) {
         <line x1={pad} x2={W} y1={H} y2={H} stroke="var(--rule)" />
         {months.map((m, i) => {
           const h = m.total / max * H * 0.92, hf = m.fieldcap / max * H * 0.92, x = pad + i * bw + bw * 0.18, w = bw * 0.64;
-          return <g key={m.month}><title>{`${MON(m.month)} ${m.month.slice(0, 4)}: ${$(m.total)} from ${m.tickets} tickets${m.fieldcap ? ` (${$(m.fieldcap)} from FieldCap)` : ''}`}</title>
+          return <g key={m.month}><title>{`${MON(m.month)} ${m.month.slice(0, 4)}: ${$(m.total)} from ${m.tickets} tickets${m.fieldcap ? ` (${$(m.fieldcap)} imported)` : ''}`}</title>
             <rect x={pad + i * bw} y={0} width={bw} height={H} fill="transparent" />
             {h > 0 && <rect x={x} y={H - h} width={w} height={Math.max(0, h - hf - (hf ? 2 : 0))} rx={3} fill="var(--ink)" />}
             {hf > 0 && <rect x={x} y={H - hf} width={w} height={hf} fill="url(#fc)" stroke="var(--ink-2)" strokeWidth="1" />}
@@ -108,7 +108,7 @@ function MonthBars({ months }: { months: any[] }) {
         })}
         <defs><pattern id="fc" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--sheet)" /><line x1="0" y1="0" x2="0" y2="6" stroke="var(--ink-2)" strokeWidth="2" /></pattern></defs>
       </svg>
-      {hasFc && <div className="row tiny mute" style={{ gap: 14, marginTop: 6 }}><span><i className="swatch" style={{ background: 'var(--ink)' }} /> {PRODUCT} work orders</span><span><i className="swatch hatch" /> FieldCap import</span></div>}
+      {hasFc && <div className="row tiny mute" style={{ gap: 14, marginTop: 6 }}><span><i className="swatch" style={{ background: 'var(--ink)' }} /> {PRODUCT} work orders</span><span><i className="swatch hatch" /> Imported work orders</span></div>}
     </div>
   );
 }
@@ -220,7 +220,7 @@ function Detail({ d }: { d: any }) {
   return (
     <div className="grid g2" style={{ gap: 14, alignItems: 'start' }}>
       <div><div className="eyebrow" style={{ marginBottom: 4 }}>Work orders ({d.tickets.length})</div>
-        {d.tickets.slice(0, 12).map((t: any) => <div key={t.id} className={`hrow ${t.src === 'app' ? 'click' : ''}`} onClick={() => t.src === 'app' && go(`/tickets/${t.id}`)}><div className="small"><b>{t.number}</b> {t.date} <span className="mute">{by(d) !== 'unit' ? t.unit_no : t.customer}{t.src === 'fieldcap' ? ' · FieldCap' : ''}</span></div><div className="small mono">{$(t.revenue)}</div></div>)}
+        {d.tickets.slice(0, 12).map((t: any) => <div key={t.id} className={`hrow ${t.src === 'app' ? 'click' : ''}`} onClick={() => t.src === 'app' && go(`/tickets/${t.id}`)}><div className="small"><b>{t.number}</b> {t.date} <span className="mute">{by(d) !== 'unit' ? t.unit_no : t.customer}{t.src === 'fieldcap' ? ' · imported' : ''}</span></div><div className="small mono">{$(t.revenue)}</div></div>)}
         {d.tickets.length > 12 && <div className="tiny mute">and {d.tickets.length - 12} more</div>}
       </div>
       <div className="stack" style={{ gap: 10 }}>
@@ -318,8 +318,8 @@ function Receivables() {
   );
 }
 
-// ---------------- FieldCap ----------------
-function FieldCap() {
+// ---------------- work orders imported from another system ----------------
+function ImportedWork() {
   const [d, setD] = useState<any>(null); const [pv, setPv] = useState<any>(null); const [file, setFile] = useState<{ name: string; text: string } | null>(null); const [busy, setBusy] = useState(false);
   const load = () => api('/api/ops/fieldcap').then(setD).catch(e => toastErr(e.message));
   useEffect(() => { load(); }, []);
@@ -330,19 +330,19 @@ function FieldCap() {
   return (
     <>
       <div className="grid g3 home-kpis">
-        <Kpi label="FieldCap work orders" v={fmtInt(d.totals.tickets)} sub={d.totals.first ? `${d.totals.first} to ${d.totals.last}` : 'none imported yet'} />
+        <Kpi label="Imported work orders" v={fmtInt(d.totals.tickets)} sub={d.totals.first ? `${d.totals.first} to ${d.totals.last}` : 'none imported yet'} />
         <Kpi label="Counted in revenue" v={$k(d.totals.amount)} sub="before GST, not already in the app" />
         <Kpi label="Already in the app" v={fmtInt(d.totals.duplicates)} sub="same customer, vehicle and day: counted once, the app's work order wins" />
       </div>
       <div className="grid g2" style={{ marginTop: 14, alignItems: 'start' }}>
         <div className="sheet">
-          <div className="sheet-h"><h2>Upload a FieldCap export</h2></div>
+          <div className="sheet-h"><h2>Upload an export</h2></div>
           <div className="sheet-b stack">
-            <p className="small mute" style={{ margin: 0 }}>Export work orders from FieldCap as CSV (work order number, date, customer, unit, service, hours, amount). Re-importing the same work order number updates it.</p>
+            <p className="small mute" style={{ margin: 0 }}>Export work orders from the system you use now as CSV (work order number, date, customer, unit, service, hours, amount). Re-importing the same work order number updates it.</p>
             <label className="btn ghost" style={{ alignSelf: 'start' }}>{busy ? 'Reading…' : 'Choose CSV'}<input type="file" accept=".csv,text/csv" hidden onChange={e => pick(e.target.files?.[0])} /></label>
             {pv && <div className="stack" style={{ gap: 8 }}>
               <div className="small"><b>{file?.name}</b>: {pv.rows} work orders · {pv.added} new · {pv.updated} update earlier imports · <b>{pv.duplicates} already in the app</b>{pv.skipped ? ` · ${pv.skipped} rows skipped (no date, customer or amount)` : ''}</div>
-              {pv.unknown_customers.length > 0 && <div className="small" style={{ color: 'var(--amber)' }}>Customers not matched (imported under the FieldCap name): {pv.unknown_customers.join(', ')}</div>}
+              {pv.unknown_customers.length > 0 && <div className="small" style={{ color: 'var(--amber)' }}>Customers not matched (imported under the name in the file): {pv.unknown_customers.join(', ')}</div>}
               <div className="scroll-x" style={{ maxHeight: 260 }}><table className="log dense"><thead><tr><th>Work order</th><th>Date</th><th>Customer</th><th>Unit</th><th className="n">Amount</th><th>What happens</th></tr></thead><tbody>{pv.preview.slice(0, 50).map((r: any, i: number) => <tr key={i}><td className="mono small">{r.ticket_no}</td><td className="small">{r.date}</td><td className="small">{r.customer}{!r.matched_customer && ' (new)'}</td><td className="small mono">{r.unit}</td><td className="n small">{$(r.amount)}</td><td className="small mute">{r.action}</td></tr>)}</tbody></table></div>
               <div className="row"><button className="btn" onClick={run} disabled={busy}>{busy ? 'Importing…' : `Import ${pv.rows} tickets`}</button><button className="btn ghost" onClick={() => { setPv(null); setFile(null); }}>Cancel</button></div>
             </div>}
@@ -351,7 +351,7 @@ function FieldCap() {
         <div className="sheet">
           <div className="sheet-h"><h2>By email, automatically</h2></div>
           <div className="sheet-b stack">
-            <p className="small mute" style={{ margin: 0 }}>Have FieldCap's scheduled work order export (or anyone) email the CSV to the company's import address. An email relay forwards the attachment to this private link and it imports on arrival; owners and the office get a notification.</p>
+            <p className="small mute" style={{ margin: 0 }}>Have that system's scheduled export (or anyone) email the CSV to the company's import address. An email relay forwards the attachment to this private link and it imports on arrival; owners and the office get a notification.</p>
             {d.inbound ? <><input className="input mono sm" readOnly value={d.inbound.url} onFocus={e => e.target.select()} /><div className="row"><button className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(d.inbound.url); toast('Copied'); }}>Copy</button>{d.can_manage && <button className="btn ghost sm" onClick={address}>Make a new link</button>}</div></> : d.can_manage ? <button className="btn ghost" style={{ alignSelf: 'start' }} onClick={address}>Create the import link</button> : <p className="small">An owner can create the import link.</p>}
           </div>
         </div>

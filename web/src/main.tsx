@@ -18,14 +18,10 @@ import { api, getViewAs, setViewAs, pinCompany, rememberCompany, type User } fro
 import LostCompany from './pages/LostCompany';
 import { Router, SessionCtx, useRoute, useSession, Link, Icon, Toaster } from './ui';
 import { AllowAi, ConfirmAi } from './pages/OwnAi';
-import { MetaCtx, type Meta, isCrew, setKind, setPlace, say, oil } from './ops';
+import { MetaCtx, type Meta, isCrew, setKind, setPlace, say } from './ops';
 import SignIn from './pages/SignIn';
 import TryDemo from './pages/TryDemo';
 import WorkspaceSignIn from './pages/WorkspaceSignIn';
-import Today from './pages/Today';
-import Operators, { OperatorDetail } from './pages/Operators';
-import Dispatch from './pages/Dispatch';
-import ReportPage, { Reports } from './pages/Report';
 import Settings from './pages/Settings';
 import Texts from './pages/Texts';
 import Phone from './pages/Phone';
@@ -68,7 +64,6 @@ import Files from './pages/Files';
 import SiteMap from './pages/SiteMap';
 import Calendar from './pages/Calendar';
 import Team from './pages/Team';
-import Roads from './pages/Roads';
 import Safety, { NewFlha, NewReport, SafetyPage } from './pages/Safety';
 import Timesheets, { MyTime, DayEditor } from './pages/Timesheets';
 import Finance from './pages/Finance';
@@ -81,8 +76,6 @@ import Tasks from './pages/Accounts';
 import Quotes, { QuotePage } from './pages/Quotes';
 import { QuoteAccept } from './pages/QuoteSign';
 import Stock, { TagPage } from './pages/Field';
-import Explore from './pages/Explore';
-import { useAccess, TeamModeNotice, MARKET_PATHS } from './mode';
 import Dashboards from './pages/Dashboards';
 import Roster from './pages/Roster';
 import Tickets, { TicketPage, Invoices, InvoicePage, PriceBook, ApprovePage } from './pages/Tickets';
@@ -111,23 +104,12 @@ const LIFECYCLE: [string, [string, string, string, ReactElement][]][] = [
   ['Learn', [['/home', 'Home', 'home', Icon.today], ['/dash', 'Dashboard', 'reports', Icon.board], ['/custom', 'Your own categories', 'custom', Icon.reports]]],
 ];
 const CREW_BLOCKED = /^\/(customers|people$|jobs$|home|finance|quotes|sales)/;
-const MARKET = [
-  { to: '/sales/pipeline', label: 'Pipeline', icon: Icon.jobs },
-  { to: '/sales', label: 'Market activity', icon: Icon.today },
-  { to: '/operators', label: 'Operators', icon: Icon.ops },
-  { to: '/dispatch', label: `Ask ${AGENT}`, icon: Icon.ask },
-  { to: '/reports', label: 'AI reports', icon: Icon.reports },
-];
 
 // Screens that need a permission the server also checks. A role without it gets a plain notice, not a page that
 // loads forever (fine-tooth comb, 2026-12-06). Same names as worker/src/ops/tenant.ts CAN.
 const GATES: [RegExp, string][] = [[/^\/setup$/, 'admin'], [/^\/custom/, 'custom'], [/^\/home$/, 'home'], [/^\/brief$/, 'home'], [/^\/live$/, 'live.view'], [/^\/invoices/, 'billing'], [/^\/finance/, 'finance'], [/^\/spend$/, 'spend'], [/^\/inbox$/, 'inbox'],
   [/^\/connections$/, 'connect'], [/^\/scheduled$/, 'reports'], [/^\/alerts$/, 'alerts'], [/^\/pages/, 'pages'], [/^\/renewals$/, 'renewals'], [/^\/files$/, 'files'], [/^\/tasks$/, 'tasks'], [/^\/quotes/, 'quotes'], [/^\/sales\/pipeline$/, 'crm'], [/^\/import$/, 'import'], [/^\/costs$/, 'spend'], [/^\/projects\/[^/]+\/master\//, 'master'], [/^\/master-tickets/, 'master'], [/^\/projects/, 'projects'], [/^\/roster/, 'roster'], [/^\/estimates/, 'estimates'], [/^\/purchasing/, 'purchasing'], [/^\/controls/, 'controls'], [/^\/accounting/, 'billing']];
 
-// The old Map page folded into the site map (R2, Rylee 2026-12-05): old links land there.
-// Facilities was folded into the Site map (2026-12-07): old links open its Find tab.
-function FacilitiesMoved() { const { go } = useRoute(); useEffect(() => { go('/sitemap?panel=find'); }, []); return null; }
-function ToSiteMap() { const { go } = useRoute(); useEffect(() => { go('/sitemap'); }, []); return null; }
 
 function Shell() {
   const { path } = useRoute();
@@ -138,11 +120,8 @@ function Shell() {
   // Taken off this company, or it was closed: one plain page, whatever was on the screen, with the name it had.
   const [lost, setLost] = useState(false);
   useEffect(() => { const f = () => setLost(true); addEventListener('sr:lost-company', f); return () => removeEventListener('sr:lost-company', f); }, []);
-  const loadMeta = () => api<Meta>('/api/ops/meta').then(m => { pinCompany(m.company.id); setKind(m.settings, m.counts.units); setPlace(m.company); setMeta(m); setMetaErr(''); }).catch(e => { if (e.data?.public) { location.href = '/explore'; return; } if (e.data?.noCompany) { rememberCompany(''); setNoCompany(e.data); } setMetaErr(e.message); });
-  // Market screens show by role (no Market/Team switch since 2026-12-05); an owner can turn them off for the company.
-  const acc = useAccess();
+  const loadMeta = () => api<Meta>('/api/ops/meta').then(m => { pinCompany(m.company.id); setKind(m.settings, m.counts.units); setPlace(m.company); setMeta(m); setMetaErr(''); }).catch(e => { if (e.data?.noCompany) { rememberCompany(''); setNoCompany(e.data); } setMetaErr(e.message); });
   useEffect(() => { loadMeta(); }, []);
-  const teamMode = acc?.mode === 'team';
   // Collapsible sidebar, remembered per person on this device (review finding 3). Cmd/Ctrl + \ toggles it too.
   const sideKey = `side-min:${user?.id ?? ''}`;
   const [sideMin, setSideMin] = useState(false);
@@ -159,7 +138,7 @@ function Shell() {
   const sideRef = useRef<HTMLElement>(null);
   // A collapsed rail shows icons only, so each link names itself on hover and to screen readers.
   useEffect(() => { sideRef.current?.querySelectorAll<HTMLAnchorElement>('a.navlink').forEach(a => { const t = a.textContent?.trim() ?? ''; if (sideMin) { a.title = t; a.setAttribute('aria-label', t); } else { a.removeAttribute('title'); a.removeAttribute('aria-label'); } }); });
-  const TITLES: [RegExp, string][] = [[/^\/home/, 'Home'], [/^\/add/, 'Add'], [/^\/catch-up/, 'Catch me up'], [/^\/calculators/, 'Calculators'], [/^\/(build|tools\/)/, 'Tools'], [/^\/scan/, 'Scan parts'], [/^\/ads/, 'Ad drafts'], [/^\/alerts/, 'Alerts'], [/^\/pages/, 'Pages'], [/^\/renewals/, 'Renewals'], [/^\/agents/, 'Team agents'], [/^\/custom/, 'Your own categories'], [/^\/brief/, 'Morning brief'], [/^\/live/, 'Live location'], [/^\/calls/, 'Calls and voicemail'], [/^\/rentals/, 'Rentals'], [/^\/projects\/[^/]+\/master/, 'Master work order'], [/^\/projects/, 'Projects'], [/^\/roster/, 'Roster'], [/^\/master-tickets/, 'Master work orders'], [/^\/estimates\/[^/]+\/proposal/, 'Proposal'], [/^\/estimates/, 'Estimates'], [/^\/purchasing/, 'Purchasing'], [/^\/controls/, 'Project controls'], [/^\/accounting/, 'Sage Intacct export'], [/^\/dash/, 'Dashboard'], [/^\/finance/, 'Finance'], [/^\/scheduled/, 'Scheduled reports'], [/^\/tasks/, 'Follow-ups'], [/^\/quotes/, 'Quotes'], [/^\/board/, 'Board'], [/^\/jobs/, 'Jobs'], [/^\/fleet/, 'Fleet'], [/^\/people/, 'People'], [/^\/customers/, 'Customers'], [/^\/sheets/, isCrew(meta?.role) ? 'My day' : say('Day sheets')], [/^\/capture/, 'Capture'], [/^\/records/, 'Records'], [/^\/files/, 'Files'], [/^\/sitemap/, 'Site map'], [/^\/facilities/, 'Facilities'], [/^\/costs/, 'Supplier costs'], [/^\/calendar/, 'Calendar'], [/^\/team/, 'Team'], [/^\/roads/, 'Roads and addresses'], [/^\/stock|^\/t\//, 'Equipment and stock'], [/^\/safety/, 'Safety'], [/^\/timesheets/, 'Timesheets'], [/^\/time/, 'My time'], [/^\/tickets/, isCrew(meta?.role) ? 'My work orders' : say('Work orders')], [/^\/invoices/, 'Invoices'], [/^\/prices/, 'Price book'], [/^\/inbox/, 'Inbox'], [/^\/spend/, 'Spend'], [/^\/connections/, 'Connections'], [/^\/sales\/pipeline/, 'Pipeline'], [/^\/sales/, 'Market activity'], [/^\/map/, 'Map'], [/^\/operators/, 'Operators'], [/^\/dispatch|^\/ask/, `Ask ${AGENT}`], [/^\/reports|^\/r\//, 'AI reports'], [/^\/import/, 'Import'], [/^\/settings/, 'Settings'], [/^\/portal/, 'Your work'], [/^\/more/, 'More'], [/^\/help/, 'Help']];
+  const TITLES: [RegExp, string][] = [[/^\/home/, 'Home'], [/^\/add/, 'Add'], [/^\/catch-up/, 'Catch me up'], [/^\/calculators/, 'Calculators'], [/^\/(build|tools\/)/, 'Tools'], [/^\/scan/, 'Scan parts'], [/^\/ads/, 'Ad drafts'], [/^\/alerts/, 'Alerts'], [/^\/pages/, 'Pages'], [/^\/renewals/, 'Renewals'], [/^\/agents/, 'Team agents'], [/^\/custom/, 'Your own categories'], [/^\/brief/, 'Morning brief'], [/^\/live/, 'Live location'], [/^\/calls/, 'Calls and voicemail'], [/^\/rentals/, 'Rentals'], [/^\/projects\/[^/]+\/master/, 'Master work order'], [/^\/projects/, 'Projects'], [/^\/roster/, 'Roster'], [/^\/master-tickets/, 'Master work orders'], [/^\/estimates\/[^/]+\/proposal/, 'Proposal'], [/^\/estimates/, 'Estimates'], [/^\/purchasing/, 'Purchasing'], [/^\/controls/, 'Project controls'], [/^\/accounting/, 'Sage Intacct export'], [/^\/dash/, 'Dashboard'], [/^\/finance/, 'Finance'], [/^\/scheduled/, 'Scheduled reports'], [/^\/tasks/, 'Follow-ups'], [/^\/quotes/, 'Quotes'], [/^\/board/, 'Board'], [/^\/jobs/, 'Jobs'], [/^\/fleet/, 'Fleet'], [/^\/people/, 'People'], [/^\/customers/, 'Customers'], [/^\/sheets/, isCrew(meta?.role) ? 'My day' : say('Day sheets')], [/^\/capture/, 'Capture'], [/^\/records/, 'Records'], [/^\/files/, 'Files'], [/^\/sitemap/, 'Site map'], [/^\/costs/, 'Supplier costs'], [/^\/calendar/, 'Calendar'], [/^\/team/, 'Team'], [/^\/stock|^\/t\//, 'Equipment and stock'], [/^\/safety/, 'Safety'], [/^\/timesheets/, 'Timesheets'], [/^\/time/, 'My time'], [/^\/tickets/, isCrew(meta?.role) ? 'My work orders' : say('Work orders')], [/^\/invoices/, 'Invoices'], [/^\/prices/, 'Price book'], [/^\/inbox/, 'Inbox'], [/^\/spend/, 'Spend'], [/^\/connections/, 'Connections'], [/^\/sales\/pipeline/, 'Pipeline'], [/^\/map/, 'Map'], [/^\/ask/, `Ask ${AGENT}`], [/^\/import/, 'Import'], [/^\/settings/, 'Settings'], [/^\/portal/, 'Your work'], [/^\/more/, 'More'], [/^\/help/, 'Help']];
   const pageTitle = TITLES.find(([re]) => re.test(path === '/' ? (meta?.role === 'customer' ? '/portal' : isCrew(meta?.role) ? '/sheets' : meta?.role === 'sales' ? '/sales/pipeline' : meta?.role === 'dispatcher' ? '/board' : meta?.role === 'manager' ? '/controls' : '/home') : path))?.[1];
   useEffect(() => { document.title = noCompany && !meta ? `Set up your company · ${PRODUCT}` : pageTitle ? `${pageTitle} · ${PRODUCT}` : PRODUCT; }, [pageTitle, noCompany, meta]);
   const role = meta?.role ?? '';
@@ -201,10 +180,9 @@ function Shell() {
     </MetaCtx.Provider>
   );
   const p = path === '/' ? home : path;
-  const active = (to: string) => p === to || (to !== '/sales' && p.startsWith(to + '/'));
+  const active = (to: string) => p === to || p.startsWith(to + '/');
   let page;
   if (!meta) page = null;
-  else if (teamMode && MARKET_PATHS.test(p)) page = <TeamModeNotice locked={!!acc?.locked} />;
   else if (GATES.some(([re, perm]) => re.test(p) && !meta.permissions.includes(perm))) page = <div className="sheet"><div className="empty"><h2 style={{ marginBottom: 6 }}>This screen is not part of your role</h2><p>Your sign-in is set up as {role}. If you need this screen, ask an owner to change your role under Settings, Team and roles.</p><p><Link to="/">Back to your start screen</Link></p></div></div>;
   else if (p === '/dash') page = <Dashboards />;
   else if (p === '/ask') page = <AskPage />;
@@ -238,12 +216,10 @@ function Shell() {
   else if (p === '/capture') page = <Capture />;
   else if (p === '/records') page = <Records />;
   else if (p === '/files') page = <Files />;
-  else if (p === '/facilities') page = <FacilitiesMoved />;
   else if (p === '/sitemap') page = <SiteMap />;
   else if (p === '/costs') page = <Redirect to="/spend?tab=costs" />;
   else if (p === '/calendar') page = <Calendar />;
   else if (p === '/team' || p.startsWith('/team/')) page = <Team channel={p.slice(6) || undefined} />;
-  else if (p === '/roads') page = <Roads />;
   else if (p === '/stock') page = <Stock />;
   else if (p === '/scan') page = <Scan />;
   else if (p.startsWith('/t/')) page = <TagPage key={p} code={decodeURIComponent(p.slice(3))} />;
@@ -264,11 +240,7 @@ function Shell() {
   else if (p === '/more') page = <More />;
   else if (p === '/add') page = <Add />;
   else if (p === '/sales/pipeline') page = <Crm />;
-  else if (p === '/sales') page = <Today />;
-  else if (p === '/map') page = <ToSiteMap />;
-  else if (p === '/operators') page = <Operators />;
-  else if (p.startsWith('/operators/')) page = <OperatorDetail name={decodeURIComponent(p.slice(11))} />;
-  else if (p === '/dispatch') page = <Dispatch />;
+  else if (p === '/map') page = <Redirect to="/sitemap" />;
   else if (p === '/catch-up') page = <CatchUp />;
   else if (p === '/calculators') page = <Calculators />;
   else if (p === '/ads') page = <Ads />;
@@ -278,8 +250,6 @@ function Shell() {
   else if (p === '/custom') page = <Custom />;
   else if (p.startsWith('/custom/view/')) page = <CustomViewPage key={p} id={decodeURIComponent(p.slice(13))} />;
   else if (p.startsWith('/custom/')) page = <CustomCategory key={p} slug={decodeURIComponent(p.slice(8))} />;
-  else if (p === '/reports') page = <Reports />;
-  else if (p.startsWith('/r/')) page = <ReportPage id={p.slice(3)} />;
   else if (p === '/settings') page = <Settings />;
   else if (p === '/settings/sms') page = <Texts />;
   else if (p === '/settings/phone') page = <Phone />;
@@ -301,7 +271,7 @@ function Shell() {
   const wide = p === '/dash' || p.startsWith('/finance') || p === '/board' || p === '/fleet' || p === '/home' || p === '/calendar' || p.startsWith('/team');
   const tabs = isCrew(role)
     ? [{ to: '/sheets', label: 'My day', icon: Icon.today }, { to: '/tickets', label: 'Work', icon: Icon.ticket }, { to: '/time', label: 'Time', icon: Icon.clock }, role === 'supervisor' && (meta?.settings as any)?.projects ? { to: '/master-tickets', label: 'Master', icon: Icon.reports } : { to: '/team', label: 'Team', icon: Icon.chat }, { to: '/settings', label: 'Me', icon: Icon.settings }]
-    : role === 'sales' ? [{ to: '/sales/pipeline', label: 'Pipeline', icon: Icon.jobs }, OPS[5], { to: '/tasks', label: 'Follow-ups', icon: Icon.clock }, teamMode ? { to: '/dash', label: 'Dashboard', icon: Icon.board } : { to: '/sales', label: 'Market', icon: Icon.today }, { to: '/more', label: 'More', icon: Icon.more }]
+    : role === 'sales' ? [{ to: '/sales/pipeline', label: 'Pipeline', icon: Icon.jobs }, OPS[5], { to: '/tasks', label: 'Follow-ups', icon: Icon.clock }, { to: '/dash', label: 'Dashboard', icon: Icon.board }, { to: '/more', label: 'More', icon: Icon.more }]
     : role === 'dispatcher' ? [OPS[1], OPS[2], OPS[3], OPS[4], { to: '/more', label: 'More', icon: Icon.more }]
     : [OPS[0], OPS[1], OPS[2], OPS[3], { to: '/more', label: 'More', icon: Icon.more }];
   const film = filmOn(meta), fh = (to: string) => filmHides(meta, to);
@@ -361,7 +331,6 @@ function Shell() {
             role !== 'sales' && <Link to="/capture" className={`navlink ${active('/capture') ? 'on' : ''}`}>{Icon.camera}Capture</Link>,
             <Link to="/records" className={`navlink ${active('/records') ? 'on' : ''}`}>{Icon.reports}Records</Link>,
             meta?.permissions.includes('safety.write') && <Link to="/safety" className={`navlink ${active('/safety') ? 'on' : ''}`}>{Icon.shield}Safety</Link>,
-            oil() && !fh('/roads') && <Link to="/roads" className={`navlink ${active('/roads') ? 'on' : ''}`}>{Icon.road}Roads and addresses</Link>,
             meta?.permissions.includes('tickets.write') && <Link to="/scan" className={`navlink ${active('/scan') ? 'on' : ''}`}>{Icon.camera}Scan parts</Link>,
             role !== 'sales' && <Link to="/stock" className={`navlink ${active('/stock') || p.startsWith('/t/') ? 'on' : ''}`}>{Icon.truck}Equipment and stock</Link>,
             role !== 'customer' && !fh('/calculators') && <Link to="/calculators" className={`navlink ${active('/calculators') ? 'on' : ''}`}>{Icon.reports}Calculators</Link>,
@@ -386,7 +355,6 @@ function Shell() {
             meta?.permissions.includes('quotes') && <Link to="/quotes" className={`navlink ${active('/quotes') ? 'on' : ''}`}>{Icon.invoice}Quotes</Link>,
             meta?.permissions.includes('ads') && !fh('/ads') && <Link to="/ads" className={`navlink ${active('/ads') ? 'on' : ''}`}>{Icon.send}Ad drafts</Link>,
             meta?.permissions.includes('crm') && !fh('/sales/pipeline') && <Link to="/sales/pipeline" className={`navlink ${active('/sales/pipeline') ? 'on' : ''}`}>{Icon.jobs}Pipeline</Link>,
-            !teamMode && !fh('/sales') && <Link to="/sales" className={`navlink ${active('/sales') || active('/operators') ? 'on' : ''}`}>{Icon.today}Market</Link>,
           ])}</>}
           {role !== 'customer' && <ToolsNav active={active} owner={meta?.role === 'owner' && !meta.viewing} icon={Icon.reports} short={short} />}
           {meta?.permissions.includes('custom') && <CustomNav active={active} canBuild={meta.permissions.includes('custom.build')} icon={Icon.reports} short={short} />}
@@ -448,15 +416,12 @@ function ViewingBar({ meta }: { meta: Meta }) {
 const bookSlug = () => location.hostname.match(/^([a-z0-9-]+)\.book\.serviceroad\.ca$/)?.[1] ?? (location.pathname.startsWith('/book/') ? decodeURIComponent(location.pathname.slice(6).split('/')[0]) : '');
 /** A page a company made for people outside it: /p/<company>/<page>, or one person's private link /l/<key>. The page's API address, or ''. */
 const outsideBase = () => { const pub = location.pathname.match(/^\/p\/([^/]+)\/([^/]+)\/?$/), link = location.pathname.match(/^\/l\/([^/]+)\/?$/); return pub ? `/api/page/pub/${pub[1]}/${pub[2]}` : link ? `/api/page/link/${link[1]}` : ''; };
-const isExplore = () => location.pathname === '/explore' || location.pathname.startsWith('/explore/') || location.pathname === '/pricing';
 
 function Root() {
   const [state, setState] = useState<{ user: User | null; vapid: string; ready: boolean }>({ user: null, vapid: '', ready: false });
   useEffect(() => {
-    if (bookSlug() || outsideBase() || /^\/(renew|auditor)\//.test(location.pathname) || location.pathname.startsWith('/approve/') || location.pathname.startsWith('/pay/') || location.pathname.startsWith('/q/') || location.pathname === '/try' || isExplore()) { setState(s => ({ ...s, ready: true })); return; }
+    if (bookSlug() || outsideBase() || /^\/(renew|auditor)\//.test(location.pathname) || location.pathname.startsWith('/approve/') || location.pathname.startsWith('/pay/') || location.pathname.startsWith('/q/') || location.pathname === '/try') { setState(s => ({ ...s, ready: true })); return; }
     api<{ user: User; vapidPublicKey: string }>('/api/me').then(d => {
-      // Free and Individual accounts have no company workspace: they live in the facility explorer.
-      if (d.user?.kind === 'public') { location.replace('/explore'); return; }
       setState({ user: d.user, vapid: d.vapidPublicKey, ready: true });
     }).catch(() => setState(s => ({ ...s, ready: true })));
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').then(reg => {
@@ -476,7 +441,6 @@ function Root() {
   if (location.pathname.startsWith('/approve/')) return <Router><ApprovePage token={decodeURIComponent(location.pathname.slice(9))} /><Toaster /></Router>;
   if (location.pathname.startsWith('/pay/')) return <Router><PayPage token={decodeURIComponent(location.pathname.slice(5))} /><Toaster /></Router>;
   if (location.pathname === '/try') return <Router><TryDemo /></Router>;
-  if (isExplore()) return <Router><Explore /></Router>;
   if (!state.ready) return null;
   return (
     <SessionCtx.Provider value={{ user: state.user, vapid: state.vapid, setUser }}>

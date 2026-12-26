@@ -17,7 +17,7 @@ import { Hono } from 'hono';
 import { PLAIN, ownWords, isOilfield, lineFor, relabel, vocab } from './words';
 import { ENERGY_SCREENS } from '../energy/screens';
 import type { Env, User } from '../env';
-import { need, ROLES, companyContext, isCrew, type Tenant, type Role } from './tenant';
+import { need, ROLES, companyContext, type Tenant, type Role } from './tenant';
 import { keepVersion } from './versions';
 import { localToday } from './sample';
 import { logBuildFailed, newMeter, toolAnswer, type AiModel } from '../ai';

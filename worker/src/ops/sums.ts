@@ -2,7 +2,7 @@
 // head and was wrong all five times ($9,000, $12,500, $38,000; it was $33,000). The records were right. So Ask never adds
 // up: work_out does it here, over every record of a list, and the answer is checked against what came back before it is
 // shown. No code from the AI runs: a formula is arithmetic over the list's own fields, read by calcEval.ts.
-import { byName, fieldsIn, readFormula, sayFormula, sayShown, showsOf, usable, workRaw, type Shows, asShown } from './workedout.ts';
+import { byName, fieldsIn, readFormula, sayFormula, sayShown, showsOf, usable, workRaw, type Shows } from './workedout.ts';
 import { dateWindow, DATE_RANGES, passes, withDueFields, withDueValues, type Field, type FilterItem } from './viewspec.ts';
 
 type Row = Record<string, any>;

@@ -106,7 +106,7 @@ export function demoMessages(t: Tenant, customers: { id: string; name: string }[
     [-3, '11:15', 'Maintenance planner (sample)', 'planner@cedarflats.example', 'Yearly calibration program', 'We are planning calibrations on 40 pressure gauges and 9 flow meters Jan to Mar. Would like to meet to discuss pricing and availability for a yearly program.'],
     [-4, '10:02', 'Safety coordinator (sample)', 'hse@tamarackmill.example', 'Site orientation for your techs', 'Reminder that everyone working at the mill needs our site orientation on file. Please send the names of the techs scheduled next week so we can book them in.'],
   ];
-  return S.map(([d, h, from, addr, subject, body], i) => ({ id: `ms-sample-${i}`, provider: 'demo', received_at: at(d, h), mailbox: i % 3 === 0 ? 'dispatch@' : 'office@', from_name: t.settings.presentation ? from.replace(/ \(sample( notice)?\)/, '') : from, from_addr: addr, subject, body, sample: true }) as InMessage);
+  return S.map(([d, h, from, addr, subject, body], i) => ({ id: `ms-sample-${i}`, provider: 'demo', received_at: at(d, h), mailbox: i % 3 === 0 ? 'info@' : 'office@', from_name: t.settings.presentation ? from.replace(/ \(sample( notice)?\)/, '') : from, from_addr: addr, subject, body, sample: true }) as InMessage);
 }
 
 // ---------------- routing: forward important mail to the right people ----------------

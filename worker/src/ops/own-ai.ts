@@ -16,7 +16,6 @@ import { logEvent } from './timeline';
 import { platformAudit } from '../platform-audit';
 import { endGrants } from '../own-ai-end';
 import { isGuest } from '../guest';
-import { sha256 } from '../auth';
 import { isSandbox } from '../sandbox-scope';
 import { AGENT, PRODUCT } from '../brand.ts';
 

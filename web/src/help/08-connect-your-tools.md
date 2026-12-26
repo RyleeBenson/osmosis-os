@@ -45,7 +45,7 @@ A search only ever sends the short question, never your records.
 **Connections** → **Import a list**: customers, vehicles and equipment, or people, from Excel, CSV, a Google Sheets link or pasted cells. See [Bring in your lists](05-bring-in-your-lists.md).
 
 ## Also on Connections and in Settings
-- **Online payments**: connect your own Stripe account so customers can pay an invoice by card from a link. See [Tickets to invoices](12-tickets-to-invoices.md).
+- **Online payments**: connect your own Stripe account so customers can pay an invoice by card from a link. See [Work orders to invoices](12-tickets-to-invoices.md).
 - **Phone line**: connect a number from your own Twilio account. See [Your phone line](14-phone-line-and-calls.md).
 
 ## Need a connection nobody sells?

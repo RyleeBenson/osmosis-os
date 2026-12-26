@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Pretrip } from '../pretrip';
 import { api, fmtInt } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, addDays, dayLabel, typeLabel, plural, daysFrom, hm, UNIT_STATUS, isCrew, vw, cap } from '../ops';
+import { useMeta, can, addDays, dayLabel, plural, daysFrom, hm, UNIT_STATUS, isCrew, vw, cap } from '../ops';
 import { Timeline, KV, Expiry, SampleTag } from '../entity';
 import { Comments } from './Team';
 import { PhotoButton, Documents, Avatar } from '../docs';

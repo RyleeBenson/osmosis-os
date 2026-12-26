@@ -1,6 +1,5 @@
-// Dashboards a person builds (docs/history/TIERS-PLAN.md). Inside a company: the company's own vehicles and people, plus market
-// widgets (activity, operators, headlines, write-ups, share prices) the plan and role allow; outside a company, market only. Each widget reads an API that already
-// checks plan, mode and role on the server; the builder only offers widgets the server says you can add.
+// Dashboards a person builds from widgets about the company's own vehicles, people and money. Each widget reads an API
+// that already checks the role on the server; the builder only offers widgets the server says you can add.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, fmtInt, when } from '../api';
@@ -10,9 +9,9 @@ import { makeMap, maplibregl } from '../map';
 import { AddViewButton, BuildToolButton, OwnView, useSavedViews } from '../ownviews';
 
 interface Widget { id: string; type: string; title: string; size: 's' | 'm' | 'l'; settings: Record<string, string> }
-interface Dash { id: string; name: string; mode: string; widgets: Widget[]; shared_role?: string | null; readOnly?: boolean }
+interface Dash { id: string; name: string; widgets: Widget[]; shared_role?: string | null; readOnly?: boolean }
 interface CatalogItem { type: string; label: string; settings: string[]; view?: string }
-interface DashData { mode: 'market' | 'team'; plan: string; max: number; canBuild: boolean; canShare: boolean; catalog: CatalogItem[]; dashboards: Dash[]; shared: Dash[]; suggested: Widget[] }
+interface DashData { max: number; canBuild: boolean; canShare: boolean; catalog: CatalogItem[]; dashboards: Dash[]; shared: Dash[]; suggested: Widget[] }
 
 /** Close a panel with the Escape key. */
 export function useEscape(onClose: () => void) {
@@ -20,15 +19,14 @@ export function useEscape(onClose: () => void) {
 }
 
 // Plain labels (Rylee's review, finding 1b: "what does location and only this state even mean?").
-const SETTING_LABEL: Record<string, string> = { days: 'How far back', area: 'Only this area (town, field or address)', q: 'Only headlines about', symbols: 'Share prices to show (ticker symbols, comma separated)', yard: 'Which location', status: 'Show only' };
+const SETTING_LABEL: Record<string, string> = { yard: 'Which location', status: 'Show only' };
 const STATUS_CHOICES: Record<string, [string, string][]> = {
   fleet: [['', 'Everything'], ['on a job', 'On a job'], ['booked later', 'Booked later today'], ['free', 'Free'], ['in the shop', 'In the shop']],
   people: [['', 'Everyone'], ['on shift', 'On shift now'], ['booked today', 'Booked today'], ['check-in overdue', 'Check-in overdue'], ['not booked', 'Not booked'], ['off', 'Off today']],
 };
-const DAYS_CHOICES: [string, string][] = [['', 'Last 7 days'], ['14', 'Last 14 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']];
 const STATE_PILL: Record<string, string> = { 'on a job': 'blue', 'booked later': '', free: 'green', 'in the shop': 'amber', 'on shift': 'blue', 'booked today': '', 'check-in overdue': 'red', 'done for the day': '', 'not booked': '', off: '' };
 
-export default function Dashboards({ inExplore = false }: { inExplore?: boolean }) {
+export default function Dashboards() {
   const [d, setD] = useState<DashData | null>(null);
   const [err, setErr] = useState('');
   const [cur, setCur] = useState<string>('');
@@ -41,18 +39,18 @@ export default function Dashboards({ inExplore = false }: { inExplore?: boolean 
   if (!d) return <div className="sheet"><div className="empty">Loading</div></div>;
   const all = [...d.dashboards, ...d.shared];
   const shown = all.find(x => x.id === cur) ?? null;
-  const preview: Dash | null = (edit && draft) ?? shown ?? (d.suggested.length ? { id: '', name: 'Suggested', mode: d.mode, widgets: d.suggested } : null);
+  const preview: Dash | null = (edit && draft) ?? shown ?? (d.suggested.length ? { id: '', name: 'Suggested', widgets: d.suggested } : null);
 
   async function save(x: Dash) {
     try {
       if (x.id) await api(`/api/dash/${x.id}`, { method: 'PUT', json: { name: x.name, widgets: x.widgets } });
-      else { const r = await api('/api/dash', { method: 'POST', json: { mode: d!.mode, name: x.name, widgets: x.widgets } }); setCur(r.id); }
+      else { const r = await api('/api/dash', { method: 'POST', json: { name: x.name, widgets: x.widgets } }); setCur(r.id); }
       setEdit(null); setDraft(null); toast('Dashboard saved.'); load();
     } catch (e: any) { toastErr(e.message); }
   }
   // A view made from here goes straight onto the dashboard on screen (or a first one, if only the suggestion is showing).
   const addView = (id: string, name: string) => {
-    const base: Dash = shown && !shown.readOnly ? shown : { id: '', name: 'My dashboard', mode: d!.mode, widgets: d!.suggested };
+    const base: Dash = shown && !shown.readOnly ? shown : { id: '', name: 'My dashboard', widgets: d!.suggested };
     return save({ ...base, widgets: [...base.widgets, { id: `w${Date.now().toString(36)}`, type: 'own_view', title: name.slice(0, 60), size: 'l', settings: { view: id } }] });
   };
   async function remove(x: Dash) { if (!confirm(`Remove the dashboard "${x.name}"?`)) return; try { await api(`/api/dash/${x.id}`, { method: 'DELETE' }); setCur(''); load(); } catch (e: any) { toastErr(e.message); } }
@@ -61,13 +59,13 @@ export default function Dashboards({ inExplore = false }: { inExplore?: boolean 
   return (
     <div className={`dash ${edit ? 'editing' : ''}`}>
       <div className="head">
-        <div><h1>Dashboard</h1><p>{d.mode === 'team' ? 'Your vehicles, people and work, plus market activity if you use it. Pick what you see; everyone still sees only what their role allows.' : 'Facilities, activity, headlines and write-ups in one place.'}</p></div>
+        <div><h1>Dashboard</h1><p>Your vehicles, people and work. Pick what you see; everyone still sees only what their role allows.</p></div>
         <div className="row wrap">
           {all.length > 1 && <select className="input" aria-label="Pick a dashboard" value={cur} onChange={e => setCur(e.target.value)}>{all.map(x => <option key={x.id} value={x.id}>{x.name}{x.readOnly ? ' (published to you)' : ''}</option>)}</select>}
-          {!edit && d.canBuild && d.mode === 'team' && <><AddViewButton onSaved={addView} /><BuildToolButton /></>}
+          {!edit && d.canBuild && <><AddViewButton onSaved={addView} /><BuildToolButton /></>}
           {!edit && d.canBuild && shown && !shown.readOnly && <button className="btn" onClick={() => setEdit(JSON.parse(JSON.stringify(shown)))}>Edit dashboard</button>}
-          {!edit && d.canBuild && !shown && <button className="btn" onClick={() => setEdit({ id: '', name: 'My dashboard', mode: d.mode, widgets: JSON.parse(JSON.stringify(d.suggested)) })}>Edit dashboard</button>}
-          {!edit && d.canBuild && shown && d.dashboards.length < (d.max ?? 20) && <button className="btn ghost" onClick={() => setEdit({ id: '', name: 'New dashboard', mode: d.mode, widgets: [] })}>New dashboard</button>}
+          {!edit && d.canBuild && !shown && <button className="btn" onClick={() => setEdit({ id: '', name: 'My dashboard', widgets: JSON.parse(JSON.stringify(d.suggested)) })}>Edit dashboard</button>}
+          {!edit && d.canBuild && shown && d.dashboards.length < (d.max ?? 20) && <button className="btn ghost" onClick={() => setEdit({ id: '', name: 'New dashboard', widgets: [] })}>New dashboard</button>}
         </div>
       </div>
       {!edit && <DashHistory cur={cur} bump={JSON.stringify(d.dashboards.map(x => [x.id, x.name, x.widgets.length]))} onRestored={id => { load(); if (id) setCur(id); }} />}
@@ -80,7 +78,7 @@ export default function Dashboards({ inExplore = false }: { inExplore?: boolean 
           {preview.widgets.length ? preview.widgets.map(w => <WidgetCard key={w.id + w.type} w={w} hl={hl === w.id} />) : <div className="sheet"><div className="empty">No widgets yet. Edit to add some.</div></div>}
         </div>
       )}
-      {edit && <Builder dash={edit} catalog={d.catalog} suggested={d.suggested} onHover={setHl} onDraft={setDraft} onCancel={() => { setEdit(null); setDraft(null); }} onSave={save} onRemove={edit.id ? () => { remove(edit); setEdit(null); setDraft(null); } : undefined} inExplore={inExplore} />}
+      {edit && <Builder dash={edit} catalog={d.catalog} suggested={d.suggested} onHover={setHl} onDraft={setDraft} onCancel={() => { setEdit(null); setDraft(null); }} onSave={save} onRemove={edit.id ? () => { remove(edit); setEdit(null); setDraft(null); } : undefined}/>}
     </div>
   );
 }
@@ -88,8 +86,6 @@ export default function Dashboards({ inExplore = false }: { inExplore?: boolean 
 // The editor (brand spec C, review finding 1b): a panel beside the live dashboard. Drag a widget by its handle (or Alt+arrow on
 // the handle), pick a size shape, set filters written as sentences, remove with undo, add from a gallery. Save only when changed.
 const KIND_LINE: Record<string, string> = {
-  market_totals: 'Facilities, licences, spuds and rigs in numbers', operators: 'Which operators are busiest, by area', activity: 'New wells in the last 7 days',
-  news: 'Oil and gas headlines', writeups: 'Short AI write-ups of an area or operator, with sources', stocks: 'Share prices you pick',
   fleet_map: 'Where every vehicle is on the map', fleet: 'Every vehicle, what it is doing and its job', people: 'Everyone, on shift or off, and where they are booked',
   journeys: 'Teams on a trip and their next check-in', board: "Today's jobs in start order", approvals: 'Work orders waiting on the customer',
   safety: 'Hazard assessments and open safety reports', revenue: 'Revenue, money owed and past due', own_view: 'A view your company made',
@@ -100,21 +96,17 @@ const sameDash = (a: Dash, b: Dash) => JSON.stringify([a.name, a.widgets]) === J
 /** The words a setting shows as, in the chip and on the widget's header. */
 function settingWords(type: string, k: string, v: string | undefined) {
   if (k === 'status') return (STATUS_CHOICES[type] ?? []).find(([x]) => x === (v ?? ''))?.[1] ?? v ?? '';
-  if (k === 'days') return DAYS_CHOICES.find(([x]) => x === (v ?? ''))?.[1] ?? `Last ${v} days`;
   if (k === 'yard') return v || 'All locations';
-  if (k === 'area') return v || 'Anywhere';
-  if (k === 'q') return v || 'anything';
-  if (k === 'symbols') return v || 'the usual list';
   return v ?? '';
 }
-const CHIP_LEAD: Record<string, (type: string) => string> = { yard: t => t === 'people' ? 'People at' : 'Vehicles at', status: () => 'Showing', area: () => 'Area', days: () => '', q: () => 'Headlines about', symbols: () => 'Prices for' };
+const CHIP_LEAD: Record<string, (type: string) => string> = { yard: t => t === 'people' ? 'People at' : 'Vehicles at', status: () => 'Showing' };
 
 function Chip({ w, k, onChange }: { w: Widget; k: string; onChange: (v: string) => void }) {
   const { meta } = useMeta();
   const v = w.settings[k] ?? '';
   const lead = CHIP_LEAD[k]?.(w.type) ?? (SETTING_LABEL[k] ?? k);
   const opts: [string, string][] | null = k === 'yard' ? [['', 'All locations'], ...(meta?.yards ?? []).map(y => [y.name, y.name] as [string, string])]
-    : k === 'status' ? STATUS_CHOICES[w.type] ?? null : k === 'days' ? DAYS_CHOICES : null;
+    : k === 'status' ? STATUS_CHOICES[w.type] ?? null : null;
   if (k === 'yard' && (meta?.yards?.length ?? 0) < 2) return null;   // one location: nothing to choose
   const label = `${lead} ${settingWords(w.type, k, v)}`.trim();
   return (
@@ -127,7 +119,7 @@ function Chip({ w, k, onChange }: { w: Widget; k: string; onChange: (v: string) 
   );
 }
 
-function Builder({ dash, catalog: given, suggested, onCancel, onSave, onRemove, onDraft, onHover }: { dash: Dash; catalog: CatalogItem[]; suggested: Widget[]; onCancel: () => void; onSave: (d: Dash) => void; onRemove?: () => void; onDraft?: (d: Dash) => void; onHover?: (id: string | null) => void; inExplore?: boolean }) {
+function Builder({ dash, catalog: given, suggested, onCancel, onSave, onRemove, onDraft, onHover }: { dash: Dash; catalog: CatalogItem[]; suggested: Widget[]; onCancel: () => void; onSave: (d: Dash) => void; onRemove?: () => void; onDraft?: (d: Dash) => void; onHover?: (id: string | null) => void }) {
   const [x, setX0] = useState<Dash>(dash);
   const setX = (n: Dash) => { setX0(n); onDraft?.(n); };
   useEffect(() => { onDraft?.(dash); }, []);
@@ -257,7 +249,7 @@ function Builder({ dash, catalog: given, suggested, onCancel, onSave, onRemove, 
             {catalog.map(c => { const on = x.widgets.some(w => w.type === c.type && (!c.view || w.settings.view === c.view)); return (
               <button key={c.view ?? c.type} type="button" className={`dtile ${on ? 'on' : ''}`} disabled={on} title={on ? undefined : 'Click to add at the end, or drag it onto the list'}
                 onPointerDown={e => !on && startPtr(e, 'add', -1, c)} onClick={() => { if (!noClick.current) add(c); }}>
-                <span className={`dsketch ${c.type === 'fleet_map' ? 'map' : ['market_totals', 'revenue', 'safety'].includes(c.type) ? 'kpi' : 'rows'}`} aria-hidden="true"><i /><i /><i /></span>
+                <span className={`dsketch ${c.type === 'fleet_map' ? 'map' : ['revenue', 'safety'].includes(c.type) ? 'kpi' : 'rows'}`} aria-hidden="true"><i /><i /><i /></span>
                 <b>{c.label}</b><span className="tiny mute">{on ? 'On this dashboard' : KIND_LINE[c.type] ?? ''}</span>
               </button>); })}
           </div>
@@ -308,12 +300,6 @@ const match = (v: string | undefined, want?: string) => !want || String(v ?? '')
 
 function WidgetBody({ w }: { w: Widget }) {
   switch (w.type) {
-    case 'market_totals': return <Totals />;
-    case 'operators': return <OperatorsW days={w.settings.days} area={w.settings.area} />;
-    case 'activity': return <ActivityW />;
-    case 'news': return <NewsW q={w.settings.q} />;
-    case 'writeups': return <WriteupsW />;
-    case 'stocks': return <StocksW symbols={w.settings.symbols} />;
     case 'fleet_map': return <FleetMap yard={w.settings.yard} />;
     case 'fleet': return <FleetW yard={w.settings.yard} status={w.settings.status} />;
     case 'people': return <PeopleW yard={w.settings.yard} status={w.settings.status} />;
@@ -325,48 +311,6 @@ function WidgetBody({ w }: { w: Widget }) {
     case 'own_view': return <div className="own-w"><OwnView id={w.settings.view ?? ''} /></div>;
     default: return <Msg>This widget isn't available.</Msg>;
   }
-}
-
-function Totals() {
-  const { data, err } = useData<any>('/api/explore/market'); if (err) return <Msg>{err}</Msg>; if (!data) return <Msg>Loading</Msg>;
-  const t = data.totals;
-  return <div className="dash-kpis">{[['Facilities', t.facilities], ['Licences, 7 days', t.licences7], ['Wells spudded, 7 days', t.spuds7], ['Rigs working', t.rigs7]].map(([k, v]) => <div key={k as string}><div className="eyebrow">{k}</div><b>{fmtInt(v as number)}</b></div>)}<div className="tiny faint" style={{ gridColumn: '1/-1' }}>{data.source}{t.updated ? ` · updated ${when(t.updated)}` : ''}</div></div>;
-}
-function OperatorsW({ days, area }: { days?: string; area?: string }) {
-  const { data, err } = useData<any>(`/api/explore/market?days=${encodeURIComponent(days || '30')}${area ? `&area=${encodeURIComponent(area)}` : ''}`); if (err) return <Msg>{err}</Msg>; if (!data) return <Msg>Loading</Msg>;
-  if (!data.operators?.length) return <Msg>No activity{area ? ` in ${area}` : ''} in the last {data.days} days.</Msg>;
-  return <table className="log"><thead><tr><th>Operator</th><th className="n">Licences</th><th className="n">Spuds</th><th className="n">Rigs</th></tr></thead><tbody>{data.operators.slice(0, 10).map((o: any) => <tr key={o.operator}><td>{o.operator}</td><td className="n">{o.licences}</td><td className="n">{o.spuds}</td><td className="n">{o.rigs}</td></tr>)}</tbody></table>;
-}
-function ActivityW() {
-  const { data, err } = useData<any>('/api/explore/market'); if (err) return <Msg>{err}</Msg>; if (!data) return <Msg>Loading</Msg>;
-  if (!data.recent?.length) return <Msg>No new wells in the last 7 days.</Msg>;
-  return <ul className="dash-list">{data.recent.slice(0, 10).map((r: any) => <li key={r.id + r.day}><b>{r.name}</b><span className="small mute">{r.operator} · {r.contractor} rig {r.rig} · {String(r.day).slice(0, 10)}</span></li>)}</ul>;
-}
-function NewsW({ q }: { q?: string }) {
-  const { data, err } = useData<any>(`/api/explore/news${q ? `?q=${encodeURIComponent(q)}` : ''}`); if (err) return <Msg>{err}</Msg>; if (!data) return <Msg>Loading</Msg>;
-  if (!data.news.length) return <Msg>No headlines{q ? ` with "${q}"` : ''} yet.</Msg>;
-  return <ul className="dash-list">{data.news.slice(0, 8).map((n: any) => <li key={n.id}><a href={n.link} target="_blank" rel="noopener noreferrer">{n.title}</a><span className="tiny mute">{n.source} · {String(n.published_at).slice(0, 10)}</span></li>)}</ul>;
-}
-function WriteupsW() {
-  const [n, setN] = useState(0);
-  const { data, err } = useData<any>(`/api/explore/writeups?n=${n}`);
-  const [f, setF] = useState({ kind: 'area', value: '' }); const [busy, setBusy] = useState(false);
-  async function write(e: React.FormEvent) { e.preventDefault(); if (!f.value.trim()) return; setBusy(true); try { await api('/api/explore/writeup', { method: 'POST', json: f }); setN(n + 1); setF({ ...f, value: '' }); } catch (x: any) { toastErr(x.message); } finally { setBusy(false); } }
-  if (err) return <Msg>{err}</Msg>;
-  return <div className="stack" style={{ gap: 10 }}>
-    <form className="row wrap" onSubmit={write}><select className="input sm" aria-label="Write about" value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })}><option value="area">Area</option><option value="operator">Operator</option></select><input className="input sm" style={{ flex: 1, minWidth: 140 }} aria-label="Area or operator name" placeholder={f.kind === 'area' ? 'Drayton Valley, Pembina, 10-09-053-13W5' : 'Operator name'} value={f.value} onChange={e => setF({ ...f, value: e.target.value })} /><button className="btn sm" disabled={busy}>{busy ? 'Writing' : 'Write'}</button></form>
-    {!data ? <Msg>Loading</Msg> : !data.writeups.length ? <p className="small mute" style={{ margin: 0 }}>No write-ups yet. Each one cites its public sources.</p> : data.writeups.slice(0, 3).map((x: any) => <Writeup key={x.id} x={x} />)}
-  </div>;
-}
-export function Writeup({ x }: { x: any }) {
-  return <article className="writeup"><b>{x.title}</b>{x.paragraphs.map((p: any, i: number) => <p key={i} className="small">{p.text} {p.cites.map((c: number) => <sup key={c}>[{c}]</sup>)}</p>)}
-    <ol className="tiny mute">{x.sources.map((s: any) => <li key={s.n} value={s.n}>{s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer">{s.label}</a> : s.label}</li>)}</ol>
-    <div className="tiny faint">AI draft from public records{x.created_at ? `, ${when(x.created_at)}` : ''}. Check the sources before you rely on it.</div></article>;
-}
-function StocksW({ symbols }: { symbols?: string }) {
-  const { data, err } = useData<any>(`/api/explore/stocks${symbols ? `?symbols=${encodeURIComponent(symbols)}` : ''}`); if (err) return <Msg>{err}</Msg>; if (!data) return <Msg>Loading</Msg>;
-  if (!data.connected) return <Msg>{data.note}</Msg>;
-  return <table className="log"><thead><tr><th>Symbol</th><th className="n">Close</th><th className="n">Change</th><th>Day</th></tr></thead><tbody>{data.prices.map((p: any) => <tr key={p.symbol}><td>{p.symbol}</td><td className="n">{Number(p.close).toFixed(2)}</td><td className="n">{p.change_pct != null ? `${Number(p.change_pct).toFixed(1)}%` : ''}</td><td>{p.day}</td></tr>)}</tbody></table>;
 }
 
 function FleetMap({ yard }: { yard?: string }) {

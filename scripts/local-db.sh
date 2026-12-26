@@ -39,12 +39,6 @@ for db in solutions demo_local; do
   fi
 done
 
-# Alberta's public facility list (Petrinex) is only used by energy companies. LOAD_FACILITIES=1 adds it.
-if [ -n "${LOAD_FACILITIES:-}" ] && [ "$($PSQL "$DEMO" -tAc 'SELECT COUNT(*) FROM facilities')" = "0" ]; then
-  for f in data/facilities-*.sql; do sed 's/^INSERT OR REPLACE INTO/INSERT INTO/' "$f" | $PSQL "$DEMO" >/dev/null; done
-  echo "Loaded $($PSQL "$DEMO" -tAc 'SELECT COUNT(*) FROM facilities') facilities into demo_local"
-fi
-
 # Control plane: the fictional demo company (dates roll to today, no sample labels) and a test owner for it.
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 $PSQL "$MAIN" <<SQL

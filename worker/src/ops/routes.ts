@@ -2,7 +2,7 @@
 import { localTime, zoneOf } from '../zones';
 import { placeOf } from '../country';
 import { once } from '../limits';
-import { isOilfield, vocab, cap as capWord, type Vocab } from './words';
+import { vocab, cap as capWord, type Vocab } from './words';
 import { readSite } from '../web';
 import { seats, seatSettings, seatForRole, pinSeat, readSeat, tierRow, lowerFrom } from './seats';
 import { billing, syncSeats, planBar, lockedCompanies } from './billing';
@@ -16,7 +16,8 @@ import type { Env, User } from '../env';
 import { settleMenu } from './menu';
 import { INDUSTRY_SCREENS, MENU_FIXED, areaScreens, menuAdd, menuRemove, screenOf, shortMenu, type MenuPrefs } from './screens';
 import { tenantMiddleware, need, demoMembers, can, permissions, DEFAULT_SETTINGS, PROFILE_FIELDS, BRAND_FIELDS, DETAIL_FIELDS, AREAS, INDUSTRIES, type Tenant, isCrew } from './tenant';
-import { setup } from './setup';
+import { setup, findPlaces } from './setup';
+import { countryOf } from '../country';
 import { wizard, setupVocab } from './wizard';
 import { projects } from './projects';
 import { roster } from './roster';
@@ -41,9 +42,7 @@ import { vault } from './vault';
 import { docs, photos, seedSampleDocs } from './docs';
 import { attach, attachmentFile, checkAttachments, saveAttachments } from './attach';
 import { putFile } from '../files';
-import { sites } from './sites';
 import { sitemap } from './sitemap';
-import { marketGuard } from '../energy/explore';
 import { teamView } from '../dash';
 import { smsRoutes } from './sms';
 import { callRoutes } from './calls';
@@ -81,7 +80,6 @@ import { capture, seedSampleCosts } from './capture';
 import { rollDemo } from './demo';
 import { alerts } from './alerts';
 import { pages } from './pages';
-import { roads, parseLsd, lsdLocation, fmtLsd } from './roads';
 import { calendar } from './calendar';
 import { space, comments, seedSampleSpace, clearSampleSpace } from './space';
 import { safety, journeys, portalSafety, seedSampleSafety, clearSampleSafety } from './safety';
@@ -132,14 +130,8 @@ ops.use('*', async (c, next) => {
   if (path.startsWith('/portal') && t.role !== 'customer') return c.json({ error: 'The portal is for customers. Owners can preview it with View as → Customer.' }, 403);
   await next();
 });
-// Teams read only their own jobs, reports, photos and timelines (scope.ts, audit 2026-12-11 section 2).
+// Teams read only their own jobs, reports, photos and timelines (scope.ts).
 ops.use('*', crewScope as any);
-// Team mode mutes the market side: the facility browser and the AER prospect list are refused on the server.
-ops.use('*', async (c, next) => {
-  const path = c.req.path.replace(/^\/api\/ops/, '');
-  if (/^\/(sites|crm\/prospects)(\/|$)/.test(path)) return marketGuard(c as any, next);
-  await next();
-});
 ops.route('/setup', setup);
 ops.route('/wizard', wizard);
 ops.route('/tools', tools);
@@ -169,7 +161,6 @@ ops.route('/docs', docs);
 ops.route('/files', vault);
 ops.route('/photos', photos);
 ops.route('/attach', attach);
-ops.route('/sites', sites);
 ops.route('/sitemap', sitemap);
 ops.route('/team-view', teamView);
 ops.route('/crm', crm);
@@ -196,7 +187,6 @@ ops.route('/billing', billing);
 ops.route('/leave', leaveRoutes);
 ops.route('/portal/tickets', portalTickets);
 ops.route('/capture', capture);
-ops.route('/roads', roads);
 ops.route('/calendar', calendar);
 ops.route('/portal/calendar', calendar);
 ops.route('/space', space);
@@ -361,7 +351,7 @@ ops.get('/board', async c => {
   const jobsOut = outJobs.map(j => ({ ...j, ticket_state: tstate.get(j.id) ?? null }));
   if (isCrew(t.role)) {
     // Teams see the vehicles and who's working, but only their own bookings and jobs, and no one else's phone or licence
-    // (scope.ts, audit 2026-12-11 section 2).
+    // (scope.ts).
     const myB = new Set(crew.filter(x => x.person_id === t.personId).map(x => x.booking_id));
     const myJ = new Set(bookings.filter(b => myB.has(b.id)).map(b => b.job_id).filter(Boolean));
     // Hours count only the bookings shown, so no vehicle or crewmate shows hours with no bar behind them.
@@ -982,19 +972,18 @@ ops.get('/customers/:id', async c => {
   const t = T(c);
   const cu = await t.db.prepare('SELECT * FROM customers WHERE id=?').bind(c.req.param('id')).first<any>();
   if (!cu) throw Object.assign(new Error('Customer not found'), { status: 404 });
-  const [sites, contacts, jobs, events, tickets, market] = await Promise.all([
+  const [sites, contacts, jobs, events, tickets] = await Promise.all([
     t.db.prepare('SELECT * FROM sites WHERE customer_id=? ORDER BY name').bind(cu.id).all<any>().then(r => r.results),
     t.db.prepare('SELECT * FROM contacts WHERE customer_id=? ORDER BY name').bind(cu.id).all<any>().then(r => r.results),
     t.db.prepare(`SELECT j.*, s.lsd, (SELECT GROUP_CONCAT(u.unit_no, ', ') FROM bookings b JOIN units u ON u.id=b.unit_id WHERE b.job_id=j.id) units FROM jobs j LEFT JOIN sites s ON s.id=j.site_id WHERE j.customer_id=? ORDER BY j.req_date DESC, j.req_start DESC LIMIT 100`).bind(cu.id).all<any>().then(r => r.results),
     timeline(t.db, 'customer', cu.id).then(x => timelineFor(t, x)),
-    // FieldCap work orders imported against this customer's name join the same timeline.
+    // Work orders imported against this customer's name join the same timeline.
     t.db.prepare(`SELECT * FROM tickets WHERE customer_id=? OR (customer_id IS NULL AND UPPER(customer) LIKE ?) ORDER BY work_date DESC LIMIT 50`).bind(cu.id, '%' + cu.name.toUpperCase().split(' ')[0] + '%').all<any>().then(r => r.results).catch(() => []),
-    cu.operator_key ? t.db.prepare(`SELECT (SELECT COUNT(*) FROM licences WHERE UPPER(licensee)=?) licences, (SELECT COUNT(*) FROM spuds WHERE UPPER(licensee)=?) spuds, (SELECT COUNT(*) FROM facilities WHERE operator=?) facilities`).bind(cu.operator_key, cu.operator_key, cu.operator_key).first<any>() : null,
   ]);
-  const merged = [...events, ...tickets.map((x: any) => ({ id: `t-${x.id}`, at: x.work_date + 'T12:00:00Z', kind: 'ticket', title: `FieldCap ticket ${x.ticket_no || x.id}${x.amount ? ` · $${Number(x.amount).toLocaleString('en-CA')}` : ''}${x.dup_of ? ' (also in the app; counted once)' : ''}`, body: [x.unit_no, x.location, x.description].filter(Boolean).join(' · '), actor: 'FieldCap import', links: [] }))].sort((a, b) => b.at.localeCompare(a.at));
+  const merged = [...events, ...tickets.map((x: any) => ({ id: `t-${x.id}`, at: x.work_date + 'T12:00:00Z', kind: 'ticket', title: `Imported work order ${x.ticket_no || x.id}${x.amount ? ` · $${Number(x.amount).toLocaleString('en-CA')}` : ''}${x.dup_of ? ' (also in the app; counted once)' : ''}`, body: [x.unit_no, x.location, x.description].filter(Boolean).join(' · '), actor: 'Import', links: [] }))].sort((a, b) => b.at.localeCompare(a.at));
   // The list above stops at 100 jobs; the header counts come from the whole table so they match the Customers list.
   const counts = await t.db.prepare(`SELECT COUNT(*) total, SUM(CASE WHEN status NOT IN ('complete','ticketed','invoiced','cancelled') THEN 1 ELSE 0 END) open FROM jobs WHERE customer_id=?`).bind(cu.id).first<any>();
-  return c.json({ customer: cu, sites, contacts, jobs, job_count: Number(counts?.total ?? jobs.length), open_count: Number(counts?.open ?? 0), timeline: merged, market });
+  return c.json({ customer: cu, sites, contacts, jobs, job_count: Number(counts?.total ?? jobs.length), open_count: Number(counts?.open ?? 0), timeline: merged });
 });
 ops.post('/customers', async c => {
   const t = need(c, 'customers.write');
@@ -1017,18 +1006,14 @@ ops.patch('/customers/:id', async c => {
 ops.post('/customers/:id/sites', async c => {
   const t = need(c, 'customers.write');
   const b = await c.req.json<any>();
-  let lat = numOrNull(b.lat), lon = numOrNull(b.lon), name = str(b.name, 120), lsd = str(b.lsd, 40);
-  if (b.facility_id) {
-    const f = await t.db.prepare('SELECT * FROM facilities WHERE id=?').bind(str(b.facility_id, 20).toUpperCase()).first<any>();
-    if (f) { lat ??= f.lat; lon ??= f.lon; name ||= f.name; lsd ||= f.lsd; }
-  }
-  // An address with no GPS: look it up on the provincial township grid.
-  const parsed = lsd ? parseLsd(lsd) : null;
-  if (parsed) { lsd = fmtLsd(parsed); if (lat == null || lon == null) { const loc = await lsdLocation(parsed); if (loc) { lat = loc.lat; lon = loc.lon; } } }
+  let name = str(b.name, 120);
+  let lat = numOrNull(b.lat), lon = numOrNull(b.lon); const lsd = str(b.lsd, 160);
+  // An address with no GPS: look it up, so directions and the site map work from the start.
+  if (lsd && (lat == null || lon == null)) { const [p] = await findPlaces(c.env, lsd, countryOf(t.company.timezone)); if (p) { lat = p.lat; lon = p.lon; } }
   if (!name && lsd) name = `Site ${lsd}`;
-  if (!name) throw new Error('Name the site, or give a Petrinex facility ID.');
+  if (!name) throw new Error('Name the site.');
   const sid = id('s');
-  await t.db.prepare('INSERT INTO sites (id,customer_id,name,lsd,facility_id,lat,lon,access_notes) VALUES (?,?,?,?,?,?,?,?)').bind(sid, c.req.param('id'), name, lsd, str(b.facility_id, 20).toUpperCase(), lat, lon, words(b.access_notes)).run();
+  await t.db.prepare(`INSERT INTO sites (id,customer_id,name,lsd,facility_id,lat,lon,access_notes) VALUES (?,?,?,?,'',?,?,?)`).bind(sid, c.req.param('id'), name, lsd, lat, lon, words(b.access_notes)).run();
   await logEvent(t.db, { kind: 'created', actor: t.actor, title: `Site added: ${name}`, body: lsd, links: [['customer', c.req.param('id')], ['site', sid]] });
   return c.json({ id: sid });
 });
@@ -1226,7 +1211,6 @@ ops.patch('/settings', async c => {
   if (typeof b.autoSheets === 'boolean') next.autoSheets = b.autoSheets;
   if (typeof b.weeklySales === 'boolean') next.weeklySales = b.weeklySales;
   if (b.quoteSign && typeof b.quoteSign === 'object') next.quoteSign = tidyOnSign(b.quoteSign);
-  if (typeof b.teamLock === 'boolean') next.teamLock = b.teamLock;
   if (typeof b.setupHidden === 'boolean') next.setupHidden = b.setupHidden;
   if ((b as any).webSearch && typeof (b as any).webSearch === 'object') {
     // Where Ask and the company's tools may search the web (web.ts webScope): open, listed sites only, ask first, or off. Owner only.
@@ -1272,7 +1256,6 @@ ops.patch('/settings', async c => {
     // Adding a screen turns its area on, or it would sit on the menu and refuse to open.
     const areas = add.map(x => screenOf(x)!.area);
     if (next.areasOff?.length) next.areasOff = next.areasOff.filter(k => !areas.includes(k));
-    if (add.includes('/sales')) { if (!isOilfield(next as any)) throw new Error('Market is oil and gas data. Set the kind of work to Oilfield service first.'); next.teamLock = false; }
   }
   if ((b as any).menuNote === 'ok' || (b as any).menuNote === 'back') {
     // The owner's answer to "your menu is shorter" on Home: fine, or put everything back.
@@ -1284,17 +1267,8 @@ ops.patch('/settings', async c => {
     if (!INDUSTRIES.some(([k]) => k === ind)) throw new Error('Pick the kind of work from the list.');
     if (t.settings.presentation) throw new Error('The demo company stays as it is.');
     (next as any).industry = ind;
-    // Roads and addresses is an oilfield screen: off the menu for other kinds of work, back on for oilfield. Menu only (the
-    // owner's Menu card can show it again); access is unchanged.
-    const menu = { hidden: [...((next as any).menu?.hidden ?? [])], order: [...((next as any).menu?.order ?? [])] };
-    if (shortMenu((next as any).menu)) {
-      // The short menu: the tools that go with this kind of work are added, and the address finder goes when it isn't oilfield.
-      const m = (next as any).menu as NonNullable<MenuPrefs>;
-      (next as any).menu = menuAdd(ind === 'oilfield' ? m : { ...m, on: m.on!.filter(x => x !== '/roads') }, INDUSTRY_SCREENS[ind] ?? []);
-    } else {
-      menu.hidden = ind === 'oilfield' ? menu.hidden.filter((x: string) => x !== '/roads') : [...new Set([...menu.hidden, '/roads'])];
-      (next as any).menu = menu;
-    }
+    // The short menu gets the tools that go with this kind of work.
+    if (shortMenu((next as any).menu)) (next as any).menu = menuAdd((next as any).menu as NonNullable<MenuPrefs>, INDUSTRY_SCREENS[ind] ?? []);
     // Its starter unit types are added. Before any unit exists, the general starter types it doesn't list are taken off;
     // after that nothing is removed (the owner removes types on Fleet).
     // The setup assistant sends starterTypes:false: it adds the types the owner named, and tidies unused starters at Finish.
@@ -1555,10 +1529,10 @@ ops.get('/import/template/:kind', async c => {
 });
 
 // ---------------- AI access: what the assistant may use, per role and per person ----------------
-export const AI_AREAS: [string, string][] = [['fleet', 'Board, vehicles and day sheets'], ['people', 'People, certificates and hours'], ['customers', 'Customers and jobs'], ['business', 'Owner numbers (revenue, utilization)'], ['inbox', 'Company email'], ['spend', 'Fuel and card spend'], ['billing', 'Work orders and invoices'], ['safety', 'Safety forms, incidents and trips'], ['time', 'Timesheets and hours'], ['sales', 'Sales pipeline'], ['market', 'AER market data'], ['field', 'Field record: clock taps, photos, equipment and stock'], ['portal', 'Customer portal (their own jobs)'], ['custom', 'Your own categories (only the ones each person can see)'], ['web', 'Looking things up on the web (only the question goes out, never your records)']];
+export const AI_AREAS: [string, string][] = [['fleet', 'Board, vehicles and day sheets'], ['people', 'People, certificates and hours'], ['customers', 'Customers and jobs'], ['business', 'Owner numbers (revenue, utilization)'], ['inbox', 'Company email'], ['spend', 'Fuel and card spend'], ['billing', 'Work orders and invoices'], ['safety', 'Safety forms, incidents and trips'], ['time', 'Timesheets and hours'], ['sales', 'Sales pipeline'], ['field', 'Field record: clock taps, photos, equipment and stock'], ['portal', 'Customer portal (their own jobs)'], ['custom', 'Your own categories (only the ones each person can see)'], ['web', 'Looking things up on the web (only the question goes out, never your records)']];
 const AI_DEFAULT: Record<string, string[]> = {
-  owner: ['fleet', 'people', 'customers', 'business', 'inbox', 'spend', 'billing', 'safety', 'time', 'sales', 'market', 'field', 'custom'], dispatcher: ['fleet', 'people', 'customers', 'business', 'inbox', 'billing', 'safety', 'time', 'market', 'field', 'custom'],
-  office: ['fleet', 'people', 'customers', 'business', 'inbox', 'spend', 'billing', 'safety', 'time', 'sales', 'market', 'field', 'custom'], sales: ['fleet', 'customers', 'sales', 'market', 'time', 'field', 'custom'], field: ['fleet', 'billing', 'safety', 'time', 'field', 'custom'], supervisor: ['fleet', 'billing', 'safety', 'time', 'field', 'custom'], manager: ['fleet', 'people', 'customers', 'business', 'spend', 'billing', 'safety', 'time', 'field', 'custom'], customer: ['portal'],
+  owner: ['fleet', 'people', 'customers', 'business', 'inbox', 'spend', 'billing', 'safety', 'time', 'sales', 'field', 'custom'], dispatcher: ['fleet', 'people', 'customers', 'business', 'inbox', 'billing', 'safety', 'time', 'field', 'custom'],
+  office: ['fleet', 'people', 'customers', 'business', 'inbox', 'spend', 'billing', 'safety', 'time', 'sales', 'field', 'custom'], sales: ['fleet', 'customers', 'sales', 'time', 'field', 'custom'], field: ['fleet', 'billing', 'safety', 'time', 'field', 'custom'], supervisor: ['fleet', 'billing', 'safety', 'time', 'field', 'custom'], manager: ['fleet', 'people', 'customers', 'business', 'spend', 'billing', 'safety', 'time', 'field', 'custom'], customer: ['portal'],
 };
 const AREA_ADDED = { custom: '2026-12-11T18:00:00Z', web: '2026-12-17T12:00:00Z' };
 for (const r of Object.keys(AI_DEFAULT)) if (r !== 'customer') AI_DEFAULT[r].push('web');
@@ -1578,7 +1552,7 @@ ops.get('/ai-policy', async c => {
   const members = (await c.env.DB.prepare(`SELECT u.id, u.name, m.role FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=?${demoMembers(t)} AND u.id NOT LIKE 'guest-%' ORDER BY m.role, u.name`).bind(t.company.id).all<any>()).results;
   const roles = Object.keys(AI_DEFAULT).map(role => { const r = rows.find(x => x.scope === 'role' && x.key === role); return { role, enabled: r ? !!r.enabled : true, areas: r ? JSON.parse(r.areas) : AI_DEFAULT[role], custom: !!r }; });
   const users = members.map(m => { const r = rows.find(x => x.scope === 'user' && x.key === m.id); return { ...m, override: r ? { enabled: !!r.enabled, areas: JSON.parse(r.areas) } : null }; });
-  return c.json({ areas: AI_AREAS.filter(([k]) => k !== 'market' || isOilfield(t.settings)), roles, users });
+  return c.json({ areas: AI_AREAS, roles, users });
 });
 ops.put('/ai-policy', async c => {
   const t = need(c, 'admin');

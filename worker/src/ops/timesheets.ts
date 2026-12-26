@@ -15,7 +15,7 @@ import { dayTaps, segments, stoppages, overlapH, type Tap } from './clockday';
 import { typed, words } from '../asktext';
 import { isOilfield } from './words';
 import { countryOf } from '../country';
-import { NO_DAILY, OVERTIME, overtimePlaces, placeInAddress } from './overtime';
+import { NO_DAILY, OVERTIME, placeInAddress } from './overtime';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 const T = (c: Context<Ctx>) => c.get('tenant');

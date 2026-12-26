@@ -1,6 +1,6 @@
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-// Bundle MapLibre's web worker with the app (it does all GeoJSON work: route lines, facility dots).
+// Bundle MapLibre's web worker with the app (it does all GeoJSON work: route lines, dots).
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 maplibregl.setWorkerUrl(workerUrl);
 import { inCanada } from './ops';
@@ -38,5 +38,5 @@ export function setBase(map: maplibregl.Map, base: Base) {
   map.setLayoutProperty('hybrid', 'visibility', base === 'hybrid' ? 'visible' : 'none');
 }
 
-export const COLORS = { facility: '#4a4436', licence: '#34628a', spud: '#c9861f', route: '#c9861f' };
+export const COLORS = { route: '#c9861f' };
 export { maplibregl };

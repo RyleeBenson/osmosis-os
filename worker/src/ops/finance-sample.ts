@@ -1,12 +1,11 @@
 // A year of history for the demo company, so Finance, profit and the forecast have something real to work from:
 // jobs, work orders with lines and staff, invoices that customers paid on their own habits, fuel on the cards,
-// supplier costs and a vehicle daily cost. The oldest month arrives as a FieldCap export through the real importer,
-// with a few FieldCap rows that repeat app work orders (so the dedupe shows). Fictional names only; sample=1 throughout.
+// supplier costs and a vehicle daily cost. The oldest month arrives as an export from an older system through the real importer,
+// with a few rows that repeat app work orders (so the dedupe shows). Fictional names only; sample=1 throughout.
 // Built to tell a few stories: ST-21 lost money last month (engine repair), P-302 barely works, Magpie Lake pays late.
 import type { Tenant } from './tenant';
 import { localToday } from './sample';
 import { addDays, daysBetween } from './finance';
-import { importFieldcap } from './fieldcap';
 
 /** What the made-up instrument service company's year looks like (sample-service.ts). One vehicle lost money last month (ST-21, boom gearbox), one barely works (SV-16), the landfill pays late. */
 const SVC = {

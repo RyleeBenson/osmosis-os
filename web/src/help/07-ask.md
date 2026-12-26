@@ -27,7 +27,7 @@ It drafts, and you check before anything is made. If it can't do all of what you
 OSMO can prepare a job, an invoice, a record or a change for you. **Nothing is saved until you confirm.** It never books, bills, sends or messages anyone on its own.
 
 ## What it can and can't see
-- It only sees what the person asking is allowed to see. Someone on the Field role gets answers about their own work, and nobody but the owner and office sees pay and margins.
+- It only sees what the person asking is allowed to see. Someone on the Staff role gets answers about their own work, and nobody but the owner and office sees pay and margins.
 - Owners can narrow it further in **Settings** → **Privacy and data** → **AI access**, by role or for one person. Changes apply to the next question.
 - It reads your [company profile](06-company-profile.md), so it uses your words.
 - It searches [your own lists](10-your-own-lists.md), only the ones the person asking can open.

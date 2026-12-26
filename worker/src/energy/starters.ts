@@ -27,3 +27,6 @@ export const ENERGY_PRICES: [string, string, string, string, string, number][] =
   ['H2S', 'Personal H2S monitor', 'fee', '', 'day', 45], ['ENV', 'Environmental and safety fee', 'fee', '', 'each', 35],
   ['DISPOSAL', 'Fluid disposal', 'material', '', 'm3', 38], ['PADS', 'Absorbent pads (bale)', 'material', '', 'each', 95],
 ];
+
+/** What the team can mark on the satellite picture. */
+export const ENERGY_TAGS = ['Tank', 'Pump jack', 'Wellhead', 'Flare stack', 'Separator or building', 'Pond or pit', 'Lease road', 'Gate', 'Power line', 'Pipeline marker', 'Other'];

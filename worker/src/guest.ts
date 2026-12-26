@@ -9,7 +9,6 @@ import { sha256 } from './auth';
 import { companyDb } from './db/companies';
 import { clientIp } from './clientip';
 import { guestCompany } from './ops/guestco';
-import { PRODUCT } from './brand.ts';
 
 type Ctx = Context<{ Bindings: Env; Variables: any }>;
 export const GUEST_ROLES = ['owner', 'dispatcher', 'office', 'sales', 'field', 'customer'] as const;

@@ -1,6 +1,5 @@
 export interface Env {
   DB: D1Database;               // solutions-hub
-  EXPLORER: D1Database;         // facility-explorer (team contacts, turnarounds, footprints) — read only here
   ASSETS: Fetcher;
   APP_URL: string;              // https://app.serviceroad.ca: every page a person opens
   MAIL_FROM: string;            // DoNotReply@mail.serviceroad.ca

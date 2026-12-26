@@ -1,8 +1,6 @@
 // Rentals: what the company rents or sells, the requests from its booking page, what's out and what's due back.
 // Every request waits for a person here. Confirming is the moment something is promised; nothing is charged in Ops.
 import { EditedMark } from '../history';
-import { placeTo } from '../place';
-const LSD_RE = /^\d{1,2}-\d{1,2}-\d{1,3}-\d{1,2}\s?W\d$/i;
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api';
@@ -89,7 +87,7 @@ export default function Rentals() {
               </div>
               <div className="small" style={{ marginTop: 4 }}>
                 {r.kind === 'buy' ? `${r.handoff === 'delivery' ? 'Deliver' : 'Pick up'} ${fmtDay(r.start_date)}` : <>{fmtDay(r.start_date)} to <b className={r.overdue ? 'err' : ''}>{fmtDay(r.end_date)}</b></>}
-                {r.handoff === 'delivery' && r.place ? <> · deliver to {LSD_RE.test(r.place.trim()) ? <Link to={placeTo('lsd', r.place.trim(), r.place.trim())}>{r.place}</Link> : r.place}</> : r.kind === 'rent' ? ` · ${r.handoff === 'delivery' ? 'delivery' : `pickup at the ${vw().yard}`}` : ''}
+                {r.handoff === 'delivery' && r.place ? <> · deliver to {r.place}</> : r.kind === 'rent' ? ` · ${r.handoff === 'delivery' ? 'delivery' : `pickup at the ${vw().yard}`}` : ''}
                 {!field && r.estimate != null && <span className="mute"> · estimate {cad(r.estimate)} ({r.price_note})</span>}
               </div>
               {!field && (r.contact_name || r.contact_phone || r.contact_email) && <div className="tiny mute" style={{ marginTop: 4 }}>

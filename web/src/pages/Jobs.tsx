@@ -3,12 +3,11 @@ import { EditedMark } from '../history';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, addDays, dayLabel, typeLabel, hm, JOB_STATUS, isCrew, startType, vw, cap, oil, ow } from '../ops';
+import { useMeta, can, addDays, dayLabel, typeLabel, hm, JOB_STATUS, isCrew, startType, vw, cap, oil } from '../ops';
 import { KV, SampleTag } from '../entity';
 import { Comments } from './Team';
 import { JobOwnRecords } from './Custom';
 import { JobStory } from './Field';
-import { RoadReport } from './Roads';
 import { LoadoutPanel } from './Loadout';
 import { Directions, placeTo } from '../place';
 
@@ -124,13 +123,12 @@ export function JobPage({ id }: { id: string }) {
           <JobStory id={j.id} onChanged={load} />
           <Comments entity="job" id={j.id} />
           {meta.permissions.includes('custom') && <JobOwnRecords jobId={j.id} />}
-          <RoadReport jobId={j.id} />
         </div>
         <div className="stack" style={{ gap: 14 }}>
           <div className="sheet">
             <div className="sheet-h"><h2>Site</h2>{j.lat != null && <Directions small lat={j.lat} lon={j.lon} />}</div>
             {j.lat != null && <Link className="place-pic" to={j.site_id ? placeTo('site', j.site_id) : placeTo('pt', `${j.lat},${j.lon}`, j.site_name || j.lsd)}><img src={`/api/sat?lat=${j.lat}&lon=${j.lon}&z=15`} alt={`Satellite view of ${j.site_name || 'the site'}, opens the site map`} style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover', display: 'block', background: 'var(--rule-2)' }} /></Link>}
-            <KV rows={[['Site', j.site_name], [oil() ? 'LSD' : 'Address', j.lsd ? (j.site_id ? <Link className="mono" to={placeTo('site', j.site_id)}>{j.lsd}</Link> : <span className="mono">{j.lsd}</span>) : null], ['Facility', j.facility_id ? <span className="mono">{j.facility_id}</span> : null], ['GPS', j.lat != null ? <span className="mono">{j.lat.toFixed(5)}, {j.lon.toFixed(5)}</span> : null], ['Access', j.access_notes || null]]} />
+            <KV rows={[['Site', j.site_name], ['Address', j.lsd ? (j.site_id ? <Link className="mono" to={placeTo('site', j.site_id)}>{j.lsd}</Link> : <span className="mono">{j.lsd}</span>) : null], ['GPS', j.lat != null ? <span className="mono">{j.lat.toFixed(5)}, {j.lon.toFixed(5)}</span> : null], ['Access', j.access_notes || null]]} />
           </div>
           <div className="sheet">
             <div className="sheet-h"><h2>Work order</h2></div>

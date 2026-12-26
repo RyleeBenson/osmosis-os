@@ -15,7 +15,6 @@ import type { Env, User } from '../env';
 import { need, can, divisionScope, type Tenant } from './tenant';
 import { localToday } from './sample';
 import { logEvent } from './timeline';
-import { keepVersion } from './versions';
 import { priceList } from './tickets';
 import { addDays, daysBetween } from './finance';
 import { typed, words } from '../asktext';

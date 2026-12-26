@@ -1,9 +1,10 @@
-// FieldCap tickets into the app while FieldCap is still in use. Two ways in:
-//   1. Upload a CSV export (Finance → FieldCap import).
-//   2. Email: FieldCap's scheduled export (or a person) sends the CSV to the company's import address; an email relay
+// Work orders from the system a company used before (built for FieldCap's CSV, and reads any export with the same kind
+// of columns). Two ways in:
+//   1. Upload a CSV export (Finance → Imported work orders).
+//   2. Email: that system's scheduled export (or a person) sends the CSV to the company's import address; an email relay
 //      posts it to /api/inbound/fieldcap/<token>. The token is per company and can be rotated by an owner.
-// Re-importing the same FieldCap ticket number updates it. A FieldCap ticket for work the app already ticketed
-// (same customer, same truck, same day; or same customer, same day and amount within 2% when FieldCap has no truck)
+// Re-importing the same work order number updates it. An imported one for work the app already ticketed
+// (same customer, same truck, same day; or same customer, same day and amount within 2% when the file has no vehicle)
 // is kept for the record but marked as a duplicate, so revenue counts it once (the app's ticket wins).
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
@@ -52,7 +53,7 @@ export async function importFieldcap(t: Tenant, text: string, meta: { source: 'u
   const h = all.findIndex(r => r.filter(Boolean).length >= 3);
   if (h < 0 || all.length - h < 2) throw new Error('No rows found. The first row should be the column names.');
   const map = mapHeaders(all[h]);
-  if (map.date == null || map.amount == null || map.customer == null) throw new Error('This doesn’t look like a FieldCap ticket export: it needs date, customer and amount columns.');
+  if (map.date == null || map.amount == null || map.customer == null) throw new Error('This doesn’t look like a work order export: it needs date, customer and amount columns.');
   const body = all.slice(h + 1).filter(r => r.some(Boolean));
   const [custs, units, existing] = await Promise.all([
     db.prepare('SELECT id, name FROM customers').all<any>().then(r => r.results),
@@ -97,7 +98,7 @@ export async function importFieldcap(t: Tenant, text: string, meta: { source: 'u
       .bind(r.id, r.customer.slice(0, 160), r.location.slice(0, 160), r.crew.slice(0, 200), r.date, r.hours, r.amount, r.status.slice(0, 40), r.description.slice(0, 1000), now, meta.actor, r.ticket_no.slice(0, 60), r.unit_no.slice(0, 40), r.service.slice(0, 60), r.customer_id, r.unit_id, r.dup_of ?? null, bid, meta.sample ? 1 : 0));
   }
   for (let i = 0; i < st.length; i += 100) await db.batch(st.slice(i, i + 100));
-  await logEvent(db, { kind: 'import', actor: meta.actor, title: `FieldCap import${meta.source === 'email' ? ' by email' : ''}: ${rows.length} tickets`, body: `${added} new · ${updated} updated · ${duplicates} already in the app (counted once)${skipped ? ` · ${skipped} rows skipped` : ''}`, links: [] });
+  await logEvent(db, { kind: 'import', actor: meta.actor, title: `Work order import${meta.source === 'email' ? ' by email' : ''}: ${rows.length} tickets`, body: `${added} new · ${updated} updated · ${duplicates} already in the app (counted once)${skipped ? ` · ${skipped} rows skipped` : ''}`, links: [] });
   return { ...res, batch_id: bid };
 }
 
@@ -126,8 +127,8 @@ fieldcap.post('/inbound', async c => {
   const t = need(c, 'admin');
   const token = `${t.company.id}.${crypto.randomUUID().replace(/-/g, '')}`;
   await t.db.prepare('DELETE FROM connectors WHERE company_id=? AND provider=?').bind(t.company.id, 'fieldcap').run();
-  await t.db.prepare('INSERT INTO connectors (company_id,provider,status,config,last_sync,note,updated_at) VALUES (?,?,?,?,?,?,?)').bind(t.company.id, 'fieldcap', 'connected', JSON.stringify({ inbound: token }), null, 'FieldCap CSV by email', nowIso()).run();
-  await logEvent(t.db, { kind: 'edit', actor: t.actor, title: 'FieldCap import address created (any earlier address stopped working)', links: [] });
+  await t.db.prepare('INSERT INTO connectors (company_id,provider,status,config,last_sync,note,updated_at) VALUES (?,?,?,?,?,?,?)').bind(t.company.id, 'fieldcap', 'connected', JSON.stringify({ inbound: token }), null, 'Work order CSV by email', nowIso()).run();
+  await logEvent(t.db, { kind: 'edit', actor: t.actor, title: 'Work order import address created (any earlier address stopped working)', links: [] });
   return c.json({ url: `${c.env.APP_URL}/api/inbound/fieldcap/${token}` });
 });
 
@@ -141,7 +142,7 @@ export async function inboundFieldcap(env: Env, token: string, req: Request) {
   let want = ''; try { want = JSON.parse(row?.config || '{}').inbound ?? ''; } catch { /* */ }
   if (!want || want !== token) return { status: 404, body: { error: 'Unknown address' } };
   let settings = DEFAULT_SETTINGS; try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(co.settings || '{}') }; } catch { /* */ }
-  const t: Tenant = { company: { id: co.id, name: co.name, timezone: co.timezone }, role: 'owner', personId: null, customerId: null, viewing: null, db, settings, actor: 'FieldCap email' };
+  const t: Tenant = { company: { id: co.id, name: co.name, timezone: co.timezone }, role: 'owner', personId: null, customerId: null, viewing: null, db, settings, actor: 'Import email' };
   // Accept: raw CSV; JSON {from, subject, attachments:[{filename, content (base64) | text}]}; or multipart form with file fields.
   const ct = req.headers.get('content-type') ?? '';
   const files: { name: string; text: string }[] = []; let from = '', subject = '';
@@ -157,11 +158,11 @@ export async function inboundFieldcap(env: Env, token: string, req: Request) {
   if (!files.length) return { status: 400, body: { error: 'No CSV attachment found.' } };
   const results = [];
   for (const f of files) {
-    try { results.push(await importFieldcap(t, f.text, { source: 'email', file: f.name, from, subject, actor: 'FieldCap email' })); }
+    try { results.push(await importFieldcap(t, f.text, { source: 'email', file: f.name, from, subject, actor: 'Import email' })); }
     catch (e) { results.push({ file: f.name, error: (e as Error).message }); }
   }
   const owners = (await env.DB.prepare(`SELECT user_id FROM memberships WHERE company_id=? AND role IN ('owner','office')`).bind(co.id).all<any>()).results;
   const ok = results.filter((r: any) => !r.error) as ImportResult[];
-  for (const o of owners) await pushToUser(env, o.user_id, { title: ok.length ? `FieldCap import: ${ok.reduce((n, r) => n + r.rows, 0)} tickets` : 'FieldCap import failed', body: ok.length ? `${ok.reduce((n, r) => n + r.added, 0)} new · ${ok.reduce((n, r) => n + r.duplicates, 0)} already in the app` : String((results[0] as any).error ?? ''), url: '/finance/fieldcap' }).catch(() => 0);
+  for (const o of owners) await pushToUser(env, o.user_id, { title: ok.length ? `Work order import: ${ok.reduce((n, r) => n + r.rows, 0)} tickets` : 'Work order import failed', body: ok.length ? `${ok.reduce((n, r) => n + r.added, 0)} new · ${ok.reduce((n, r) => n + r.duplicates, 0)} already in the app` : String((results[0] as any).error ?? ''), url: '/finance/fieldcap' }).catch(() => 0);
   return { status: 200, body: { results: results.map((r: any) => r.error ? r : { rows: r.rows, added: r.added, updated: r.updated, duplicates: r.duplicates, skipped: r.skipped }) } };
 }

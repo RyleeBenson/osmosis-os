@@ -4,8 +4,6 @@
 import fs from 'node:fs';
 const BASE = process.env.BASE ?? 'http://localhost:8792';
 const OWNER = process.env.OWNER_SESSION; if (!OWNER) throw new Error('OWNER_SESSION');
-// The market rows assume market mode (Team mode refuses them on purpose; scripts/tier-matrix.mjs checks that).
-await fetch(BASE + '/api/explore/mode', { method: 'POST', headers: { cookie: `sh_session=${OWNER}`, 'content-type': 'application/json' }, body: '{"mode":"market"}' });
 const call = async (cookie, method, path, body) => { const r = await fetch(BASE + path, { method, redirect: 'manual', headers: { cookie: `sh_session=${cookie}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); return r.status; };
 const j = async (cookie, method, path, body) => (await fetch(BASE + path, { method, headers: { cookie: `sh_session=${cookie}`, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })).json();
 
@@ -37,9 +35,6 @@ const CHECKS = [
   ['Computers: my own, and how far I may go', 'GET', '/api/ops/computers', null, ALL_STAFF],
   ['Computers: set how far each person may go', 'PUT', '/api/ops/computers/rules', { kind: 'role', who: 'nobody', level: 'look' }, ['owner']],
   ['Search company records', 'GET', '/api/ops/records?q=rate', null, ALL_STAFF],
-  ['Facility map (in view)', 'GET', '/api/ops/sites?bbox=-115.2,53.1,-114.8,53.4', null, ['owner', 'dispatcher', 'office', 'sales']],
-  ['Facility page', 'GET', '/api/ops/sites?q=battery', null, ['owner', 'dispatcher', 'office', 'sales']],
-  ['My site-visit route', 'GET', '/api/ops/sites/route', null, ['owner', 'dispatcher', 'office', 'sales']],
   ['Team view: every truck and person', 'GET', '/api/ops/team-view', null, ['owner', 'dispatcher', 'office', 'field', 'sales']],
   ['Pages for outsiders: list', 'GET', '/api/ops/pages', null, ['owner', 'dispatcher', 'office', 'sales']],
   ['Pages for outsiders: publish one', 'POST', '/api/ops/pages/x/publish', {}, ['owner']],
@@ -47,7 +42,6 @@ const CHECKS = [
   ['Text message log', 'GET', '/api/ops/sms', null, ['owner', 'dispatcher', 'office']],
   ['Load list: what can be added', 'GET', '/api/ops/loadout/options', null, ['owner', 'dispatcher']],
   ['Load list: my upcoming jobs', 'GET', '/api/ops/loadout/mine', null, ALL_STAFF],
-  ['Crew notes on a facility', 'GET', '/api/ops/comments/facility/ABBT0076177', null, ALL_STAFF],
   ['Audit log export', 'GET', '/api/ops/audit/csv', null, ['owner']],
   ['Dispatch board', 'GET', '/api/ops/board', null, ALL_STAFF],
   ['Fleet availability week', 'GET', '/api/ops/availability', null, ALL_STAFF],
@@ -62,7 +56,6 @@ const CHECKS = [
   ['Jobs list (crew: only jobs they are on)', 'GET', '/api/ops/jobs', null, ALL_STAFF],
   ['Crew sheets (field: own only)', 'GET', '/api/ops/sheets', null, ALL_STAFF],
   ['Sales pipeline', 'GET', '/api/ops/crm', null, ['owner', 'office', 'sales']],
-  ['Who to call (AER prospects)', 'GET', '/api/ops/crm/prospects', null, ['owner', 'office', 'sales']],
   ['Connections', 'GET', '/api/ops/connect', null, ['owner', 'office']],
   ['Look at what a tool can connect', 'GET', '/api/ops/tools/look?name=Gmail&kind=email', null, ['owner', 'office']],
   ['Mailboxes (connect email)', 'GET', '/api/ops/connect/mailboxes', null, ['owner', 'office']],
@@ -72,9 +65,6 @@ const CHECKS = [
   ['Team list (emails)', 'GET', '/api/ops/members', null, ['owner', 'dispatcher', 'office']],
   ['Test accounts', 'GET', '/api/ops/test-accounts', null, ['owner']],
   ['Customer portal', 'GET', '/api/ops/portal', null, ['customer']],
-  ['Market activity (AER)', 'GET', '/api/overview', null, OFFICE],
-  ['Operators ranking', 'GET', '/api/operators', null, OFFICE],
-  ['AI dispatch reports', 'GET', '/api/reports', null, OFFICE],
   ['Peek: person', 'GET', '/api/ops/peek/person/p-dale-kowalchuk', null, OFFICE],
   ['Peek: truck', 'GET', '/api/ops/peek/unit/u-v-101', null, ALL_STAFF],
   ['Peek: customer', 'GET', '/api/ops/peek/customer/cu-whitecap-resources', null, OFFICE],
@@ -229,7 +219,6 @@ const CHECKS = [
   ['Payments: check the Stripe account again', 'POST', '/api/ops/payments/refresh', {}, ['owner', 'office']],
   ['Payments on an invoice', 'GET', '/api/ops/payments/invoices/no-such-invoice', null, ['owner', 'office']],
   ['Make a pay link for an invoice', 'POST', '/api/ops/payments/invoices/no-such-invoice/link', {}, ['owner', 'office']],
-  ['Approve a company sign-up (Service Road only)', 'POST', '/api/explore/admin/approve/none', null, [], true],
 ];
 const rows = []; let bad = 0;
 for (const [label, method, path, body, allowed, skipOwner] of CHECKS) {

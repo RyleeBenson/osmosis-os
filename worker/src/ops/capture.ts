@@ -11,7 +11,6 @@ import { localToday } from './sample';
 import { logEvent } from './timeline';
 import { insertTicket, log, priceList } from './tickets';
 import { startType, typeNamed } from './unitneeds';
-import { parseLsd, lsdLocation, fmtLsd } from './roads';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 const T = (c: Context<Ctx>) => c.get('tenant');
@@ -131,7 +130,7 @@ async function resolve(t: Tenant, ctx: any, x: any, text = '') {
     const f = x.work_order ?? {};
     const cu = need('Customer', matchCustomer(ctx, f.customer), f.customer);
     let site: any = null; let newSite: any = null;
-    if (cu && f.site) { const s = norm(f.site); const all = (await t.db.prepare('SELECT id, name, lsd FROM sites WHERE customer_id=?').bind(cu.id).all<any>()).results; const lsdBits = String(f.site).match(/\d{1,2}-\d{1,2}(-\d{3}-\d{1,2}W\d)?/gi) ?? []; site = all.find(x => (x.lsd && (norm(x.lsd).includes(s) || s.includes(norm(x.lsd)))) || norm(x.name).includes(s)) ?? all.find(x => lsdBits.some(b => (x.lsd ?? '').toUpperCase().startsWith(b.toUpperCase()) || x.name.includes(b))); if (!site) { const l = parseLsd(f.site); const loc = l && await lsdLocation(l); if (l && loc) { newSite = { lsd: fmtLsd(l), name: String(f.site).replace(/\d{1,2}-\d{1,2}-\d{1,3}-\d{1,2}\s*-?W\d\s*M?/i, '').trim() || `Site ${fmtLsd(l)}`, lat: loc.lat, lon: loc.lon }; warn.push(`New site ${fmtLsd(l)} will be added for ${cu.name}, GPS from the township grid.`); } else warn.push(`Site “${f.site}” isn’t on file for ${cu.name}. Add it on the customer page, or leave it blank.`); } }
+    if (cu && f.site) { const s = norm(f.site); const all = (await t.db.prepare('SELECT id, name, lsd FROM sites WHERE customer_id=?').bind(cu.id).all<any>()).results; const lsdBits = String(f.site).match(/\d{1,2}-\d{1,2}(-\d{3}-\d{1,2}W\d)?/gi) ?? []; site = all.find(x => (x.lsd && (norm(x.lsd).includes(s) || s.includes(norm(x.lsd)))) || norm(x.name).includes(s)) ?? all.find(x => lsdBits.some(b => (x.lsd ?? '').toUpperCase().startsWith(b.toUpperCase()) || x.name.includes(b))); if (!site) warn.push(`Site “${f.site}” isn’t on file for ${cu.name}. Add it on the customer page, or leave it blank.`); }
     const start = startType(ctx.types);
     const strange = (f.units ?? []).filter((u: any) => !typeNamed(ctx.types, u.type)).map((u: any) => String(u.type ?? '').slice(0, 30)).filter(Boolean);
     if (strange.length && start) warn.push(`It mentions ${strange.join(', ')}, which isn't one of your unit types. Check the units needed before creating the job.`);

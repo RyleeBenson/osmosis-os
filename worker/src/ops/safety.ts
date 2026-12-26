@@ -511,7 +511,7 @@ export async function seedSampleSafety(t: Tenant, env: Env) {
   await db.prepare(`UPDATE safety_forms SET created_at=?, updated_at=?, status='investigating', customer_id=?, site_id=?, share_customer=1 WHERE id=?`).bind(d + 'T21:00:00Z', d + 'T21:00:00Z', cust?.id ?? null, site?.id ?? null, inc.id).run();
   await db.batch([
     db.prepare('INSERT INTO safety_actions (id,form_id,what,owner,due_date,done_at,done_by,sample,created_at) VALUES (?,?,?,?,?,?,?,1,?)').bind(nid('sa'), inc.id, 'Cut-resistant gloves in every van', 'Office', addDays(today, -5), addDays(today, -6) + 'T18:00:00Z', 'Office', d + 'T22:00:00Z'),
-    db.prepare('INSERT INTO safety_actions (id,form_id,what,owner,due_date,done_at,done_by,sample,created_at) VALUES (?,?,?,?,?,?,?,1,?)').bind(nid('sa'), inc.id, 'Ask the customer to grind the burr off the load cell cover', 'Dispatch', addDays(today, -1), '', '', d + 'T22:00:00Z'),
+    db.prepare('INSERT INTO safety_actions (id,form_id,what,owner,due_date,done_at,done_by,sample,created_at) VALUES (?,?,?,?,?,?,?,1,?)').bind(nid('sa'), inc.id, 'Ask the customer to grind the burr off the load cell cover', 'Office', addDays(today, -1), '', '', d + 'T22:00:00Z'),
   ]);
 }
 export async function clearSampleSafety(db: D1Database) {

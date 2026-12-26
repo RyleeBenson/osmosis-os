@@ -1,13 +1,13 @@
 // Map view of one day on the board: locations, every job site (red = urgent and unfilled, amber = needs units,
 // ink = covered), a line from each vehicle's location (or its previous job) to where it's going, the vehicles themselves
 // (live GPS when a telematics account is connected, otherwise where the board puts them), staff sharing their
-// location, and each salesperson's planned stops. Satellite by default (DECISIONS, location map standard).
+// location. Satellite by default (DECISIONS, location map standard).
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { makeMap, setBase, maplibregl, type Base, homeView } from '../map';
 import { hm, typeLabel, useMeta, can, type Board } from '../ops';
 
-type Layer = 'trucks' | 'crew' | 'sales';
+type Layer = 'trucks' | 'crew';
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 const esc = (s: string) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
@@ -19,13 +19,11 @@ export function MapDay({ b, yard, onJob }: { b: Board; yard: string; onJob: (id:
   const markers = useRef(new Map<string, maplibregl.Marker>());
   const { meta } = useMeta();
   const [base, setB] = useState<Base>('satellite');
-  const [show, setShow] = useState<Record<Layer, boolean>>({ trucks: true, crew: true, sales: true });
+  const [show, setShow] = useState<Record<Layer, boolean>>({ trucks: true, crew: true });
   const [crew, setCrew] = useState<any[] | null>(null);
-  const [sales, setSales] = useState<any[] | null>(null);
   const crewMk = useRef(new Map<string, maplibregl.Marker>());
-  const salesMk = useRef<maplibregl.Marker[]>([]);
   const [ready, setReady] = useState(false);
-  const canCrew = can(meta, 'live.view'), canSales = can(meta, 'sites');
+  const canCrew = can(meta, 'live.view');
   // Staff on shift who share their location (owner and schedulers only), every 30 s.
   useEffect(() => {
     if (!canCrew) return; let alive = true;
@@ -33,8 +31,6 @@ export function MapDay({ b, yard, onJob }: { b: Board; yard: string; onJob: (id:
     tick(); const iv = setInterval(tick, 30000);
     return () => { alive = false; clearInterval(iv); };
   }, [canCrew]);
-  // Each salesperson's planned stops for the day.
-  useEffect(() => { if (canSales) api(`/api/ops/sites/routes?day=${b.date}`).then(r => setSales(r.routes)).catch(() => setSales([])); }, [canSales, b.date]);
   // Live vehicle positions (telematics or the demo feed), refreshed every 5 s.
   useEffect(() => {
     let alive = true;
@@ -84,18 +80,6 @@ export function MapDay({ b, yard, onJob }: { b: Board; yard: string; onJob: (id:
   }, [crew, show.crew, ready, b.date, b.today]);
 
   // Sales routes: a dashed line through each person's stops in order, numbered stops, the owner's name at the start.
-  useEffect(() => {
-    const map = mapRef.current; if (!map || !ready || !map.getSource('sales')) return;
-    const routes = show.sales ? sales ?? [] : [];
-    const lines = routes.filter(r => r.stops.length > 1).map(r => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.stops.map((x: any) => [x.lon, x.lat]) }, properties: { who: r.who } }));
-    (map.getSource('sales') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: lines } as any);
-    for (const m of salesMk.current) m.remove(); salesMk.current = [];
-    for (const r of routes) r.stops.forEach((x: any, i: number) => {
-      const w = document.createElement('div');
-      w.innerHTML = `<a class="stop-pin${x.done ? ' done' : ''}" href="/sitemap?kind=facility&id=${encodeURIComponent(x.facility_id)}" aria-label="${esc(r.who)}, stop ${i + 1}: ${esc(x.name)}">${i + 1}<span>${esc(r.who)} · ${i + 1}. ${esc(x.name)}${x.operator ? ` · ${esc(x.operator)}` : ''}</span></a>`;
-      salesMk.current.push(new maplibregl.Marker({ element: w }).setLngLat([x.lon, x.lat]).addTo(map));
-    });
-  }, [sales, show.sales, ready]);
   useEffect(() => { const m = mapRef.current; if (m && ready) setBase(m, base); }, [base, ready]);
 
   const data = () => {
@@ -123,8 +107,6 @@ export function MapDay({ b, yard, onJob }: { b: Board; yard: string; onJob: (id:
       const d = data();
       map.addSource('lines', { type: 'geojson', data: d.lines as any });
       map.addLayer({ id: 'lines', type: 'line', source: 'lines', paint: { 'line-color': '#fffdf8', 'line-width': 2, 'line-opacity': 0.8, 'line-dasharray': [2, 1.5] } });
-      map.addSource('sales', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } as any });
-      map.addLayer({ id: 'sales', type: 'line', source: 'sales', paint: { 'line-color': '#D4AF37', 'line-width': 2.5, 'line-opacity': 0.9, 'line-dasharray': [1, 1.2] } });
       map.addSource('yards', { type: 'geojson', data: d.yards as any });
       map.addLayer({ id: 'yards', type: 'circle', source: 'yards', paint: { 'circle-radius': 9, 'circle-color': '#1d1b16', 'circle-stroke-color': '#fffdf8', 'circle-stroke-width': 3 } });
       // Location names as HTML labels (the raster style has no font glyphs for map text).
@@ -161,7 +143,6 @@ export function MapDay({ b, yard, onJob }: { b: Board; yard: string; onJob: (id:
         <div className="seg" role="group" aria-label="Show on the map">
           <button className={show.trucks ? 'on' : ''} aria-pressed={show.trucks} onClick={() => setShow(s => ({ ...s, trucks: !s.trucks }))}>Vehicles</button>
           {canCrew && <button className={show.crew ? 'on' : ''} aria-pressed={show.crew} onClick={() => setShow(s => ({ ...s, crew: !s.crew }))}>Staff{crew ? ` ${crew.length}` : ''}</button>}
-          {canSales && <button className={show.sales ? 'on' : ''} aria-pressed={show.sales} onClick={() => setShow(s => ({ ...s, sales: !s.sales }))}>Sales routes{sales ? ` ${sales.length}` : ''}</button>}
         </div>
       </div>
       <div className="legend">
@@ -169,7 +150,6 @@ export function MapDay({ b, yard, onJob }: { b: Board; yard: string; onJob: (id:
         {gps?.source?.status === 'board' && <div><b>Vehicles where the board has them</b> · <span style={{ color: 'var(--green)' }}>on a job now</span> · at the location otherwise<div className="tiny mute">Live GPS is optional: connect Samsara, Geotab or Motive in Connections.</div></div>}
         <div><span className="dot" style={{ background: '#a8432e' }} /> Urgent, needs units</div><div><span className="dot" style={{ background: '#c9861f' }} /> Needs units or staff</div><div><span className="dot" style={{ background: '#4a4436' }} /> Covered</div><div><span className="dot" style={{ background: '#1d1b16', outline: '2px solid #fff' }} /> Location · dashed = vehicle's route</div>
         {canCrew && show.crew && <div><span className="dot" style={{ background: 'var(--accent-fill)' }} /> Staff sharing their location{crew && !crew.length ? ': nobody right now' : ''}</div>}
-        {canSales && show.sales && <div><span className="dot" style={{ background: '#D4AF37' }} /> Sales stops planned for the day{sales && !sales.length ? ': none' : ''}</div>}
         {b.date !== b.today && <div className="mute">Vehicles and staff show on today's map only.</div>}
         {noCoords > 0 && <div className="mute">{noCoords} job{noCoords > 1 ? 's' : ''} without a site location</div>}
       </div>

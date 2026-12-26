@@ -16,7 +16,7 @@ import { need, can, isCrew, type Tenant } from './tenant';
 import { members, sees, isDirect, memberIds, mayOpen } from './space';
 import { ownTalk } from './custom';
 import { checkAttachments, attachmentFile } from './attach';
-import { takeUpload, fileDetail } from './uploads';
+import { takeUpload } from './uploads';
 import { putFile, streamFile, dropFile } from '../files';
 import { keepVersion, versionsOf, restoreVersion } from './versions';
 import { vocab, cap } from './words';

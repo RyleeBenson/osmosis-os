@@ -1,4 +1,3 @@
-import { zoneHere } from '../zonepick';
 import { BigMark, Wordmark } from '../mark';
 // /try: look around the made-up Fairmeasure Instruments with no sign-up.
 // The company itself is the one marked guestDemo (worker/src/ops/guestco.ts).
