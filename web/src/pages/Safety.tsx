@@ -7,7 +7,7 @@ import { api, openCompany, waitingHere } from '../api';
 import { RecordFiles } from '../attach';
 import { placeTo } from '../place';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, dayLabel, isCrew, vw, cap } from '../ops';
+import { useMeta, can, dayLabel, isCrew, vw, cap, roleWord } from '../ops';
 import { SignaturePad } from './Tickets';
 
 const TONE: Record<string, string> = { submitted: 'amber', reviewed: 'green', open: 'red', investigating: 'amber', closed: 'green' };
@@ -207,7 +207,7 @@ function CrewSign({ crew, setCrew }: { crew: any[]; setCrew: (c: any[]) => void 
     <div className="stack" style={{ gap: 8 }}>
       {crew.map((c, i) => (
         <div key={i} className={`crew-sig ${c.signature ? 'done' : ''}`}>
-          <div className="row"><b>{c.name}</b><span className="tiny mute">{c.role ?? ''}</span><span className="sp" />{c.signature ? <><img src={c.signature} alt="" className="sig-mini" /><button className="linkbtn tiny" onClick={() => { setCrew(crew.map((x, j) => j === i ? { ...x, signature: '' } : x)); setOpen(i); }}>Redo</button></> : open !== i && <button className="btn ghost sm" onClick={() => setOpen(i)}>Sign</button>}</div>
+          <div className="row"><b>{c.name}</b><span className="tiny mute">{roleWord(c.role ?? '')}</span><span className="sp" />{c.signature ? <><img src={c.signature} alt="" className="sig-mini" /><button className="linkbtn tiny" onClick={() => { setCrew(crew.map((x, j) => j === i ? { ...x, signature: '' } : x)); setOpen(i); }}>Redo</button></> : open !== i && <button className="btn ghost sm" onClick={() => setOpen(i)}>Sign</button>}</div>
           {open === i && !c.signature && <><div className="tiny mute" style={{ margin: '6px 0' }}>{c.name}: by signing you confirm you took part, understand the hazards and controls, and can stop work if it’s unsafe.</div><SignaturePad onChange={d => { if (d) { setCrew(crew.map((x, j) => j === i ? { ...x, signature: d, signed_at: new Date().toISOString() } : x)); const nx = crew.findIndex((x, j) => j > i && !x.signature); setOpen(nx === -1 ? null : nx); } }} /></>}
         </div>
       ))}
@@ -225,7 +225,7 @@ export function NewFlha({ bookingId }: { bookingId: string }) {
   const [tp, setTp] = useState<any>(null); const [x, setX] = useState<any>(null); const [err, setErr] = useState('');
   const [hz, setHz] = useState<any[]>([]); const [ppe, setPpe] = useState<string[]>(['Hard hat', 'Safety glasses', 'FR coveralls', 'Steel-toe boots', 'Gloves']);
   const [checks, setChecks] = useState<Record<string, string>>({}); const [task, setTask] = useState('');
-  const [muster, setMuster] = useState(''); const [wind, setWind] = useState(''); const [hospital, setHospital] = useState(''); const [permit, setPermit] = useState('');
+  const [muster, setMuster] = useState(''); const [hospital, setHospital] = useState(''); const [permit, setPermit] = useState('');
   const [crew, setCrew] = useState<any[]>([]); const [photos, setPhotos] = useState<string[]>([]); const [busy, setBusy] = useState(false);
   useEffect(() => {
     (async () => {
@@ -236,7 +236,6 @@ export function NewFlha({ bookingId }: { bookingId: string }) {
         if (!c) { const s = localStorage.getItem(`sf-ctx:${bookingId}`); if (!s) throw new Error('No signal, and this job wasn’t saved to the phone yet. Open My day once with signal.'); c = JSON.parse(s); }
         if (c.existing && navigator.onLine) { go(`/safety/${c.existing.id}`); return; }
         setX(c); setHz(c.suggested); setTask(c.title ?? ''); setCrew(c.crew.map((m: any) => ({ ...m, signature: '' })));
-        if (c.lat != null) setMuster('Upwind of the work, at the lease entrance');
       } catch (e: any) { setErr(e.message); }
     })();
   }, [bookingId]);
@@ -253,7 +252,7 @@ export function NewFlha({ bookingId }: { bookingId: string }) {
     setBusy(true);
     try {
       const pos = await where();
-      const body = { client_id: crypto.randomUUID(), kind: 'flha', booking_id: bookingId, hazards: hz, crew, photos, ...pos, data: { task, ppe, checks, muster, wind, hospital, permit } };
+      const body = { client_id: crypto.randomUUID(), kind: 'flha', booking_id: bookingId, hazards: hz, crew, photos, ...pos, data: { task, ppe, checks, muster, hospital, permit } };
       const r = await submit(body);
       localStorage.setItem(`sf-done:${bookingId}`, r.number ?? 'queued');
       if (r.queued) { toast('Saved on the phone. It uploads when you’re back in range.'); go('/sheets'); }
@@ -282,10 +281,9 @@ export function NewFlha({ bookingId }: { bookingId: string }) {
       <div className="sheet"><div className="sheet-h"><h2>4. Before we start</h2>{unanswered > 0 && <button className="linkbtn small" onClick={() => setChecks(Object.fromEntries(tp.checks.map((q: string) => [q, checks[q] ?? 'yes'])))}>All yes</button>}</div><div className="sheet-b stack" style={{ gap: 6 }}>
         {tp.checks.map((q: string) => <div key={q} className={`pt-item ${checks[q] === 'no' ? 'bad' : checks[q] ? 'good' : ''}`}><span style={{ flex: 1 }}>{q}</span>{yn.map(v => <button key={v} className={`pt-btn ${checks[q] === v ? `on ${v === 'no' ? 'bad' : 'ok'}` : ''}`} onClick={() => setChecks({ ...checks, [q]: v })}>{YNL[v]}</button>)}</div>)}
         <div className="grid g2" style={{ gap: 10, marginTop: 6 }}>
-          <div className="field"><label>Muster point</label><input className="input" value={muster} onChange={e => setMuster(e.target.value)} /></div>
-          <div className="field"><label>Wind from</label><div className="chips">{['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map(w => <button key={w} className={`chip ${wind === w ? 'on' : ''}`} onClick={() => setWind(w)}>{w}</button>)}</div></div>
-          <div className="field"><label>Nearest hospital / emergency plan</label><input className="input" value={hospital} onChange={e => setHospital(e.target.value)} placeholder="From the site ERP" /></div>
-          <div className="field"><label>Permit or locate number</label><input className="input" value={permit} onChange={e => setPermit(e.target.value)} placeholder="Safe work permit, line locate ticket" /></div>
+          <div className="field"><label>Where to meet if something goes wrong</label><input className="input" value={muster} onChange={e => setMuster(e.target.value)} /></div>
+          <div className="field"><label>Nearest hospital / emergency plan</label><input className="input" value={hospital} onChange={e => setHospital(e.target.value)} placeholder="Name and address" /></div>
+          <div className="field"><label>Permit or locate number</label><input className="input" value={permit} onChange={e => setPermit(e.target.value)} placeholder="If this work needs one" /></div>
         </div>
         {x.lat != null && <div className="tiny mute">Site GPS for 911: <span className="mono">{x.lat.toFixed(5)}, {x.lon.toFixed(5)}</span> · {x.lsd}</div>}
       </div></div>

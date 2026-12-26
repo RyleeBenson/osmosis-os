@@ -8,7 +8,7 @@ import { placeTo } from '../place';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, openCompany, waitingHere } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, dayLabel, hm, isCrew, say, vw, cap, coTax, setMoney } from '../ops';
+import { useMeta, can, dayLabel, hm, isCrew, say, vw, cap, coTax, setMoney, roleWord } from '../ops';
 import { NotIn, TaxAsk, TaxMoved, TaxRow } from '../tax';
 import { numbered, taxLabel, taxNumber, taxOn, type Tax } from '../../../worker/src/ops/tax';
 import { Comments } from './Team';
@@ -335,7 +335,7 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
               )}
             </div>
           </div>
-          {d.crew?.length > 0 && <div className="sheet"><div className="sheet-h"><h2>Staff</h2></div><div className="sheet-b small">{d.crew.map((c: any) => <div key={c.person_id}><NameLink to={`/people/${c.person_id}`}><span>{c.name}</span></NameLink> <span className="mute">· {c.role}</span></div>)}</div></div>}
+          {d.crew?.length > 0 && <div className="sheet"><div className="sheet-h"><h2>Staff</h2></div><div className="sheet-b small">{d.crew.map((c: any) => <div key={c.person_id}><NameLink to={`/people/${c.person_id}`}><span>{c.name}</span></NameLink> <span className="mute">· {roleWord(c.role)}</span></div>)}</div></div>}
           {!offline && <Comments entity="ticket" id={d.id} />}
           {!offline && <div className="sheet noprint">
             <div className="sheet-h"><h2>History</h2><span className="tiny mute">Every change, who made it</span></div>
@@ -556,9 +556,6 @@ export function PriceBook() {
   }
   async function takeBack(rid: string) {
     try { await api(`/api/ops/prices/${edit.id}/rates/${rid}`, { method: 'DELETE' }); toast('Rate change taken back.'); load(); } catch (e: any) { toastErr(e.message); }
-  }
-  async function standard() {
-    try { const r = await api('/api/ops/prices/standard', { method: 'POST' }); toast(`${r.added} standard items added. Change each rate to yours before the first work order.`); load(); } catch (e: any) { toastErr(e.message); }
   }
   return (
     <>

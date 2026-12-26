@@ -275,7 +275,7 @@ export function ProjectPage({ id }: { id: string }) {
           <p className="tiny mute" style={{ margin: '0 16px 8px' }}>Supervisors and hands who are not on a vehicle. Teams on vehicles count from the board.</p>
           {d.crew.length === 0 ? <div className="empty small">No one assigned directly.</div> :
             d.crew.map((c: any) => <div key={c.id} className="sheet-b row" style={{ borderTop: '1px solid var(--rule-2)', gap: 8 }}>
-              <div style={{ flex: 1 }}><Link to={`/people/${c.person_id}`}>{c.name}</Link> <span className="small mute">{c.role}, {c.shift === 'night' ? 'nights' : 'days'}</span><div className="tiny mute">{shortDay(c.start_date)} to {shortDay(c.end_date)}{c.rot_on ? ` · ${c.rot_on} on, ${c.rot_off} off` : ''}{c.mob_days || c.demob_days ? ` · travel ${c.mob_days} in, ${c.demob_days} out` : ''}{c.note ? ` · ${c.note}` : ''}</div></div>
+              <div style={{ flex: 1 }}><Link to={`/people/${c.person_id}`}>{c.name}</Link> <span className="small mute">{roleWord(c.role)}, {c.shift === 'night' ? 'nights' : 'days'}</span><div className="tiny mute">{shortDay(c.start_date)} to {shortDay(c.end_date)}{c.rot_on ? ` · ${c.rot_on} on, ${c.rot_off} off` : ''}{c.mob_days || c.demob_days ? ` · travel ${c.mob_days} in, ${c.demob_days} out` : ''}{c.note ? ` · ${c.note}` : ''}</div></div>
               {w && <button className="btn ghost sm" aria-label={`Change ${c.name}'s dates`} onClick={() => setDlg({ stretch: c })}>Change</button>}
               {w && <button className="btn ghost sm" aria-label={`Take ${c.name} off`} onClick={() => del(`/api/ops/projects/${p.id}/crew/${c.id}`, `${c.name} taken off the project.`)}>Take off</button>}
             </div>)}
@@ -337,7 +337,7 @@ function CrewDialog({ p, row, onClose, onDone }: { p: any; row?: any; onClose: (
   return <Modal title={row ? `Change ${row.name} on ${p.number}` : `Assign a person to ${p.number}`} onClose={onClose} foot={<><button className="btn ghost sm" onClick={onClose}>Cancel</button><button className="btn sm" disabled={!f.person_id} onClick={save}>{row ? 'Save' : 'Assign'}</button></>}>
     {!row && <div className="field"><label htmlFor="cr-person">Person</label><select id="cr-person" className="select" value={f.person_id} onChange={set('person_id')}><option value="">{people ? 'Pick a person' : 'Loading…'}</option>{(people ?? []).map(x => <option key={x.id} value={x.id}>{x.name}{x.position ? `, ${x.position}` : ''}</option>)}</select></div>}
     <div className="two">
-      <div className="field"><label htmlFor="cr-role">Role on the project</label><select id="cr-role" className="select" value={f.role} onChange={set('role')}>{PEOPLE_ROLES.map(r => <option key={r} value={r}>{r[0].toUpperCase() + r.slice(1)}</option>)}</select></div>
+      <div className="field"><label htmlFor="cr-role">Role on the project</label><select id="cr-role" className="select" value={f.role} onChange={set('role')}>{PEOPLE_ROLES.map(r => <option key={r} value={r}>{roleWord(r)}</option>)}</select></div>
       <div className="field"><label htmlFor="cr-shift">Shift</label><select id="cr-shift" className="select" value={f.shift} onChange={set('shift')}><option value="day">Day</option>{p.shifts === 'day_night' && <option value="night">Night</option>}</select></div>
     </div>
     <Dates p={p} f={f} set={set} />

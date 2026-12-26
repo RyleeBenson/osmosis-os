@@ -1,7 +1,7 @@
 // /api/ops/*: fleet, people, customers, jobs, the board, availability, import, day sheets.
 import { localTime, zoneOf } from '../zones';
 import { once } from '../limits';
-import { vocab, cap as capWord, type Vocab } from './words';
+import { vocab, cap as capWord, type Vocab, crewRole } from './words';
 import { readSite } from '../web';
 import { currencyName, currencyOf, sym } from './currency';
 import { currencyForZone, currencyState, pickCurrency } from './companycurrency';
@@ -480,7 +480,7 @@ ops.post('/bookings', async c => {
   await refreshJobStatus(t.db, b.job_id);
   const s = await bookingSummary(t.db, bid);
   const nm = await names(t.db, crew.map(x => x.person_id));
-  const who = crew.map(x => `${nm.get(x.person_id)}${x.role !== 'operator' ? ` (${x.role})` : ''}`).join(', ');
+  const who = crew.map(x => `${nm.get(x.person_id)}${x.role !== 'operator' ? ` (${crewRole(x.role)})` : ''}`).join(', ');
   await logEvent(t.db, {
     kind: kind === 'job' ? 'booked' : 'maintenance', actor: t.actor,
     title: kind === 'job' ? `${s.unit_no} booked on ${s.number ?? 'a job'}${who ? ` with ${who}` : ''}` : `${s.unit_no} ${kind === 'maintenance' ? 'booked into the shop' : 'reserved'}${b.note ? `: ${b.note}` : ''}`,
@@ -720,7 +720,7 @@ function breakdownPlace(prev: unknown) {
 }
 
 /**
- * A vehicle that breaks down mid-shift (on a lease, on the road): the team on it today, schedulers or the owner report it.
+ * A vehicle that breaks down mid-shift (at a site, on the road): the team on it today, schedulers or the owner report it.
  * Same consequences as a failed pre-trip. Saved in the vehicle's inspection history as a "breakdown" entry with the photo,
  * and the map keeps the vehicle where it stopped, shown as down.
  */

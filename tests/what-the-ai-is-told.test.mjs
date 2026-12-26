@@ -65,3 +65,9 @@ test('nothing in the code calls everyone a dispatcher', () => {
   });
   assert.deepEqual(bad, []);
 });
+
+test('what a lookup hands OSMO uses plain names where the stored ones are older', async () => {
+  const { plainRows } = await import('../worker/src/ops/words.ts');
+  assert.deepEqual(plainRows({ people: [{ name: 'Jo', role: 'swamper' }], site: { lsd: '12 Mill Road' }, customer: { lsd: 'x', address: '4 Dock Street' }, n: 0, none: null }),
+    { people: [{ name: 'Jo', role: 'helper' }], site: { address: '12 Mill Road' }, customer: { lsd: 'x', address: '4 Dock Street' }, n: 0, none: null });
+});

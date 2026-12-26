@@ -3,7 +3,7 @@ import { EditedMark } from '../history';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, addDays, dayLabel, typeLabel, hm, JOB_STATUS, isCrew, startType, vw, cap } from '../ops';
+import { useMeta, can, addDays, dayLabel, typeLabel, hm, JOB_STATUS, isCrew, startType, vw, cap, roleWord } from '../ops';
 import { KV, SampleTag } from '../entity';
 import { Comments } from './Team';
 import { JobOwnRecords } from './Custom';
@@ -114,7 +114,7 @@ export function JobPage({ id }: { id: string }) {
               <table className="log"><tbody>{d.bookings.map((b: any) => (
                 <tr key={b.id}>
                   <td style={{ width: 120 }}><Link to={`/fleet/${b.unit_id}`}><b className="mono">{b.unit_no}</b></Link><div className="tiny mute">{typeLabel(meta.types, b.type)}</div></td>
-                  <td>{b.crew.length ? b.crew.map((c: any) => <div key={c.person_id}><Link to={`/people/${c.person_id}`}>{c.name}</Link> <span className="tiny mute">{c.role}{c.phone ? ` · ${c.phone}` : ''}</span></div>) : <span className="pill amber">No staff yet</span>}</td>
+                  <td>{b.crew.length ? b.crew.map((c: any) => <div key={c.person_id}><Link to={`/people/${c.person_id}`}>{c.name}</Link> <span className="tiny mute">{roleWord(c.role)}{c.phone ? ` · ${c.phone}` : ''}</span></div>) : <span className="pill amber">No staff yet</span>}</td>
                   <td className="small n">{b.start_at.slice(0, 10) !== j.req_date ? b.start_at.slice(5, 10) + ' ' : ''}{hm(b.start_at)}–{hm(b.end_at)}</td>
                 </tr>))}</tbody></table>
             )}

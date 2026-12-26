@@ -51,7 +51,7 @@ export function locationPolicy(t: Tenant) {
 
 What we collect: your phone's location at the moment you tap Start day, Arrived, Leaving or End day, or attach a photo to a job. Nothing else is collected unless you turn on live location for a shift, which has its own notice, stops at End day and can be turned off any time. Nothing is ever collected outside your shift.
 
-Why: to draft your timesheet from when you actually started and finished, to confirm arrival on a lease for lone-worker safety, and to attach photos to the right job.
+Why: to draft your timesheet from when you actually started and finished, to confirm arrival at a site for lone-worker safety, and to attach photos to the right job.
 
 Who sees it: you see your own taps. The owner, office and schedulers see the time and place of each tap during work. Customers never see it.
 

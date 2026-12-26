@@ -35,7 +35,6 @@ export async function seedSampleFinance(t: Tenant) {
   const pickCust = () => { let x = R() * weight.reduce((n, w) => n + w.w, 0); for (const w of weight) { x -= w.w; if (x <= 0) return w.c; } return weight[0].c; };
   const ops = (type: string) => people.filter((p: any) => (OPS[type] ?? /operator/i).test(p.position));
   const swampers = people.filter((p: any) => (/apprentice/i).test(p.position));
-  const now = new Date().toISOString();
 
   // Vehicle daily ownership costs.
   await db.batch(units.map((u: any) => db.prepare('UPDATE units SET daily_cost=? WHERE id=? AND daily_cost IS NULL').bind(DAY[u.type] ?? 300, u.id)));

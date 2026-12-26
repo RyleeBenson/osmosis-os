@@ -45,6 +45,15 @@ export function ownWords(s: Kind) {
 /** A stored key as plain English, for facts handed to the AI: the tables were named years before the product was. */
 const FACT: Record<string, string> = { trucks: 'vehicles', cvip: 'inspections_due', cvip_expiry: 'inspection_due', notTicketed: 'finished_not_written_up', imported30: 'imported_revenue_30_days', importedTickets: 'imported_work_orders', flhaRate30: 'safety_check_rate_30_days', missingFlha: 'working_with_no_safety_check', withCrew: 'with_staff', yard: 'location', yard_id: 'location_id', unit_kind: 'kind', afe: 'cost_reference' };
 export const kindWord = (k: unknown) => k === 'truck' ? 'vehicle' : k;
+/** Someone's part on a booking, and someone's role in the company, as people say them. The stored names are older. */
+export const crewRole = (r: any) => r === 'swamper' ? 'helper' : r;
+export const personRole = (r: any) => ({ dispatcher: 'scheduler', field: 'staff' } as Record<string, string>)[r] ?? r;
+/** A lookup's answer as OSMO reads it: an address is called an address, and a helper a helper, whatever the column is named. */
+export function plainRows(v: any): any {
+  if (Array.isArray(v)) return v.map(plainRows);
+  if (!v || typeof v !== 'object') return v;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => k === 'lsd' && !('address' in v) ? ['address', x] : k === 'role' ? [k, crewRole(x)] : [k, plainRows(x)]));
+}
 /** Facts for the AI in plain words. What a company doesn't have is left out instead of handed over as an empty shell:
  *  a studio with no vehicles was told about its 0 trucks, 0 busy, 0 idle on every brief. */
 export function plainFacts(v: any): any {

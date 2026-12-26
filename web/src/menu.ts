@@ -3,7 +3,7 @@
 // access is still decided by roles and "Areas you use", and a screen off the menu still opens from a link.
 import { MENU_FIXED, SCREENS, menuHides, shortMenu, type MenuPrefs } from '../../worker/src/ops/screens';
 export { MENU_FIXED, menuHides, shortMenu, type MenuPrefs };
-import { onTheRoad, say, vw } from './ops';
+import { onTheRoad, say } from './ops';
 /** The side menu's groups, for the owner's order inside each one. */
 export const MENU_GROUPS: [string, [string, string][]][] = [
   ['Every day', [['/home', 'Home'], ['/board', 'Board'], ['/jobs', 'Jobs'], ['/fleet', 'Fleet'], ['/people', 'People'], ['/customers', 'Customers'], ['/calendar', 'Calendar'], ['/team', 'Team'], ['/files', 'Files'], ['/alerts', 'Alerts'], ['/pages', 'Pages'], ['/sitemap', 'Site map']]],

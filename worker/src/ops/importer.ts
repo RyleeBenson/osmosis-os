@@ -104,11 +104,12 @@ const TYPE_WORDS: [string, RegExp][] = [
   ['tractor', /tractor|semi\b|highway/i], ['trailer', /trailer/i], ['delivery', /delivery|cube|box truck/i], ['straight', /straight truck|flat\s?deck/i],
   ['van', /\bvan\b|transit|sprinter|promaster|express/i], ['pickup', /pick\s?-?up|1 ton|3\/4 ton|crew cab|f-?\d50|silverado|\bram\b/i], ['car', /\bcar\b|sedan|hatchback|\bsuv\b/i],
 ];
+/** The kind a written type means, among the kinds a company has. With an empty list: the standard kind, whoever has it. */
 export const typeFromText = (s: string, known: { code: string; label: string }[]) => {
   const t = s.trim(); if (!t) return '';
   const exact = known.find(k => k.code === t.toLowerCase() || k.label.toLowerCase() === t.toLowerCase());
   if (exact) return exact.code;
-  return TYPE_WORDS.find(([code, re]) => re.test(t) && known.some(k => k.code === code))?.[0] ?? '';
+  return TYPE_WORDS.find(([code, re]) => re.test(t) && (!known.length || known.some(k => k.code === code)))?.[0] ?? '';
 };
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
 

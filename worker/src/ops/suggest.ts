@@ -4,6 +4,7 @@
 import type { Env } from '../env';
 import { checkBooking, serviceState, qualify, hoursOnDay, hoursBetween, dateOf, type Cert, type Person, type UnitType, type Conflict } from './rules';
 import type { Tenant } from './tenant';
+import { crewRole } from './words';
 
 const R = 6371;
 export function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
@@ -136,7 +137,7 @@ export async function suggest(env: Env, t: Tenant, jobId: string, replaceId?: st
           crew.push({ person_id: best.p.id, name: best.p.name, role });
           const tix: string[] = JSON.parse(type?.tickets || '[]');
           const lic = role === 'operator' && type?.powered && best.p.licence_class ? `Class ${best.p.licence_class}${best.p.air_brake ? ' + air brake' : ''}, ` : '';
-          reasons.push(`${short(best.p.name)} (${role}): ${lic}${tix.length ? tix.join(', ') + ' valid' : 'no certificates required'}; ${onJob(best.p.id, role) ? 'already on this job; ' : ''}${best.h ? `${+best.h.toFixed(1)} h ${onJob(best.p.id, role) ? 'on other jobs' : 'already booked'} today` : 'nothing else today'}${best.p.yard_id === c.u.yard_id ? ', same location' : `, from ${yardById.get(best.p.yard_id ?? '')?.name ?? 'another location'}`}`);
+          reasons.push(`${short(best.p.name)} (${crewRole(role)}): ${lic}${tix.length ? tix.join(', ') + ' valid' : 'no certificates required'}; ${onJob(best.p.id, role) ? 'already on this job; ' : ''}${best.h ? `${+best.h.toFixed(1)} h ${onJob(best.p.id, role) ? 'on other jobs' : 'already booked'} today` : 'nothing else today'}${best.p.yard_id === c.u.yard_id ? ', same location' : `, from ${yardById.get(best.p.yard_id ?? '')?.name ?? 'another location'}`}`);
           for (const w of best.q.warns) reasons.push(`Watch: ${short(best.p.name)} ${w}`);
         }
         const conflicts = await checkBooking(db, t.settings, { booking_id: rep?.id, unit_id: c.u.id, job_id: jobId, start_at: c.cs, end_at: c.ce, crew: crew.map(x => ({ person_id: x.person_id, role: x.role })) });

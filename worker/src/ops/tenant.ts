@@ -4,7 +4,7 @@ import { moneyIs } from './currency-scope';
 import { FREE_WORDS, freeOpen } from './free';
 import { isGuest } from '../guest';
 import type { MenuPrefs } from './screens';
-import { INDUSTRIES, kindOf } from './words';
+import { INDUSTRIES, kindOf, personRole } from './words';
 import { pickMembership, LOST } from '../plans';
 import type { Context, Next } from 'hono';
 import type { Env, User } from '../env';
@@ -304,7 +304,7 @@ export async function tenantMiddleware(c: Context<{ Bindings: Env; Variables: an
 
 export function need(c: Context<any>, action: string) {
   const t = c.get('tenant') as Tenant;
-  if (!can(t.role, action)) throw Object.assign(new Error(`Your role (${t.role}) can't do that. Ask an owner.`), { status: 403 });
+  if (!can(t.role, action)) throw Object.assign(new Error(`Your role (${personRole(t.role)}) can't do that. Ask an owner.`), { status: 403 });
   if (offActions(t.settings).has(action)) throw Object.assign(new Error(`That part of ${PRODUCT} is turned off for ${t.company.name}. An owner can turn it on in Settings, under Areas you use.`), { status: 403 });
   return t;
 }

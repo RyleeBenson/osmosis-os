@@ -4,7 +4,7 @@ import { screenOf } from '../../../worker/src/ops/screens';
 import { useEffect, useState } from 'react';
 import { api, setViewAs, leaveCompany, viewHeaders } from '../api';
 import { toast, Link, toastErr } from '../ui';
-import { useMeta, can, cap, say, vw, inCanada, onTheRoad, addressHint } from '../ops';
+import { useMeta, can, cap, say, vw, inCanada, onTheRoad, addressHint, roleOne } from '../ops';
 import { isGst5, taxNumber } from '../../../worker/src/ops/tax';
 import { INDUSTRIES } from './SetUpCompany';
 import { ZonePick } from '../zonepick';
@@ -190,7 +190,7 @@ export function CompanyRules() {
         <div className="row wrap">
           <label className="row">Warn above <input className="input" style={{ width: 64 }} type="number" defaultValue={s.warnHours} onBlur={e => save({ warnHours: e.target.value })} /> h/day</label>
           <label className="row">Block above <input className="input" style={{ width: 64 }} type="number" defaultValue={s.maxHours} onBlur={e => save({ maxHours: e.target.value })} /> h/day</label>
-          <label className="row">{'Certificate warning'} <input className="input" style={{ width: 64 }} type="number" defaultValue={s.expiryWarnDays} onBlur={e => save({ expiryWarnDays: e.target.value })} /> days</label>
+          <label className="row">Certificate warning <input className="input" style={{ width: 64 }} type="number" defaultValue={s.expiryWarnDays} onBlur={e => save({ expiryWarnDays: e.target.value })} /> days</label>
         </div>
         <div className="row wrap" id="pretrip-photos">
           <label className="row" htmlFor="ptp-mode"><b>Pre-trip photos</b> (front, back, left, right)</label>
@@ -281,7 +281,7 @@ export function TestAccounts() {
         <div className="sheet-b stack small"><div className="mute">Create a scheduler, office, staff, sales and customer login to check exactly what each role can see and do, with the server's real access rules. They use addresses that never receive email.</div><button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={create} disabled={busy}>{busy ? <><span className="spinner light" style={{ marginRight: 6 }} />Creating</> : 'Create test accounts'}</button></div>
       ) : <>
         <table className="log"><tbody>{d.accounts.map((a: any) => (
-          <tr key={a.id}><td><b className="small">{a.role[0].toUpperCase() + a.role.slice(1)}</b><div className="tiny mute">{a.linked ? `as ${a.linked}` : a.name}</div>{links[a.id] && <input className="input" style={{ marginTop: 6, fontSize: 11.5 }} readOnly value={links[a.id]} onFocus={e => e.currentTarget.select()} />}</td>
+          <tr key={a.id}><td><b className="small">{roleOne(a.role)}</b><div className="tiny mute">{a.linked ? `as ${a.linked}` : a.name}</div>{links[a.id] && <input className="input" style={{ marginTop: 6, fontSize: 11.5 }} readOnly value={links[a.id]} onFocus={e => e.currentTarget.select()} />}</td>
             <td className="n"><button className="btn sm ghost" onClick={() => link(a.id)}>Copy sign-in link</button></td></tr>))}</tbody></table>
         <div className="sheet-b row small"><span className="mute" style={{ flex: 1 }}>Links last 7 days. Open one in a private window, another browser or a phone, so you stay signed in here.</span><button className="btn sm ghost" onClick={create} disabled={busy}>Refresh</button><button className="btn sm ghost" style={{ color: 'var(--red)' }} onClick={remove}>Remove</button></div>
       </>}
@@ -304,14 +304,14 @@ export function AiAccess() {
       <div className="sheet-h"><h2>AI access</h2><span className="tiny mute">what {AGENT} may look at for each person</span></div>
       <div className="scroll-x"><table className="log ai-grid"><thead><tr><th>Role</th><th>On</th>{d.areas.map(([k, l]: any) => <th key={k} title={l}>{l.split(' ')[0].replace(/,$/, '')}</th>)}</tr></thead>
         <tbody>{d.roles.map((r: any) => (
-          <tr key={r.role}><td><b className="small">{r.role[0].toUpperCase() + r.role.slice(1)}</b></td>
+          <tr key={r.role}><td><b className="small">{roleOne(r.role)}</b></td>
             <td><input type="checkbox" checked={r.enabled} onChange={() => save('role', r.role, !r.enabled, r.areas)} /></td>
             {d.areas.map(([k]: any) => <td key={k}><input type="checkbox" disabled={!r.enabled} checked={r.areas.includes(k)} onChange={() => save('role', r.role, r.enabled, flip(r.areas, k))} /></td>)}
           </tr>))}</tbody></table></div>
       <div className="sheet-b stack small">
         <div className="eyebrow">Per person</div>
         {d.users.filter((u: any) => u.role !== 'owner').map((u: any) => (
-          <div key={u.id} className="row"><span style={{ flex: 1 }}>{u.name} <span className="tiny mute">{u.role}</span></span>
+          <div key={u.id} className="row"><span style={{ flex: 1 }}>{u.name} <span className="tiny mute">{roleOne(u.role)}</span></span>
             {u.override ? <><span className={`pill ${u.override.enabled ? 'amber' : 'red'}`}>{u.override.enabled ? 'Custom access' : `${AGENT} off`}</span><button className="btn sm ghost" onClick={() => clear(u.id)}>Use role setting</button></>
               : <button className="btn sm ghost" onClick={() => save('user', u.id, false, [])}>Turn off for {u.name.split(' ')[0]}</button>}
           </div>))}
@@ -336,7 +336,7 @@ export function AuditLog() {
         <select className="input sm" value={days} onChange={e => setDays(+e.target.value)} aria-label="How far back"><option value={1}>Today</option><option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option></select>
         <a className="btn ghost sm" href={`/api/ops/audit/csv?from=${from}`}>Export CSV</a></div>
       {rows.length ? <div className="scroll-x"><table className="log"><thead><tr><th>When</th><th>Who</th><th>What</th><th>By</th></tr></thead>
-        <tbody>{rows.slice(0, 300).map(r => <tr key={r.id}><td className="tiny nowrap">{when(r.at)}</td><td className="small">{r.actor}<div className="tiny mute">{r.role}{r.viewing ? ` · as ${r.viewing}` : ''}</div></td><td className="small">{r.summary}</td><td className="tiny">{r.via === 'ai' ? 'AI' : 'Person'}</td></tr>)}</tbody></table></div>
+        <tbody>{rows.slice(0, 300).map(r => <tr key={r.id}><td className="tiny nowrap">{when(r.at)}</td><td className="small">{r.actor}<div className="tiny mute">{roleOne(r.role)}{r.viewing ? ` · as ${r.viewing}` : ''}</div></td><td className="small">{r.summary}</td><td className="tiny">{r.via === 'ai' ? 'AI' : 'Person'}</td></tr>)}</tbody></table></div>
         : <p className="mute small" style={{ padding: '4px 16px 16px' }}>Nothing in this period yet.</p>}
     </div>
   );
@@ -432,7 +432,7 @@ export function YardsCard() {
         <input className="input sm" style={{ flex: 2, minWidth: 200 }} aria-label="Address or town" placeholder="Address or town" value={f.address} onChange={x => setF({ ...f, address: x.target.value })} />
         <button className="btn sm" disabled={busy}>{onTheRoad() ? 'Add location' : 'Add place'}</button>
       </form>
-      <div className="sheet-b tiny mute">{!onTheRoad() ? 'Your studio, shop or office. An address or a town is enough, and it puts the place on the map. For one in another country, end with the country.' : <>Vehicles and teams start from a location. Drive times, {'and vehicle suggestions'} measure distance from here, so each location needs a place on the map. {'An address or a town is enough.'}</>}</div>
+      <div className="sheet-b tiny mute">{!onTheRoad() ? 'Your studio, shop or office. An address or a town is enough, and it puts the place on the map. For one in another country, end with the country.' : <>Vehicles and teams start from a location. Drive times and vehicle suggestions measure distance from here, so each location needs a place on the map. An address or a town is enough.</>}</div>
     </div>
   );
 }

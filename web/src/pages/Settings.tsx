@@ -7,7 +7,7 @@ import { OwnAiSheet } from './OwnAi';
 import { AiKeyCard } from '../aikey';
 import { useSession, toast, Link, toastErr } from '../ui';
 import { TypeRules, SampleData, CompanyRules, CompanyProfileCard, BrandCard, TestAccounts, AiAccess, AuditLog, RemovedRecords, MenuCard, CompanyDetailsCard, YardsCard, AreasCard, LiveCard, ExportCard, DeleteWorkspace } from './OpsSettings';
-import { useMeta, can, onTheRoad, phoneHint } from '../ops';
+import { useMeta, can, onTheRoad, phoneHint, roleOne } from '../ops';
 import { TaxCard } from '../tax';
 import { CurrencyCard } from '../currencycard';
 import { PaymentsCard } from '../payments';
@@ -69,7 +69,7 @@ export default function Settings() {
           <div className="stack">
           <Workspaces current={meta?.company.id ?? ''} />
           <div className="sheet">
-            <div className="sheet-h"><h2>You</h2><span className="pill">{meta?.role ?? user?.role}</span></div>
+            <div className="sheet-h"><h2>You</h2><span className="pill">{roleOne(meta?.role ?? user?.role ?? '')}</span></div>
             <div className="sheet-b stack small">
               <div><span className="mute">Name</span> · {user?.name || '—'}</div>
               <div><span className="mute">Email</span> · {user?.email}</div>
@@ -178,7 +178,7 @@ function Workspaces({ current }: { current: string }) {
       <div className="sheet-h"><h2>Workspaces</h2></div>
       <div className="sheet-b stack small">
         {list.map(c => <div key={c.id} className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
-          <span><b>{c.name}</b> <span className="mute">· {c.role}</span></span>
+          <span><b>{c.name}</b> <span className="mute">· {roleOne(c.role)}</span></span>
           {c.id === current ? <span className="pill green">Open</span> : <button className="btn ghost sm" onClick={() => setCompany(c.id)}>Open</button>}
         </div>)}
         <p className="tiny mute" style={{ margin: 0 }}>Saved on this device.</p>

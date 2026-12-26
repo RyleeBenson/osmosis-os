@@ -13,7 +13,6 @@ interface Section { id: string; title: string; lead: string; items: Item[]; tota
 interface Stat { label: string; value: string; sub?: string; href: string; tone?: Tone }
 
 const PILL: Record<Tone, string> = { urgent: 'red', warn: 'amber', good: 'green', info: 'blue' };
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /** Links in the brief are full addresses (the email needs them). Inside the app, open our own pages in place. */
 function Go({ href, className, children }: { href: string; className?: string; children: ReactNode }) {

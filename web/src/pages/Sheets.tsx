@@ -67,7 +67,7 @@ export default function Sheets({ date: initial }: { date?: string }) {
               <div className="sheet-h"><div><h2 style={{ fontSize: 16 }}><Link to={`/people/${s.person_id}`}>{s.name}</Link></h2><div className="tiny mute">{dayLabel(date)} · {s.stops.length} job{s.stops.length > 1 ? 's' : ''}{s.phone ? <> · <span style={{ whiteSpace: 'nowrap' }}>{s.phone}</span></> : null}</div></div>{s.user_id ? <span className="pill green">On app</span> : <span className="pill">Print / text</span>}</div>
               {s.stops.map((x: any, i: number) => (
                 <div key={x.bid} style={{ padding: '12px 16px', borderTop: i ? '1px solid var(--rule-2)' : 0 }}>
-                  <div className="row"><b style={{ fontFamily: 'var(--serif)', fontSize: 20 }}>{hm(x.start_at)}</b><span className="mute small">to {hm(x.end_at)}</span><span className="sp" /><span className="pill">{x.role}</span></div>
+                  <div className="row"><b style={{ fontFamily: 'var(--serif)', fontSize: 20 }}>{hm(x.start_at)}</b><span className="mute small">to {hm(x.end_at)}</span><span className="sp" /><span className="pill">{roleWord(x.role)}</span></div>
                   <div style={{ marginTop: 4, fontWeight: 600 }}>{x.number ? <a href={`/jobs/${x.number}`} onClick={e => { e.preventDefault(); go(`/jobs/${x.number}`); }}>{x.number}</a> : 'Booking'} · {x.customer ?? ''}</div>
                   <div className="small">{x.title}</div>
                   <dl className="facts" style={{ marginTop: 8 }}>
