@@ -7,7 +7,8 @@
 // Since 2026-12-20 the right-hand column leads. Since 2026-12-24 the OpenAI model before it is asked next (OLDER) and the left column last.
 import { filtered, forClaude, gptCall } from './gpt';
 import type { Env } from './env';
-import { forMaker, keyless, KeyTrouble, makerAt, modelAt, note, ownKey, turnedAway, type OwnKey } from './company-ai';
+import { ollamaCall } from './model-adapter';
+import { forMaker, keyless, KeyTrouble, localAi, localTrouble, makerAt, modelAt, note, ownKey, TOO_BIG, turnedAway, type LocalAi, type OwnKey } from './company-ai';
 
 // read: what a cached token costs as a share of the input price (Anthropic's pricing page, checked 2026-12-15; the GPT ones
 // from Azure's price list and OpenAI's page, checked 2026-12-17). A cache write is 1.25x for all of them.
@@ -130,6 +131,15 @@ async function onOwnKey(env: Env, own: OwnKey, meter: Meter, asked: AiModel, bod
   throw last!;
 }
 
+/** One call to the model on this server's own computer. Nothing here goes on to a maker or to a shared key: what it can't do, it says. */
+async function onThisComputer(ai: LocalAi, meter: Meter, body: Record<string, any>) {
+  if ((body.tools ?? []).some((t: any) => /^web_search/.test(t?.type ?? ''))) throw new KeyTrouble('The AI on this computer can’t search the web.', 422);
+  const r = await ollamaCall(ai.url, ai.model, body, { context: ai.context, thinking: 'off', temperature: 0.2 });
+  if (!r.ok) throw new KeyTrouble(localTrouble(ai, r.status, r.text), r.status === 422 ? 422 : 503);
+  const u = r.reply.usage; meter.calls.push({ own: true, model: ai.model, usd: 0, in: u.input_tokens, out: u.output_tokens });
+  return r.reply;
+}
+
 export const AI_BUSY = 'The AI is busy right now. Try again in a minute.';
 /**
  * One call to a model, in Claude's message shape whichever one it is (gpt.ts turns it around for the GPT ones).
@@ -142,6 +152,7 @@ export const AI_BUSY = 'The AI is busy right now. Try again in a minute.';
  */
 export async function claude(env: Env, meter: Meter, model: AiModel, body: Record<string, unknown>, o: { small?: boolean } = {}) {
   const own = await ownKey(env); if (own) return onOwnKey(env, own, meter, model, body);
+  const here = localAi(env); if (here) return onThisComputer(here, meter, body);
   const searches = ((body.tools as any[]) ?? []).some(t => /^web_search/.test(t?.type ?? ''));
   model = searches ? searchLead(env, model) : leadOf(env, model);
   // Claude searching first (AI_SEARCH=claude) keeps its old backup: the next size up, never an OpenAI model.
@@ -204,6 +215,7 @@ export async function claude(env: Env, meter: Meter, model: AiModel, body: Recor
  * twice the room, unless the first one took so long that a second would outlast the request (the ingress gives up at 240 s).
  */
 export async function toolAnswer(env: Env, meter: Meter, model: AiModel, p: { system: string; tool: { name: string } & Record<string, unknown>; ask: string | any[]; maxTokens?: number; effort?: 'low' | 'medium' | 'high' }) {
+  if (!await ownKey(env) && localAi(env)) throw new KeyTrouble(TOO_BIG, 422);   // these ask for more writing, in a stricter shape, than a small model gets right
   const t0 = Date.now(), again = `Call the ${p.tool.name} tool with your answer.`; let max = p.maxTokens ?? 8000, stop = '';
   // The instructions and the tool are the same for every ask of a kind: cached, they stop counting against the limit.
   const system = [{ type: 'text', text: p.system, cache_control: { type: 'ephemeral' } }];
@@ -224,7 +236,7 @@ export function logBuildFailed(p: { what: string; company: string; why: string; 
 
 /** Plain-text completion on gpt-6.1-terra; used for the short daily brief and as a fallback. */
 export async function terra(env: Env, meter: Meter, instructions: string, input: string, maxTokens = 800) {
-  if (await ownKey(env)) { const r = await claude(env, meter, 'sr-sonnet', { max_tokens: Math.max(maxTokens, 4000), system: instructions, messages: [{ role: 'user', content: input }] }); return r.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join(''); }
+  if (await ownKey(env) || localAi(env)) { const r = await claude(env, meter, 'sr-sonnet', { max_tokens: Math.max(maxTokens, 4000), system: instructions, messages: [{ role: 'user', content: input }] }); return r.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join(''); }
   const r = await fetch(`${env.AI_OPENAI_ENDPOINT}/openai/v1/responses`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'api-key': env.AI_KEY },
     body: JSON.stringify({ model: 'sr-terra', instructions, input, max_output_tokens: maxTokens }),

@@ -3,6 +3,8 @@
 //   no row, or no key    Service Road's own AI, as it has always been
 //   a key                the company's own OpenAI or Anthropic account answers everything, and that account pays
 //   needs_key, no key    a free account before it adds one: no AI at all, and it says so
+// On your own server there is a fourth: OLLAMA_MODEL names a model running on your own computer, and it answers for every
+// workspace that has no key of its own (localAi below). It never hands anything on to the other three.
 // Two rules hold it together:
 //  - A company with a key, or that needs one, never falls back to Service Road's AI. A key that is refused or empty is an
 //    answer the owner reads, not a reason to spend our money or send their records somewhere they didn't choose.
@@ -12,6 +14,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Env } from './env';
 import type { AiModel } from './ai';
 import { open } from './seal';
+import { CONTEXT, localRequest } from './model-adapter';
 
 export type Provider = 'openai' | 'anthropic';
 export type Size = 'small' | 'middle' | 'large';
@@ -76,20 +79,48 @@ export const isKeyTrouble = (e: unknown): e is KeyTrouble => e instanceof KeyTro
 export const WHERE = 'Settings, Your AI key';
 export const NO_KEY = `This workspace has no AI yet. An owner can add their own OpenAI or Anthropic key in ${WHERE}. Everything else works without it.`;
 
-/** The company's own key when it has one, null when Service Road's AI answers. A free account with no key gets neither. */
+/** A model on this server's own computer, through Ollama. Set by whoever runs the server, never by a workspace: the address is one this server calls. */
+export interface LocalAi { url: string; model: string; context: number }
+export function localAi(env: Env): LocalAi | null {
+  const model = String(env.OLLAMA_MODEL ?? '').trim(); if (!model) return null;
+  return { url: (String(env.OLLAMA_URL ?? '').trim() || 'http://localhost:11434').replace(/\/+$/, ''), model, context: Math.max(8_192, Number(env.OLLAMA_CONTEXT) || CONTEXT) };
+}
+
+/** What went wrong on that computer, in words that say what to do about it. */
+export function localTrouble(ai: LocalAi, status: number, said: string): string {
+  if (status === 0) return `Ollama isn’t answering at ${ai.url}. Start it on that computer, then try again.`;
+  if (status === 408) return `${ai.model} took too long to answer. A smaller model, or a computer with a graphics card, is quicker.`;
+  if (status === 422) return said;
+  if (status === 404) return `${ai.model} isn’t on that computer yet. Run: ollama pull ${ai.model}`;
+  if (/context|exceed|too long/i.test(said)) return `That is more than ${ai.model} can read at once. Ask about less at a time, or give it more room with OLLAMA_CONTEXT.`;
+  if (/does not support tools/i.test(said)) return `${ai.model} can’t look things up, so it can’t answer from your records. Pick a model with the tools label on ollama.com.`;
+  if (/memory/i.test(said)) return `That computer doesn’t have enough free memory for ${ai.model}. Close some apps or pick a smaller model.`;
+  return `${ai.model} stopped with an error. Ollama’s own log says why.`;
+}
+/** Setting up a company, drafting a view or a calculator: refused before it starts, because a small model gets it wrong after minutes of work. */
+export const TOO_BIG = `This needs a bigger AI than the one on your computer. An owner can add an OpenAI or Anthropic key in ${WHERE}. Questions still work without one.`;
+/** Whether it would answer now, asked for the owner's screen: is Ollama there, has it the model, can the model look things up. '' when all is well. */
+export async function localProblem(ai: LocalAi): Promise<string> {
+  try {
+    const r = await localRequest(`${ai.url}/api/show`, { model: ai.model }, 4_000); if (r.status !== 200) return localTrouble(ai, r.status, r.text);
+    const can = JSON.parse(r.text)?.capabilities; return Array.isArray(can) && !can.includes('tools') ? localTrouble(ai, 400, 'does not support tools') : '';
+  } catch { return localTrouble(ai, 0, ''); }
+}
+
+/** The company's own key when it has one, null when this server's AI answers (localAi, or the shared one). With none of those it says so. */
 export async function ownKey(env: Env): Promise<OwnKey | null> {
-  const m = await mineRow(env); if (!m?.row) { if (!env.AI_KEY) throw new KeyTrouble(NO_KEY); return null; }   // no AI of the server's own either
+  const here = localAi(env), m = await mineRow(env); if (!m?.row) { if (!env.AI_KEY && !here) throw new KeyTrouble(NO_KEY); return null; }   // no AI of the server's own either
   const r = m.row;
-  if (!isProvider(r.provider) || !r.key_sealed) { if (Number(r.needs_key) || !env.AI_KEY) throw new KeyTrouble(NO_KEY); return null; }
+  if (!isProvider(r.provider) || !r.key_sealed) { if (!here && (Number(r.needs_key) || !env.AI_KEY)) throw new KeyTrouble(NO_KEY); return null; }
   return { company: m.company, provider: r.provider, key: await open(env, r.key_sealed), sizes: r.sizes.split(',').filter((s): s is Size => SIZES.includes(s as Size)), problem: r.problem };
 }
 /** Whether this company has its own key, or has to: what it may pick and what it is charged go by this. */
 export async function ownAccount(env: Env): Promise<boolean> { const r = (await mineRow(env))?.row; return !!r && (!!r.key_sealed || !!Number(r.needs_key)); }
-/** What a screen may know. ours: Service Road's AI. own: the company's key. none: a free account with no key. */
-export interface AiState { mode: 'ours' | 'own' | 'none'; free: boolean; provider: Provider | ''; problem: string }
+/** What a screen may know. ours: Service Road's AI. own: the company's key. local: the model on this server's computer. none: no AI at all. */
+export interface AiState { mode: 'ours' | 'own' | 'local' | 'none'; free: boolean; provider: Provider | ''; problem: string }
 export async function aiState(env: Env, company: string): Promise<AiState> {
   const r = await rowOf(env, company), free = !!Number(r?.needs_key ?? 0) || !env.AI_KEY;
-  return r && isProvider(r.provider) && r.key_sealed ? { mode: 'own', free, provider: r.provider, problem: r.problem } : { mode: free ? 'none' : 'ours', free, provider: '', problem: '' };
+  return r && isProvider(r.provider) && r.key_sealed ? { mode: 'own', free, provider: r.provider, problem: r.problem } : { mode: localAi(env) ? 'local' : free ? 'none' : 'ours', free, provider: '', problem: '' };
 }
 /** Things Service Road pays for by the use, beside the AI models (speech, the phone assistant, sealed computers). */
 export async function isFree(env: Env, company: string): Promise<boolean> { return !!Number((await rowOf(env, company))?.needs_key ?? 0); }

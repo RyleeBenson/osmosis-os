@@ -13,7 +13,7 @@
 
 <p align="center">
   <strong>One place to run a company:</strong> jobs, customers, quotes, invoices, a calendar, files and your own lists.<br>
-  On your own server, with <strong>no AI</strong> or with <strong>your own OpenAI or Anthropic key</strong>.
+  On your own server, with <strong>no AI</strong>, <strong>your own OpenAI or Anthropic key</strong>, or <strong>an open model on your own computer</strong>.
 </p>
 
 ```bash
@@ -51,7 +51,7 @@ Open **http://localhost:8080**. It starts with a made-up company already filled 
 1. Open http://localhost:8080 and look around, or type your email to sign in.
 2. No email service is needed. The 6-digit sign-in code is printed by the server: `docker compose logs app`.
 3. The first person to sign in owns the sample company, so you can change things in it. Everyone after that names a workspace of their own, or is added to yours under **Settings, Team**.
-4. To switch the AI on, paste your own OpenAI or Anthropic API key under **Settings, Plan and workspace**.
+4. To switch the AI on, paste your own OpenAI or Anthropic API key under **Settings, Plan and workspace**. (A ChatGPT or Claude subscription is separate and isn't an API key.) To use a model on your own computer instead, see [Ollama](#a-model-on-your-own-computer-ollama).
 
 | To | Do this |
 |---|---|
@@ -90,7 +90,7 @@ The server makes its own tables on an empty database.
 | **Remote API / MCP / OAuth &amp; own-Claude MCP** | Included (bring your own app creds) | Included (bring your own app creds) | Included |
 | **Zero-AI mode** | Included | Included | Optional |
 | **BYO OpenAI / Anthropic API key** | Included (AES-GCM encrypted, zero fallback) | Included (zero markup, zero fallback) | Optional (kept when upgrading) |
-| **Local models (Ollama)** | Not connected yet: the translator is written and tested (`worker/src/model-adapter.ts`), the setting isn't | Not live yet (testing) | Not included |
+| **Local models (Ollama)** | Included, for questions only ([what it can and can't do](#a-model-on-your-own-computer-ollama)) | Not live yet (testing) | Not included |
 | **Frontier AI built in** | Not included | Not included | GPT-6 Luna / Sol / Astra + Claude backup |
 | **Cloud custom tool &amp; film builder** | Not included | Not included | Included (monthly build credit = plan price) |
 | **Hosted web search &amp; page screenshots** | Not included (BYO key only) | Not included | Included |
@@ -133,21 +133,34 @@ Tools people described in a sentence and OSMOSIS Cloud built. The builder is par
 
 ---
 
-## Local models (Ollama): not connected yet
+## A model on your own computer (Ollama)
 
-[`worker/src/model-adapter.ts`](worker/src/model-adapter.ts) translates requests and answers for Ollama's `/api/chat`, and has tests, but no setting in the app uses it yet. What we measured with it on an Azure A100 (December 2026):
+OSMO can answer questions with an open model running on your own computer, through [Ollama](https://ollama.com). There is no key and no bill, and your questions and records stay between the server and that computer.
 
-| Model | Target RAM | Compact Q&amp;A | Notes |
-|---|---|---|---|
-| `gemma4:e4b` | 8 GB | 13 / 18 | Basic; math misses; prompt-only RBAC leaked restricted figures (server guards required) |
-| `qwen3.5:9b` | 16 GB | 16 / 18 | Fastest (57.7 tok/s); missed 1 open-job count; prompt-only RBAC leaked restricted AR |
-| `gemma4:12b` | 16 GB | 17 / 18 | Strong balance; 1 quote math miss |
-| `gemma4:26b` | 32 GB | 18 / 18 | Most accurate on the compact suite |
+**Read this before you download one.** A small model is not the AI you know from ChatGPT or Claude. In our test it got 12 of 20 questions right.
 
-- Local models answer only while the host computer stays awake and powered on.
-- Raw PDF files are rejected by Ollama directly; extract text or render page images first.
-- Never rely on a small model's prompt for permissions — OSMOSIS enforces all RBAC and calculations on the server.
-- Consumer **ChatGPT Plus / Claude Pro** subscriptions **cannot** be used as API keys (standard API keys only).
+| It can | It can't |
+|---|---|
+| Look things up in your records and answer: who owes you, what expires, last month's revenue, which quotes are open | Be trusted without a look. It is wrong more often than the big models, and just as sure of itself. The records it read are linked under every answer: open them before you act |
+| Run with no internet connection | Read photos, PDFs or other files, or go online |
+| | Set up your company, or make lists, calculators, dashboards or changes. Those need an OpenAI or Anthropic key |
+| | Answer when that computer is off or asleep |
+
+**Set it up**
+
+1. Install [Ollama](https://ollama.com/download), then get a model: `ollama pull qwen3.5:4b` (a 3.3 GB download).
+2. Put `OLLAMA_MODEL=qwen3.5:4b` in a file named `.env` next to `docker-compose.yml`.
+3. Run `docker compose up -d` again. **Settings, Plan and workspace** says whether the model is there and ready.
+
+It answers for every workspace on the server that has no key of its own. A workspace that adds an OpenAI or Anthropic key uses that instead. Neither one is ever used as a backup for the other.
+
+- **On Linux with Docker,** Ollama listens only to the computer itself at first, and a container doesn't count. Set `OLLAMA_HOST=172.17.0.1` for Ollama ([how](https://docs.ollama.com/faq)), which lets containers in and keeps your network out.
+- **On another computer,** put its address in `OLLAMA_URL`. Ollama has no password, so keep it on a network you trust.
+- **Picking a model:** it needs the *tools* label on ollama.com, or it can't look anything up. `qwen3.5:4b` took up to 8 GB of memory while answering, so plan on a computer with 16 GB (or set a lower `OLLAMA_CONTEXT`). Bigger models such as `qwen3.5:9b` or `gemma4:12b` should make fewer mistakes and need more; we haven't measured them in the app yet.
+
+**What we measured** (December 2026, the sample company, `qwen3.5:4b`, a server with 4 processor cores and **no graphics card**): we asked 20 questions it had not been tuned on and checked each answer against the records. **12 were right and 8 were wrong or left something out,** and the wrong ones sounded just as sure. It did well on who owes money, stock counts, contacts and the jobs on a day. It missed a van overdue for service, one of nine things expiring in January, and what one person was doing on Monday. Answers took from 45 seconds to a little over two minutes. A graphics card or a Mac with Apple silicon should be a good deal faster; we haven't timed one yet.
+
+Permissions don't depend on the model. It is only ever given what the person asking may already see, and the server does the sums.
 
 ---
 
@@ -163,7 +176,7 @@ osmosis-os/
 ├── web/             # React + Vite frontend
 ├── migrations/      # PostgreSQL schema migrations
 ├── scripts/         # First-start check, smoke tests & database helpers
-├── tests/           # Unit tests (including model-adapter.test.mjs)
+├── tests/           # Unit tests
 ├── Dockerfile       # Production container build
 └── docker-compose.yml
 ```

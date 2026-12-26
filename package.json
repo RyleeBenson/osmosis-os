@@ -7,7 +7,7 @@
     "build": "vite build",
     "build:server": "esbuild server/main.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/server.cjs --external:pg-native --log-level=warning && esbuild server/jobs.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/jobs.mjs --external:pg-native --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\" --log-level=warning",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "npm run build:server && node --test tests/model-adapter.test.mjs",
+    "test": "npm run build:server && node --test tests/*.test.mjs",
     "start": "node dist/server.cjs",
     "check": "npm run typecheck && npm run build && npm run build:server && node scripts/smoke.mjs"
   },

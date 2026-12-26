@@ -27,7 +27,7 @@ export async function ingestMessages(t: Tenant, list: InMessage[]) {
 export async function sortInbox(env: Env, t: Tenant, max = 60) {
   const db = t.db; const today = localToday(t.company.timezone);
   const pending = (await db.prepare('SELECT * FROM messages WHERE sorted_at IS NULL ORDER BY received_at LIMIT ?').bind(max).all<any>()).results;
-  if (!pending.length || (await aiState(env, t.company.id)).mode === 'none') return { sorted: 0, cost: 0 };   // no AI: mail is kept in the order it came
+  if (!pending.length || ['none', 'local'].includes((await aiState(env, t.company.id)).mode)) return { sorted: 0, cost: 0 };   // no AI, or one on somebody's own computer that shouldn't be kept busy by itself: mail stays in the order it came
   const [customers, jobs] = await Promise.all([
     db.prepare('SELECT id, name, operator_key FROM customers').all<any>().then(r => r.results),
     db.prepare(`SELECT j.id, j.number, j.title, j.req_date, c.name customer, s.lsd FROM jobs j JOIN customers c ON c.id=j.customer_id LEFT JOIN sites s ON s.id=j.site_id WHERE j.req_date>=? AND j.req_date<=?`).bind(addDays(today, -21), addDays(today, 14)).all<any>().then(r => r.results),

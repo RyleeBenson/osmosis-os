@@ -11,6 +11,8 @@ export interface Env {
   // secrets
   ACS_KEY: string;
   AI_KEY: string;
+  /** A model on this server's own computer (company-ai.ts localAi). The model's name switches it on. */
+  OLLAMA_MODEL?: string; OLLAMA_URL?: string; OLLAMA_CONTEXT?: string;
   AI_OVERFLOW?: string;         // "off" stops sending a full model's requests to its US data zone copy (ai.ts OVERFLOW)
   AI_SEARCH?: string;           // "claude" puts web search back on Claude's own search tool first (ai.ts searchLead)
   AI_OLDER?: string;            // "off" skips the older OpenAI models between the lead and Claude (ai.ts OLDER)
