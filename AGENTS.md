@@ -24,6 +24,7 @@ OSMOSIS is one workspace that holds a business's records, files and connected se
 | Where | What |
 |---|---|
 | `worker/src/ask.ts`, `small-ask.ts` | Asking OSMO: the lookups, who may use which, and the shorter version for small local models |
+| `worker/src/backing.ts` | Holds a small model's answer against the records it read, before anybody sees it |
 | `worker/src/ai.ts`, `gpt.ts`, `model-adapter.ts`, `company-ai.ts` | The only way to the models, and a company's own key |
 | `worker/src/ops/agent-changes.ts`, `propose.ts` | The changes OSMO can prepare |
 | `worker/src/ops/wizard.ts`, `setuplists.ts` | Setting up a company |

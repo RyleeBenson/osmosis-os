@@ -7,7 +7,7 @@
     "build": "vite build",
     "build:server": "esbuild server/main.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/server.cjs --external:pg-native --log-level=warning && esbuild server/jobs.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/jobs.mjs --external:pg-native --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\" --log-level=warning",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "npm run build:server && node --test tests/model-adapter.test.mjs tests/small-ask.test.mjs tests/vehicle-kinds.test.mjs",
+    "test": "npm run build:server && node --test tests/model-adapter.test.mjs tests/small-ask.test.mjs tests/backing.test.mjs tests/vehicle-kinds.test.mjs",
     "test:db": "npm run build:server && node --test tests/what-the-ai-is-told.test.mjs tests/tax.test.mjs tests/currency.test.mjs tests/abroad.test.mjs tests/deleted-workspace.test.mjs",
     "start": "node dist/server.cjs",
     "check": "npm run typecheck && npm run build && npm run build:server && node scripts/smoke.mjs"
