@@ -37,29 +37,25 @@ export const inCad = () => PLACE.country === 'CA' ? '' : ', in Canadian dollars'
 export const tw = (s: string) => taxWords(TAX, s);
 /** What a supplier charges before tax: their tax, so it never goes away with ours. */
 export const supTax = () => isGst5(TAX) ? 'GST' : 'tax';
-import { indoors, isOilfield, roadWork, vocab, relabel, cap, type Vocab } from '../../worker/src/ops/words';
-/** This company's words (worker/src/ops/words.ts), set from its settings when they load. The energy pack's fields and lookups
- *  ask `oil()` while they draw; every other company never sees them. */
-let OIL = false, VOC: Vocab = vocab(undefined);
+import { indoors, roadWork, vocab, relabel, cap, type Vocab } from '../../worker/src/ops/words';
+/** This company's words (worker/src/ops/words.ts), set from its settings when they load. */
+let VOC: Vocab = vocab(undefined);
 let WHEELS = false, ROAD = false;
-export const setKind = (s: any, units = 0) => { WHEELS = units > 0 || isOilfield(s); ROAD = WHEELS || roadWork(s); OIL = isOilfield(s); VOC = vocab(s); };
+export const setKind = (s: any, units = 0) => { WHEELS = units > 0; ROAD = WHEELS || roadWork(s); VOC = vocab(s); };
 /** This company's words for its vehicles, work orders, certificates, shop and safety checks (worker/src/ops/words.ts). */
 export const vw = () => VOC;
 /** A screen or menu name in this company's words. */
-export const say = (label: string) => ROAD || OIL ? relabel(VOC, label) : indoors(relabel(VOC, label));
+export const say = (label: string) => ROAD ? relabel(VOC, label) : indoors(relabel(VOC, label));
 export { cap };
-export const oil = () => OIL;
 /** Has vehicles, or does the kind of work that is driven to. A gym or a flower studio sees no licences, fuel or directions. */
 export const onTheRoad = () => ROAD;
-/** The energy pack's word, or the plain one for every other company. */
-export const ow = (oilfield: string, other: string) => OIL ? oilfield : other;
 /** One person's role, in the same words. */
-export const roleOne = (r: string) => ({ owner: 'Owner', manager: 'Manager', supervisor: 'Supervisor', office: 'Office', sales: 'Sales', dispatcher: OIL ? 'Dispatcher' : 'Scheduler', field: OIL ? 'Field' : 'Staff', customer: 'Customer' } as Record<string, string>)[r] ?? r;
+export const roleOne = (r: string) => ({ owner: 'Owner', manager: 'Manager', supervisor: 'Supervisor', office: 'Office', sales: 'Sales', dispatcher: 'Scheduler', field: 'Staff', customer: 'Customer' } as Record<string, string>)[r] ?? r;
 /** Everyone with a role, as this company would say it. */
-export const roleGroup = (r: string) => ({ owner: 'Owners', manager: 'Managers', supervisor: 'Supervisors', office: 'Office', sales: 'Sales', dispatcher: OIL ? 'Dispatch' : 'Schedulers', field: OIL ? 'Crew' : 'Staff', customer: 'Customers' } as Record<string, string>)[r] ?? r;
+export const roleGroup = (r: string) => ({ owner: 'Owners', manager: 'Managers', supervisor: 'Supervisors', office: 'Office', sales: 'Sales', dispatcher: 'Schedulers', field: 'Staff', customer: 'Customers' } as Record<string, string>)[r] ?? r;
 /** A role on a booking: the second person is stored as `swamper` and shown as a helper. */
 export const roleWord = (r: string, plural = false) => {
-  const w = r === 'swamper' && !OIL ? 'helper' : r;
+  const w = r === 'swamper' ? 'helper' : r;
   const s = w.charAt(0).toUpperCase() + w.slice(1);
   return plural ? s + 's' : s;
 };

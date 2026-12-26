@@ -12,7 +12,7 @@ import { lastActivity } from './routes';
 import { isCrew } from './tenant';
 import { timelineFor } from './scope';
 import { companyTypes, needsText } from './unitneeds';
-import { cap, vocab, isOilfield } from './words';
+import { cap, vocab } from './words';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const peek = new Hono<Ctx>();
@@ -129,7 +129,7 @@ peek.get('/:entity/:id', async c => {
     db.prepare('SELECT COUNT(*) n, MIN(lat) lat, MIN(lon) lon FROM sites WHERE customer_id=?').bind(id).first<any>(),
     db.prepare(`SELECT COUNT(*) n FROM messages WHERE customer_id=? AND state<>'done'`).bind(id).first<any>().catch(() => ({ n: 0 })),
   ]);
-  return c.json({ entity, id, link: `/customers/${id}`, image: sites?.lat != null ? `/api/sat?lat=${sites.lat}&lon=${sites.lon}&z=12` : null, title: cu.name, subtitle: cu.operator_key && isOilfield(t.settings) ? `AER: ${cu.operator_key}` : 'Customer',
+  return c.json({ entity, id, link: `/customers/${id}`, image: sites?.lat != null ? `/api/sat?lat=${sites.lat}&lon=${sites.lon}&z=12` : null, title: cu.name, subtitle: 'Customer',
     status: { label: cu.msa_status === 'signed' ? 'service agreement signed' : cu.msa_status === 'pending' ? 'service agreement pending' : 'No service agreement', tone: cu.msa_status === 'signed' ? 'green' : cu.msa_status === 'pending' ? 'amber' : '' },
     contact: contact ? { phone: contact.phone || null, email: contact.email || null, name: `${contact.name}${contact.role ? `, ${contact.role}` : ''}` } : null,
     facts: [['Open jobs', open?.n ?? 0], ['Sites', sites?.n ?? 0], ['Last job', last ? `${last.number} · ${last.req_date}` : '—'], ...(mail?.n ? [['Open emails', mail.n]] : []), ...(cu.rate_note ? [['Rates', cu.rate_note]] : [])],

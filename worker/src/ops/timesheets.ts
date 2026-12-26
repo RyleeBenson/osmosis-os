@@ -13,7 +13,6 @@ import { utcToLocal } from './safety';
 import { logEvent } from './timeline';
 import { dayTaps, segments, stoppages, overlapH, type Tap } from './clockday';
 import { typed, words } from '../asktext';
-import { isOilfield } from './words';
 import { countryOf } from '../country';
 import { NO_DAILY, OVERTIME, placeInAddress } from './overtime';
 
@@ -538,7 +537,7 @@ export async function seedSampleTime(t: Tenant, env: Env) {
   const up: D1PreparedStatement[] = [];
   sheets.forEach((s, i) => {
     if (i % 7 === 3) up.push(db.prepare('UPDATE timesheets SET loa=1 WHERE id=?').bind(s.id));
-    if (i % 23 === 5 && s.work_date >= cur.start) up.push(db.prepare(`UPDATE timesheets SET hours=?, end_at=?, notes=?, source='crew' WHERE id=?`).bind(q(s.hours + 2), new Date(Date.parse(s.end_at + ':00Z') + 2 * 3600_000).toISOString().slice(0, 16), (isOilfield(t.settings) ? 'Waited 2 h at the gate for the operator’s permit.' : 'Waited 2 h for the plant to shut the line down so we could start.'), s.id));
+    if (i % 23 === 5 && s.work_date >= cur.start) up.push(db.prepare(`UPDATE timesheets SET hours=?, end_at=?, notes=?, source='crew' WHERE id=?`).bind(q(s.hours + 2), new Date(Date.parse(s.end_at + ':00Z') + 2 * 3600_000).toISOString().slice(0, 16), 'Waited 2 h for the plant to shut the line down so we could start.', s.id));
   });
   const lastPrev = sheets.filter(s => s.work_date >= prev.start && s.work_date <= prev.end).pop();
   if (lastPrev) up.push(db.prepare(`UPDATE timesheets SET status='submitted', approved_by='', approved_at='' WHERE id=?`).bind(lastPrev.id));

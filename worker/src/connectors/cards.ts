@@ -12,7 +12,7 @@ import { logEvents, type EventIn } from '../ops/timeline';
 export interface TxIn { id?: string; provider: string; posted_at: string; card?: string; cardholder?: string; vehicle?: string; merchant: string; city?: string; category?: string; litres?: number | null; amount: number; odometer_km?: number | null; sample?: boolean }
 
 // Usable fuel capacity by unit type (litres). Over this in one fill is physically impossible for that vehicle.
-const TANK: Record<string, number> = { pickup: 140, vac: 400, hydrovac: 400, pressure: 300, flushby: 400, picker: 450, tractor: 900 };
+const TANK: Record<string, number> = { pickup: 140, van: 120, tractor: 900 };
 const PERSONAL = /liquor|casino|lotto|lottery|cannabis|spa\b|salon|amazon|netflix|steam games|bar & grill|pub\b/i;
 const FUELY = /petro|shell|esso|husky|co-?op|fas gas|ultramar|centex|mobil|chevron|gas bar|cardlock|fuel/i;
 const toCat = (merchant: string, product = '') => {

@@ -1,4 +1,4 @@
--- Plug-in connectors: every outside system (email, fuel/company cards, accounting, telematics, FieldCap) feeds
+-- Plug-in connectors: every outside system (email, fuel/company cards, accounting, telematics, work orders) feeds
 -- the same normalized tables, whether it's connected live, uploaded as a file, or running on demo data.
 CREATE TABLE connectors (
   company_id TEXT NOT NULL,
@@ -16,7 +16,7 @@ CREATE TABLE messages (
   id TEXT PRIMARY KEY,
   provider TEXT NOT NULL,
   received_at TEXT NOT NULL,
-  mailbox TEXT NOT NULL DEFAULT '',        -- which company inbox (dispatch@, office@, a person)
+  mailbox TEXT NOT NULL DEFAULT '',        -- which company inbox (info@, office@, a person)
   from_name TEXT NOT NULL DEFAULT '',
   from_addr TEXT NOT NULL DEFAULT '',
   subject TEXT NOT NULL DEFAULT '',

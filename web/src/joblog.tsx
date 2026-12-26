@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, newKey } from './api';
 import { Link, toast, Skeleton, toastErr } from './ui';
-import { oil, ow } from './ops';
 import { useAttachments, useDropPaste, AttachButton, AttachChips, AttachmentList, toWire } from './attach';
 
 type Kind = 'arrived' | 'charging' | 'spoke' | 'reading' | 'tally' | 'sent' | 'handoff' | 'note';
@@ -14,11 +13,11 @@ const KINDS: [Kind, string, string][] = [
   ['charging', 'Billable time started', 'Anything to add (optional)'],
   ['spoke', 'Spoke to', 'What was said'],
   ['reading', 'Reading', 'Anything to add (optional)'],
-  ['tally', 'Tally', 'Anything to add (optional)'],
+  ['tally', 'Count', 'Anything to add (optional)'],
   ['sent', 'Files sent', 'What was sent'],
   ['handoff', 'For the next shift', 'What the next shift needs to know'],
 ];
-const SAVED: Record<Kind, string> = { arrived: 'Arrival logged.', charging: 'Start logged.', spoke: 'Logged.', reading: 'Reading logged.', tally: 'Tally logged.', sent: 'Logged.', handoff: 'Note left for the next shift.', note: 'Logged.' };
+const SAVED: Record<Kind, string> = { arrived: 'Arrival logged.', charging: 'Start logged.', spoke: 'Logged.', reading: 'Reading logged.', tally: 'Count logged.', sent: 'Logged.', handoff: 'Note left for the next shift.', note: 'Logged.' };
 
 /** The quick-log bar on a job: pick what happened, fill in the little there is, save. The time is now unless changed. */
 export function JobLogBar({ jobId, onLogged }: { jobId: string; onLogged: () => void }) {
@@ -46,7 +45,7 @@ export function JobLogBar({ jobId, onLogged }: { jobId: string; onLogged: () => 
   return (
     <div className="jl">
       <div className="jl-kinds" role="group" aria-label="Log what just happened">
-        {KINDS.filter(([k]) => k !== 'tally' || oil()).map(([k, label]) => <button key={k} className={`fchip ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => { setHelp(false); open(k); }}>{label}</button>)}
+        {KINDS.map(([k, label]) => <button key={k} className={`fchip ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => { setHelp(false); open(k); }}>{label}</button>)}
         <button className={`fchip jl-helpchip ${help ? 'on' : ''}`} aria-pressed={help} onClick={() => { setKind(''); setHelp(h => !h); }}>Ask the AI for help</button>
       </div>
       {help && <SiteHelp jobId={jobId} onLogged={onLogged} />}
@@ -56,14 +55,14 @@ export function JobLogBar({ jobId, onLogged }: { jobId: string; onLogged: () => 
           <div className="jl-fields">
             {(kind === 'spoke' || kind === 'sent') && <label className="jl-f grow"><span>{kind === 'spoke' ? 'Who' : 'Sent to'}</span><input ref={first} className="input" value={f.who ?? ''} onChange={set('who')} placeholder={kind === 'spoke' ? 'The site contact, the customer…' : 'The customer, the office…'} /></label>}
             {kind === 'reading' && <>
-              <label className="jl-f grow"><span>What</span><input ref={first} className="input" value={f.label ?? ''} onChange={set('label')} placeholder={ow('Casing pressure, torque, tank level…', 'Temperature, pressure, meter…')} /></label>
+              <label className="jl-f grow"><span>What</span><input ref={first} className="input" value={f.label ?? ''} onChange={set('label')} placeholder="Temperature, pressure, meter…" /></label>
               <label className="jl-f"><span>Reading</span><input className="input num" inputMode="decimal" value={f.value ?? ''} onChange={set('value')} style={{ width: 110 }} /></label>
               <label className="jl-f"><span>Unit</span><input className="input" value={f.unit ?? ''} onChange={set('unit')} placeholder="kPa" style={{ width: 84 }} /></label>
             </>}
             {kind === 'tally' && <>
-              <label className="jl-f"><span>Tally</span><input ref={first} className="input num" inputMode="decimal" value={f.tally ?? ''} onChange={set('tally')} style={{ width: 110 }} /></label>
-              <label className="jl-f"><span>Joint count</span><input className="input num" inputMode="decimal" value={f.count ?? ''} onChange={set('count')} style={{ width: 110 }} /></label>
-              {diff != null && Number.isFinite(diff) && <div className={`jl-diff ${diff === 0 ? 'ok' : 'off'}`} role="status">{diff === 0 ? 'They match' : `The tally is ${Math.abs(Math.round(diff * 1000) / 1000)} ${diff > 0 ? 'over' : 'short'}`}</div>}
+              <label className="jl-f"><span>Counted</span><input ref={first} className="input num" inputMode="decimal" value={f.tally ?? ''} onChange={set('tally')} style={{ width: 110 }} /></label>
+              <label className="jl-f"><span>Expected</span><input className="input num" inputMode="decimal" value={f.count ?? ''} onChange={set('count')} style={{ width: 110 }} /></label>
+              {diff != null && Number.isFinite(diff) && <div className={`jl-diff ${diff === 0 ? 'ok' : 'off'}`} role="status">{diff === 0 ? 'They match' : `The count is ${Math.abs(Math.round(diff * 1000) / 1000)} ${diff > 0 ? 'over' : 'short'}`}</div>}
             </>}
             <label className="jl-f"><span>When</span><input className="input" type="datetime-local" value={f.at ?? ''} max={info.now} onChange={set('at')} /></label>
           </div>
@@ -157,11 +156,11 @@ export function Handoff({ jobId, onClose }: { jobId: string; onClose: () => void
                   <div><span>Arrived</span><b>{d.arrived[0]?.time ?? 'Not logged'}</b></div>
                   <div><span>Charging from</span><b>{d.charging[0]?.time ?? 'Not logged'}</b></div>
                   <div><span>Left site</span><b>{d.left.at(-1)?.time ?? 'Not logged'}</b></div>
-                  {d.tally.length > 0 && <div className={d.tally.at(-1).match ? '' : 'off'}><span>Tally / joint count</span><b>{d.tally.at(-1).tally} / {d.tally.at(-1).count}</b></div>}
+                  {d.tally.length > 0 && <div className={d.tally.at(-1).match ? '' : 'off'}><span>Counted / expected</span><b>{d.tally.at(-1).tally} / {d.tally.at(-1).count}</b></div>}
                 </div>
                 {d.spoke.length > 0 && <><h4>Spoke to</h4><ul className="ho-list">{d.spoke.map((s: any) => <Line key={s.id} time={s.time} by={s.who}><b>{s.to}</b>{s.text ? `: ${s.text}` : ''}<AttachmentList items={s.attachments} /></Line>)}</ul></>}
                 {d.readings.length > 0 && <><h4>Readings</h4><ul className="ho-list">{d.readings.map((r: any) => <Line key={r.id} time={r.time} by={r.who}>{r.label}: <b>{r.value}</b>{r.unit ? ` ${r.unit}` : ''}{r.text && <div className="ho-note mute">{r.text}</div>}<AttachmentList items={r.attachments} /></Line>)}</ul></>}
-                {d.tally.length > 0 && <><h4>Tally</h4><ul className="ho-list">{d.tally.map((x: any) => <Line key={x.id} time={x.time} by={x.who}>Tally <b>{x.tally}</b> against joint count <b>{x.count}</b>: <span className={x.match ? 'ho-ok' : 'ho-off'}>{x.check}</span>{x.text && <div className="ho-note">{x.text}</div>}<AttachmentList items={x.attachments} /></Line>)}</ul></>}
+                {d.tally.length > 0 && <><h4>Counts</h4><ul className="ho-list">{d.tally.map((x: any) => <Line key={x.id} time={x.time} by={x.who}>Counted <b>{x.tally}</b>, expected <b>{x.count}</b>: <span className={x.match ? 'ho-ok' : 'ho-off'}>{x.check}</span>{x.text && <div className="ho-note">{x.text}</div>}<AttachmentList items={x.attachments} /></Line>)}</ul></>}
                 {d.sent.length > 0 && <><h4>Sent</h4><ul className="ho-list">{d.sent.map((s: any) => <Line key={s.id} time={s.time} by={s.who}>To <b>{s.to}</b>{s.text ? `: ${s.text}` : ''}<AttachmentList items={s.attachments} /></Line>)}</ul></>}
                 {(d.arrived.some((a: any) => a.text) || d.charging.some((a: any) => a.text) || d.notes.length > 0) && <><h4>Notes</h4><ul className="ho-list">
                   {[...d.arrived.filter((a: any) => a.text).map((a: any) => ({ ...a, pre: 'On arrival: ' })), ...d.charging.filter((a: any) => a.text).map((a: any) => ({ ...a, pre: 'Charge start: ' })), ...d.notes].sort((a: any, z: any) => a.time.localeCompare(z.time)).map((x: any, i: number) => <Line key={x.id ?? i} time={x.time} by={x.who}>{x.pre}{x.text}<AttachmentList items={x.attachments} /></Line>)}</ul></>}

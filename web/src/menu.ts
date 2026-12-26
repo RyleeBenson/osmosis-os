@@ -29,8 +29,8 @@ export const rulesName = (settings: any) => 'Scheduling rules';
 
 /** The Add page's sections for this person: what their role may open, and for an owner also what a switched-off area holds. */
 export function addable(meta: { permissions: string[]; settings: any }, admin: boolean) {
-  const s = meta.settings, oil = vw().oil;   // picked oilfield only (2026-12-19)
-  return SCREENS.filter(([name]) => name !== 'Oilfield' || oil).map(([name, list]) => [say(name), list.map(x => ({ ...x, label: say(x.label), d: say(x.d) })).filter(x =>
+  const s = meta.settings;
+  return SCREENS.map(([name, list]) => [say(name), list.map(x => ({ ...x, label: say(x.label), d: say(x.d) })).filter(x =>
     (!x.perm || meta.permissions.includes(x.perm) || (admin && !!x.area && !!s.areasOff?.includes(x.area)))
     && !(x.to === '/agents' && !s.aiSeats))] as const).filter(g => g[1].length);
 }

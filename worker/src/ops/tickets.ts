@@ -10,7 +10,6 @@ import { logEvent } from './timeline';
 import { depositCredits, checkDepositMove, extraOf } from './deposits';
 import { km } from './suggest';
 import { localToday } from './sample';
-import { ENERGY_PRICES } from '../energy/starters';
 import { SVC_DISPUTE, SVC_PRICES, SVC_SIGNERS } from './sample-service';
 import { sendEmail, esc, shell } from '../email';
 import { pushToUser } from '../push';
@@ -29,7 +28,7 @@ const money = (n: number) => roundTo(n);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const $money = (n: number) => `${sym()}${roundRate(n).toFixed(Math.max(2, decimals()))}`;   // a rate
 const KINDS = ['equipment', 'labour', 'mileage', 'standby', 'material', 'fee'];
-const UOMS = ['hr', 'day', 'km', 'each', 'm3', 'L', 'bbl'];
+const UOMS = ['hr', 'day', 'km', 'each', 'm3', 'L'];
 export const STATUS_LABEL: Record<string, string> = { draft: 'Draft', submitted: 'Waiting on customer', signed: 'Customer approved', approved: 'Ready to invoice', disputed: 'Disputed', invoiced: 'Invoiced', void: 'Void' };
 const EDITABLE = ['draft', 'submitted', 'disputed'];
 const hoursBetween = (a: string, b: string) => a && b ? Math.max(0, (Date.parse(b + ':00Z') - Date.parse(a + ':00Z')) / 3600_000) : 0;
@@ -84,12 +83,9 @@ prices.post('/standard', async c => {
   const t = need(c, 'billing');
   const n = (await t.db.prepare(`SELECT COUNT(*) n FROM price_items WHERE customer_id=''`).first<{ n: number }>())?.n ?? 0;
   if (Number(n) > 0) throw new Error('Your price book already has items. Add or change them one at a time.');
-  // Oilfield rates only for a company that picked oilfield; not said gets no standard list.
-  const ind = kindOf(t.settings as any);
-  if (!['oilfield', 'service'].includes(ind)) throw new Error('There is no standard list for your kind of work. Add your own items instead.');
-  const list = ind === 'service' ? SVC_PRICES : ENERGY_PRICES;
-  await ensurePriceBook(t.db, false, list);
-  return c.json({ added: list.length });
+  if (kindOf(t.settings as any) !== 'service') throw new Error('There is no standard list for your kind of work. Add your own items instead.');
+  await ensurePriceBook(t.db, false, SVC_PRICES);
+  return c.json({ added: SVC_PRICES.length });
 });
 prices.post('/', async c => {
   const t = need(c, 'billing'); const b = await c.req.json<any>();
@@ -196,11 +192,10 @@ export async function draftFromBooking(db: D1Database, bookingId: string) {
   const add = (p: any, qty: number, label?: string) => p && lines.push({ price_item_id: p.id, code: p.code, label: label ?? p.label, kind: p.kind, uom: p.uom, qty, rate: p.rate, book_rate: p.rate, amount: money(qty * p.rate) });
   const eq = list.find(p => p.kind === 'equipment' && p.unit_type === b.type);
   add(eq, eq?.uom === 'day' ? 1 : hrs, eq ? `${eq.label} ${b.unit_no}` : undefined);
-  const helper = list.find(x => x.code === 'SWAMPER') ?? list.find(x => x.code === 'TECH2');   // a service price book bills a second technician
+  const helper = list.find(x => x.code === 'HELPER') ?? list.find(x => x.code === 'TECH2');   // a service price book bills a second technician
   for (const p of crew.filter(x => x.role !== 'operator')) add(p.role === 'supervisor' ? list.find(x => x.code === 'SUPER') : helper, hrs, `${p.role === 'supervisor' ? 'Supervisor' : helper?.code === 'TECH2' ? 'Second technician' : 'Helper'}: ${p.name}`);
   const dist = b.lat != null && b.ylat != null ? Math.round(km({ lat: b.ylat, lon: b.ylon }, { lat: b.lat, lon: b.lon }) * 1.25 * 2) : 0;   // road ≈ 1.25 × straight line
   if (dist > 0) add(list.find(x => x.code === 'KM'), dist);
-  if (crew.length) add(list.find(x => x.code === 'H2S'), crew.length, `Personal H2S monitor × ${crew.length}`);
   if (/calibrat|certif/i.test(String(b.title ?? ''))) add(list.find(x => x.code === 'CERT'), 1);
   return {
     booking_id: b.id, job_id: b.job_id, customer_id: b.customer_id, customer: b.customer, site_id: b.site_id, unit_id: b.unit_id, unit_no: b.unit_no,

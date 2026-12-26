@@ -355,7 +355,7 @@ export async function seedSampleLoadout(t: Tenant) {
   const bks = (await db.prepare(`SELECT b.id, b.unit_id, b.job_id, u.type FROM bookings b JOIN units u ON u.id=b.unit_id WHERE b.kind='job' AND b.start_at >= ? AND EXISTS (SELECT 1 FROM crew cr WHERE cr.booking_id=b.id) ORDER BY b.start_at LIMIT 6`).bind(today).all<any>()).results;
   const assets = (await db.prepare(`SELECT id, name FROM assets WHERE kind IN ('tool','trailer') AND status='in' ORDER BY name`).all<any>()).results;
   const items = (await db.prepare(`SELECT i.id, s.place_id FROM items i JOIN stock s ON s.item_id=i.id WHERE s.qty >= 4 ORDER BY i.name LIMIT 4`).all<any>()).results;
-  const trailers = (await db.prepare(`SELECT id FROM units WHERE type IN ('tank','lighttower','trailer') AND status='active' ORDER BY unit_no`).all<any>()).results;
+  const trailers = (await db.prepare(`SELECT id FROM units WHERE type IN ('trailer') AND status='active' ORDER BY unit_no`).all<any>()).results;
   if (!bks.length) return;
   const now = nowIso(); const st: D1PreparedStatement[] = [];
   const L = (bk: any, kind: string, ref: string, qty: number, from: string | null, note = '') => st.push(db.prepare('INSERT INTO loadout_items (id,booking_id,job_id,kind,ref_id,qty,from_place,status,note,added_by,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)')

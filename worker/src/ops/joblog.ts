@@ -1,6 +1,6 @@
 // The job log: the job documents itself. A team taps what just happened and it is
 // saved with the time, who logged it and any photos or files: arrived, billable time started, spoke to someone, a
-// reading, the tally against the joint count, files sent, and a note for the next shift. Entries show in the job's
+// reading, a count against what was expected, files sent, and a note for the next shift. Entries show in the job's
 // story with everything else, and the handoff reads them back as one page for the next shift and the owner.
 // Nothing here changes a work order or reaches a customer: the handoff only points out what a person should check.
 import { keepVersion } from './versions';
@@ -25,10 +25,10 @@ export type LogKind = typeof LOG_KINDS[number];
 type Row = { id: string; job_id: string; booking_id: string | null; kind: LogKind; at: string; person_id: string | null; author: string; text: string; data: string; sample: number };
 
 const n = (v: number) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 1000) / 1000));
-/** The difference between the tally and the joint count, in words. */
+/** The difference between what was counted and what was expected, in words. */
 export function tallyCheck(tally: number, count: number) {
   const d = Math.round((tally - count) * 1000) / 1000;
-  return d === 0 ? 'they match' : `the tally is ${n(Math.abs(d))} ${d > 0 ? 'over' : 'short'}`;
+  return d === 0 ? 'they match' : `the count is ${n(Math.abs(d))} ${d > 0 ? 'over' : 'short'}`;
 }
 /** One line for an entry, the same wording in the story, the handoff and Catch me up. */
 export function logLine(kind: string, text: string, x: any): { title: string; body: string } {
@@ -37,7 +37,7 @@ export function logLine(kind: string, text: string, x: any): { title: string; bo
     case 'charging': return { title: 'Billable time started', body: text };
     case 'spoke': return { title: `Spoke to ${x.who}`, body: text };
     case 'reading': return { title: `${x.label}: ${n(x.value)}${x.unit ? ` ${x.unit}` : ''}`, body: text };
-    case 'tally': return { title: `Tally ${n(x.tally)} against joint count ${n(x.count)}: ${tallyCheck(x.tally, x.count)}`, body: text };
+    case 'tally': return { title: `Counted ${n(x.tally)}, expected ${n(x.count)}: ${tallyCheck(x.tally, x.count)}`, body: text };
     case 'sent': return { title: `Sent to ${x.who}`, body: text };
     case 'handoff': return { title: 'For the next shift', body: text };
     default: return { title: text.slice(0, 300), body: text.length > 300 ? text : '' };
@@ -78,11 +78,11 @@ joblog.post('/jobs/:id', async c => {
   if (kind === 'spoke' || kind === 'sent') { x.who = str(b.who, 120); if (!x.who) throw fail(kind === 'spoke' ? 'Say who you spoke to.' : 'Say who it was sent to.'); }
   if (kind === 'reading') {
     x.label = str(b.label, 80); x.value = num(b.value); x.unit = str(b.unit, 20);
-    if (!x.label) throw fail('Say what the reading is, for example casing pressure.'); if (x.value == null) throw fail('Enter the reading as a number.');
+    if (!x.label) throw fail('Say what the reading is, for example a temperature.'); if (x.value == null) throw fail('Enter the reading as a number.');
   }
   if (kind === 'tally') {
     x.tally = num(b.tally); x.count = num(b.count);
-    if (x.tally == null || x.count == null || (x.tally as number) < 0 || (x.count as number) < 0) throw fail('Enter the tally and the joint count as numbers.');
+    if (x.tally == null || x.count == null || (x.tally as number) < 0 || (x.count as number) < 0) throw fail('Enter what was counted and what was expected as numbers.');
   }
   // The phone's own id for the entry: a retry after a lost reply returns the first save.
   const clientId = /^[A-Za-z0-9_-]{8,80}$/.test(String(b.client_id ?? '')) ? String(b.client_id) : null;
@@ -142,7 +142,7 @@ const short = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-C
 const mins = (a: string, b: string) => Math.abs((Date.parse(a.slice(0, 16) + ':00Z') - Date.parse(b.slice(0, 16) + ':00Z')) / 60000);
 
 /** The job as the next shift and the owner need it: each day's arrival, charge start, who was spoken to, the latest
- *  readings, the tally, what was sent, the notes left for them, what is still out, and what a person should check.
+ *  readings, counts, what was sent, the notes left for them, what is still out, and what a person should check.
  *  Built from the records only (no AI), so every line can be found in the job's story. */
 export async function handoffFor(t: Tenant, jobId: string) {
   const j = await jobFor(t, jobId); const tz = t.company.timezone; const loc = (iso: string) => utcToLocal(iso, tz);
@@ -180,12 +180,12 @@ export async function handoffFor(t: Tenant, jobId: string) {
   const check: string[] = [];
   for (const d0 of [...list].reverse()) {
     const d = { ...d0, date: short(d0.date) }; const iso = d0.date;
-    const lastTally = d.tally.at(-1); if (lastTally && !lastTally.match) check.push(`${d.date}: the tally (${n(lastTally.tally)}) and the joint count (${n(lastTally.count)}) do not match, ${lastTally.check}.`);
+    const lastTally = d.tally.at(-1); if (lastTally && !lastTally.match) check.push(`${d.date}: the count (${n(lastTally.tally)}) and what was expected (${n(lastTally.count)}) do not match, ${lastTally.check}.`);
     if (d.arrived.length && !d.charging.length) check.push(`${d.date}: the team arrived at ${d.arrived[0].time} but nobody logged when charging started.`);
     const tk = tickets.find(x => x.work_date === iso);
     if (tk && d.charging.length && tk.start_at && mins(`${iso}T${d.charging[0].time}`, tk.start_at) > 15) check.push(`${d.date}: charging was logged from ${d.charging[0].time}, and work order ${tk.number} starts at ${hm(tk.start_at)}. A person decides which is right.`);
     const far = d.arrived.find((a: any) => a.far); if (far) check.push(`${d.date}: ${far.who || 'someone'} tapped Arrived ${far.far}.`);
-    if ((d.arrived.length || d.charging.length) && !forms.some(f => f.form_date === iso)) check.push(`${d.date}: no hazard assessment is on the job for this day.`);
+    if ((d.arrived.length || d.charging.length) && !forms.some(f => f.form_date === iso)) check.push(`${d.date}: no safety check is on the job for this day.`);
   }
   for (const tk of tickets) if (!tk.signed_at && ['draft', 'submitted'].includes(tk.status)) check.push(`Work order ${tk.number} (${short(tk.work_date)}) is not signed yet.`);
   const people = [...new Map(crew.map(p => [p.id, { id: p.id, name: p.name, unit_no: p.unit_no }])).values()];
@@ -245,7 +245,7 @@ async function helpContext(t: Tenant, j: any, q: string) {
   if (jn.length) src.push({ id: 'comments', label: `Comments on ${j.number}`, text: jn.map(n => `${utcToLocal(n.created_at, t.company.timezone).replace('T', ' ')} ${n.author}: ${String(n.body).slice(0, 600)}`).join('\n') });
   if (sn.length) src.push({ id: 'site-notes', label: `Notes on ${j.site_name ?? 'the site'}`, text: sn.map(n => `${utcToLocal(n.created_at, t.company.timezone).replace('T', ' ')} ${n.author}: ${String(n.body).slice(0, 600)}`).join('\n') });
   if (log.length) src.push({ id: 'log', label: 'Job log', text: log.slice(-40).map((e: any) => `${e.local.replace('T', ' ')} ${e.author}: ${e.title}${e.body ? `. ${e.body}` : ''}`).join('\n') });
-  for (const f of forms) { let hz: any[] = []; try { hz = JSON.parse(f.hazards || '[]'); } catch { /* none */ } if (hz.length) src.push({ id: `form-${f.number}`, label: `Hazard assessment ${f.number} (${f.form_date})`, text: hz.map((h: any) => `${h.hazard}: ${h.controls}${h.risk ? ` (${h.risk} risk)` : ''}`).join('\n') }); }
+  for (const f of forms) { let hz: any[] = []; try { hz = JSON.parse(f.hazards || '[]'); } catch { /* none */ } if (hz.length) src.push({ id: `form-${f.number}`, label: `Safety check ${f.number} (${f.form_date})`, text: hz.map((h: any) => `${h.hazard}: ${h.controls}${h.risk ? ` (${h.risk} risk)` : ''}`).join('\n') }); }
   if (load.length) src.push({ id: 'load', label: 'Load list', text: load.map((i: any) => `${Number(i.qty) > 1 ? `${i.qty} x ` : ''}${i.name} (${i.status})`).join('\n') });
   for (const r of (recs as any[]).slice(0, 6)) src.push({ id: `rec-${r.id}`, label: `Record: ${r.title}`, text: String(r.snippet ?? r.body ?? '').slice(0, 900) });
   return src;

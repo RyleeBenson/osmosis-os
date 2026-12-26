@@ -82,7 +82,7 @@ function markAgain(messages: any[]): any[] {
 export const plainUrl = (s: string) => s.replace(/[?&]utm_source=openai(?=["#]|$)/g, '');
 /** Claude's web search tool as OpenAI's own. */
 const isSearch = (t: any) => /^web_search/.test(t?.type ?? '');
-/** Its filter takes a whole site only, never one part of it (alberta.ca, not alberta.ca/labour): web.ts look() holds the answer to the part. */
+/** Its filter takes a whole site only, never one part of it (example.com, not example.com/help): web.ts look() holds the answer to the part. */
 const wholeSites = (l: string[]) => [...new Set(l.map(s => s.split('/')[0]))];
 const searchTool = (t: any) => ({ type: 'web_search', ...(t.allowed_domains?.length || t.blocked_domains?.length ? { filters: { ...(t.allowed_domains?.length ? { allowed_domains: wholeSites(t.allowed_domains) } : { blocked_domains: wholeSites(t.blocked_domains) }) } } : {}), ...(t.user_location ? { user_location: t.user_location } : {}) });
 

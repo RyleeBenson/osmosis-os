@@ -1,4 +1,4 @@
--- Owner's numbers: finance page, profit by job/truck/customer, forecasting, scheduled AI reports, FieldCap import.
+-- Owner's numbers: finance page, profit by job/vehicle/customer, forecasting, scheduled AI reports, work order import.
 
 -- What a truck costs to own per day whether it works or not (payment or depreciation, insurance, registration).
 -- Owner-only setting on the truck page; used for profit by truck and job.
@@ -7,7 +7,7 @@ ALTER TABLE units ADD COLUMN daily_cost REAL;
 -- When an invoice was paid: days-to-pay per customer, DSO and the cash forecast.
 ALTER TABLE invoices ADD COLUMN paid_at TEXT NOT NULL DEFAULT '';
 
--- FieldCap tickets (table from 0001) gain what the merge needs: their ticket number, truck, service line,
+-- Imported work orders (table from 0001) gain what the merge needs: their number, vehicle, service line,
 -- the customer and unit they matched, and the app ticket they duplicate (counted once, the app's wins).
 ALTER TABLE tickets ADD COLUMN ticket_no TEXT NOT NULL DEFAULT '';
 ALTER TABLE tickets ADD COLUMN unit_no TEXT NOT NULL DEFAULT '';
@@ -19,7 +19,7 @@ ALTER TABLE tickets ADD COLUMN batch_id TEXT;
 ALTER TABLE tickets ADD COLUMN sample INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX tickets_date ON tickets(work_date);
 
--- Every FieldCap file that came in, by upload or by email to the import address.
+-- Every work order file that came in, by upload or by email to the import address.
 CREATE TABLE import_batches (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL DEFAULT 'fieldcap',

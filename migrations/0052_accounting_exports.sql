@@ -20,7 +20,7 @@ CREATE INDEX IF NOT EXISTS accounting_exports_kind ON accounting_exports(kind, c
 ALTER TABLE invoices ADD COLUMN intacct_batch TEXT;
 ALTER TABLE timesheets ADD COLUMN intacct_batch TEXT;
 
--- On call (dispatch extras, same deploy): who answers after hours, by day. One row per stretch; a person can be on
+-- On call : who answers after hours, by day. One row per stretch; a person can be on
 -- call while working days. Removing a stretch keeps a copy (record_versions).
 CREATE TABLE IF NOT EXISTS on_call (
   id TEXT PRIMARY KEY,

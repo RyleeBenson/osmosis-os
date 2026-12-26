@@ -20,17 +20,17 @@ export const REGISTRY: Provider[] = [
   { id: 'm365', name: 'Microsoft 365 / Outlook', kind: 'email', how: 'oauth', demo: true, live: false, blurb: 'Company mailboxes (info@, office@, people) read by the AI.', unlocks: 'Requests, complaints, invoices and safety reports sorted and filed against customers and jobs; inbox numbers in the morning brief.', setup: [`An admin at your company approves "${SIGN_IN_NAME}" once in Microsoft Entra (read-only mail access to the mailboxes they choose).`, 'Whoever runs this server registers its own app with Microsoft first (MS_CLIENT_ID and MS_CLIENT_SECRET).'] },
   { id: 'google', name: 'Google Workspace / Gmail', kind: 'email', how: 'oauth', demo: true, live: false, blurb: 'Same as Microsoft 365, for Gmail-based companies.', unlocks: 'Same inbox sorting and filing.', setup: ['A Workspace admin approves read-only Gmail access for chosen mailboxes.', 'Whoever runs this server registers its own app with Google first (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).'] },
   { id: 'forward', name: 'Forwarding address', kind: 'email', how: 'forward', demo: true, live: false, blurb: 'Forward a mailbox (or individual emails) to a private address. Works with any email system.', unlocks: 'Inbox sorting without any admin approval. Good for a quick start.', setup: ['Set an auto-forward rule on info@ or office@ to the private address shown here.'] },
-  { id: 'wex', name: 'WEX fleet cards', kind: 'cards', how: 'file', demo: true, live: true, blurb: 'Fuel and fleet card transactions.', unlocks: 'Every charge matched to the employee, truck and job; fuel cost per truck and job; anomalies flagged.', setup: ['Export transactions as CSV from the WEX portal (Reports → Transaction detail) and upload it here. API sync once WEX grants access.'] },
+  { id: 'wex', name: 'WEX fleet cards', kind: 'cards', how: 'file', demo: true, live: true, blurb: 'Fuel and fleet card transactions.', unlocks: 'Every charge matched to the employee, vehicle and job; fuel cost per vehicle and job; anomalies flagged.', setup: ['Export transactions as CSV from the WEX portal (Reports → Transaction detail) and upload it here. API sync once WEX grants access.'] },
   { id: 'corpay', name: 'Corpay / Fleetcor', kind: 'cards', how: 'file', demo: true, live: true, blurb: 'Fuel cards (incl. Fuelman, Comdata).', unlocks: 'Same matching and checks.', setup: ['Export transaction detail as CSV and upload.'] },
   { id: 'petropass', name: 'Petro-Pass / SuperPass', kind: 'cards', how: 'file', demo: true, live: true, blurb: 'Petro-Canada commercial fuel cards.', unlocks: 'Same matching and checks.', setup: ['Download the transaction CSV from the Petro-Pass portal and upload.'] },
   { id: 'shellfleet', name: 'Shell Fleet', kind: 'cards', how: 'file', demo: true, live: true, blurb: 'Shell fleet fuel cards.', unlocks: 'Same matching and checks.', setup: ['Export from Shell Fleet Hub as CSV and upload.'] },
   { id: 'bankcard', name: 'Bank corporate cards', kind: 'cards', how: 'file', demo: true, live: true, blurb: 'Any bank card statement (RBC, TD, ATB, Scotiabank, BMO, AMEX…).', unlocks: 'Meals, hotels, parts and supplies matched to people and jobs.', setup: ['Download the statement as CSV from online banking and upload. Columns are matched automatically.'] },
   { id: 'quickbooks', name: 'QuickBooks Online', kind: 'accounting', how: 'oauth', demo: false, live: false, blurb: 'Invoices, payments, AR.', unlocks: 'Real revenue on the owner screen, AR by customer, invoice status on jobs.', setup: ['Owner clicks Connect and approves in Intuit.'] },
   { id: 'sage', name: 'Sage', kind: 'accounting', how: 'oauth', demo: false, live: false, blurb: 'Invoices, payments, AR.', unlocks: 'Same as QuickBooks.', setup: ['Owner approves access in Sage.'] },
-  { id: 'samsara', name: 'Samsara', kind: 'telematics', how: 'api_key', demo: true, live: false, blurb: 'GPS, odometer, engine hours, DVIRs.', unlocks: 'Truck locations on the map, service due by real km/hours, fuel vs distance checks.', setup: ['Create a read-only API token in Samsara and paste it here.'] },
+  { id: 'samsara', name: 'Samsara', kind: 'telematics', how: 'api_key', demo: true, live: false, blurb: 'GPS, odometer, engine hours, DVIRs.', unlocks: 'Vehicle locations on the map, service due by real km/hours, fuel vs distance checks.', setup: ['Create a read-only API token in Samsara and paste it here.'] },
   { id: 'geotab', name: 'Geotab', kind: 'telematics', how: 'api_key', demo: true, live: false, blurb: 'GPS, odometer, engine hours.', unlocks: 'Same as Samsara.', setup: ['Create a read-only service user and enter it here.'] },
   { id: 'motive', name: 'Motive (KeepTruckin)', kind: 'telematics', how: 'api_key', demo: true, live: false, blurb: 'GPS, hours of service, inspections.', unlocks: 'Same as Samsara, plus hours of service.', setup: ['Create an API key in Motive and paste it here.'] },
-  { id: 'fieldcap', name: 'FieldCap', kind: 'field', how: 'file', demo: false, live: true, blurb: 'Field tickets and hours.', unlocks: 'Tickets on customer timelines and in the portal, revenue by customer.', setup: ['Export tickets as CSV from FieldCap and upload in Settings. API once FieldCap grants access.'] },
+  { id: 'fieldcap', name: 'Work orders from another system', kind: 'field', how: 'file', demo: false, live: true, blurb: 'Finished work and hours, from the system you used before.', unlocks: 'Work orders on customer timelines and in the portal, revenue by customer.', setup: ['Export your work orders as CSV and upload the file, or have the export emailed to your import address.'] },
 ];
 
 const now = () => new Date().toISOString();
@@ -74,7 +74,7 @@ connect.post('/:provider/demo', async c => {
   }
   if (p.kind === 'cards') {
     const { rows, assignments } = await demoTransactions(t);
-    if (!rows.length) throw new Error('Load the sample data first so the demo charges have trucks and bookings to match.');
+    if (!rows.length) throw new Error('Load the sample data first so the demo charges have vehicles and bookings to match.');
     await t.db.batch([t.db.prepare("DELETE FROM card_transactions WHERE provider='demo'"), t.db.prepare('DELETE FROM card_assignments WHERE sample=1'),
       ...assignments.map(a => t.db.prepare('INSERT OR REPLACE INTO card_assignments (card,person_id,unit_id,provider,sample) VALUES (?,?,NULL,?,1)').bind(a.card, a.person_id, 'demo'))]);
     const r = await ingestTransactions(t, rows);
@@ -82,7 +82,7 @@ connect.post('/:provider/demo', async c => {
     return c.json({ ok: true, ...r });
   }
   if (p.kind === 'telematics') {
-    if (!(await t.db.prepare('SELECT 1 FROM units LIMIT 1').first())) throw new Error('Load the sample data first so there are trucks to track.');
+    if (!(await t.db.prepare('SELECT 1 FROM units LIMIT 1').first())) throw new Error('Load the sample data first so there are vehicles to track.');
     await refreshDemoPositions(t);
     await setStatus(t, p.id, 'demo', 'Demo GPS feed from the day\'s board');
     return c.json({ ok: true });

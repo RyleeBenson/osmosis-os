@@ -5,7 +5,7 @@ import { Costs } from './Capture';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, useSession, toastErr } from '../ui';
-import { useMeta, can, dayLabel, oil, vw, cap } from '../ops';
+import { useMeta, can, dayLabel, vw, cap } from '../ops';
 import { JobForm } from './Jobs';
 import { ToolsSheet } from './Tools';
 import { LinkedSheet } from './LinkTools';
@@ -37,9 +37,7 @@ export function Connections() {
   async function demo(p: any) { setBusy(p.id); try { const r = await api(`/api/ops/connect/${p.id}/demo`, { method: 'POST' }); toast(p.kind === 'email' ? `${r.sorted} demo emails sorted by the AI.` : `${r.added} demo charges matched, ${r.flagged} flagged.`); load(); go(p.kind === 'email' ? '/inbox' : '/spend'); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); } }
   async function off(p: any) { if (!confirm(`Turn off ${p.name}? Demo data from it is removed.`)) return; await api(`/api/ops/connect/${p.id}`, { method: 'DELETE' }); load(); }
   async function upload(p: any, f: File) { setBusy(p.id); try { const r = await api(`/api/ops/connect/${p.id}/upload`, { method: 'POST', body: await f.text(), headers: { 'content-type': 'text/csv' } }); toast(`${r.added} charges imported, ${r.flagged} flagged${r.skipped ? `, ${r.skipped} rows skipped` : ''}.`); load(); go('/spend'); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); } }
-  // FieldCap (an oilfield work order system) is listed for oilfield companies, or for any company that already used it.
-  const shown = (p: any) => p.id !== 'fieldcap' || oil() || p.status !== 'off';
-  const kinds = ['email', 'cards', 'accounting', 'telematics', 'field'].filter(k => !d || d.providers.some((p: any) => p.kind === k && shown(p)));
+  const kinds = ['email', 'cards', 'accounting', 'telematics', 'field'].filter(k => !d || d.providers.some((p: any) => p.kind === k));
   return (
     <div className="conn-page">
       <div className="head"><div><h1>Connections</h1><p>Plug in what the company already uses. Mailboxes and the accounts below are read. A linked tool works at the level you pick, and a change goes out only when a person confirms it.</p></div><Link to="/import" className="btn ghost sm">Import a list</Link></div>
@@ -53,7 +51,7 @@ export function Connections() {
           {k === 'email' && <Mailboxes fresh={mailAt} onChange={mailChanged} readOnly={user?.id.startsWith('guest-') ? 'The demo is read-only' : meta.viewing ? 'Switch back from the role preview to connect' : ''} />}
           {/* One line per system: name, what it is, its status, one control. What it unlocks and how it connects wait under Details. */}
           <div className="tool-rows">
-            {d.providers.filter((p: any) => p.kind === k && shown(p)).map((p: any) => {
+            {d.providers.filter((p: any) => p.kind === k).map((p: any) => {
               const [label, tone] = STATUS[p.status] ?? STATUS.off;
               return (
                 <div key={p.id} className={`tool-row conn ${p.status}`}>
@@ -64,7 +62,7 @@ export function Connections() {
                   <span className={`pill ${tone}`}>{label}</span>
                   <div className="row wrap" style={{ gap: 6, justifyContent: 'flex-end' }}>
                     {p.how === 'file' && p.live && k === 'cards' && <label className="btn sm">{busy === p.id ? 'Importing…' : 'Upload statement'}<input type="file" accept=".csv,text/csv" hidden onChange={e => e.target.files?.[0] && upload(p, e.target.files[0])} /></label>}
-                    {p.id === 'fieldcap' && <Link to="/finance/fieldcap" className="btn sm">Upload export</Link>}
+                    {p.id === 'fieldcap' && <Link to="/finance/imported" className="btn sm">Upload export</Link>}
                     {p.kind !== 'email' && (p.how === 'oauth' || p.how === 'api_key' || p.how === 'forward') && <button className="btn sm ghost" onClick={() => openAsk(`We use ${p.name}. Set up the closest thing that works in ${PRODUCT} today.`)}>Set up what works now</button>}
                     {p.demo && (p.kind === 'email' ? p.status === 'off' : p.status !== 'demo') && <button className="btn sm ghost" disabled={!!busy} onClick={() => demo(p)}>{busy === p.id ? 'Loading…' : 'Try with demo data'}</button>}
                     {(p.kind === 'email' ? p.demo_on : p.status !== 'off') && <button className="btn sm ghost" onClick={() => off(p)}>{p.kind === 'email' && p.status !== 'demo' ? 'Remove demo data' : 'Turn off'}</button>}

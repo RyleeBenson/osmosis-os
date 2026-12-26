@@ -12,8 +12,6 @@ import { localToday } from './sample';
 import { logEvent } from './timeline';
 import { keepVersion } from './versions';
 import { profit, addDays, daysBetween } from './finance';
-import { loadProjectSample, loadRosterSample } from '../energy/project-sample';
-import { loadPlanSample } from '../energy/plan-sample';
 import { poMoney } from './purchasing';
 import { workState, bookingDays, bookingShift, previewAdd, buildRoster, restRuleOf, warnRunOf } from './roster';
 import { typed, words } from '../asktext';
@@ -158,12 +156,6 @@ projects.get('/', async c => {
     out.push({ ...p, kind_label: KIND_LABEL[p.kind] ?? p.kind, staffing_day: day, people: s?.people ?? null, units: s?.units ?? null });
   }
   return c.json({ today, projects: out });
-});
-
-/** Load the large-project sample into an empty private workspace (owner only; energy/project-sample.ts refuses anywhere else). */
-projects.post('/sample', async c => {
-  const t = need(c, 'admin');
-  return c.json({ ok: true, ...(await loadProjectSample(t)) });
 });
 
 projects.get('/:id', async c => {
@@ -427,18 +419,6 @@ projects.get('/:id/roster/free', async c => {
     })
     .sort((a: any, b: any) => Number(b.fits) - Number(a.fits) || a.worked_28 - b.worked_28 || a.name.localeCompare(b.name));
   return c.json({ total: rows.length, fits: rows.filter((x: any) => x.fits).length, people: rows.slice(0, 80) });
-});
-
-/** Top up the large-project sample with the January plan and the bench (owner, private sample workspace only). */
-projects.post('/sample/roster', async c => {
-  const t = need(c, 'admin');
-  return c.json({ ok: true, ...(await loadRosterSample(t)) });
-});
-
-/** Top up with divisions, bids, change orders, suppliers and purchase orders (owner, private sample workspace only). */
-projects.post('/sample/plan', async c => {
-  const t = need(c, 'admin');
-  return c.json({ ok: true, ...(await loadPlanSample(t, c.env.DB)) });
 });
 
 /** Put a job on the project or take it off. The job must be for the project's customer and inside its dates. */

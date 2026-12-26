@@ -1,4 +1,4 @@
--- Safety: hazard assessments (FLHA), tailgate meetings, near misses and incidents, corrective actions,
+-- Safety: safety checks before work, safety meetings, near misses and incidents, corrective actions,
 -- and journey management (check-in / check-out for crews driving to and working at remote sites).
 
 -- kind: flha | tailgate | near_miss | incident
@@ -71,7 +71,7 @@ CREATE TABLE journeys (
   next_due_at TEXT NOT NULL,                 -- check in by this time or the alerts start
   interval_min INTEGER NOT NULL DEFAULT 120,
   lat REAL, lon REAL,                        -- last position the phone sent
-  alert_level INTEGER NOT NULL DEFAULT 0,    -- 0 fine, 1 the person was reminded, 2 dispatch was alerted
+  alert_level INTEGER NOT NULL DEFAULT 0,    -- 0 fine, 1 the person was reminded, 2 the office was alerted
   escalated_at TEXT NOT NULL DEFAULT '',
   safe_by TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT '',

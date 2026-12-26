@@ -49,7 +49,7 @@ crm.post('/opportunities', async c => {
   const cust = b.customer_id || (b.operator_key ? (await t.db.prepare('SELECT id FROM customers WHERE UPPER(operator_key)=?').bind(str(b.operator_key, 120).toUpperCase()).first<any>())?.id : null) || null;
   const id = nid('op');
   await t.db.prepare('INSERT INTO opportunities (id,name,customer_id,operator_key,stage,value,owner,next_step,next_date,source,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, name, cust, str(b.operator_key, 120).toUpperCase(), STAGES.includes(b.stage) ? b.stage : 'prospect', Number(b.value) || null, str(b.owner, 80) || t.actor, words(b.next_step), b.next_date || null, ['aer', 'portal', 'referral'].includes(b.source) ? b.source : 'manual', words(b.notes), now(), now()).run();
+    .bind(id, name, cust, str(b.operator_key, 120).toUpperCase(), STAGES.includes(b.stage) ? b.stage : 'prospect', Number(b.value) || null, str(b.owner, 80) || t.actor, words(b.next_step), b.next_date || null, ['portal', 'referral'].includes(b.source) ? b.source : 'manual', words(b.notes), now(), now()).run();
   if (cust) await logEvent(t.db, { kind: 'sales', actor: t.actor, title: `Sales opportunity opened: ${name}`, body: b.notes ? words(b.notes) : '', links: [['customer', cust]] });
   return c.json({ id });
 });

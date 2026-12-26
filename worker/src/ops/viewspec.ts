@@ -14,7 +14,7 @@ export const FIELD_TYPES: [FieldType, string][] = [
   ['text', 'Short text'], ['longtext', 'Long text'], ['number', 'Number'], ['money', 'Money ($)'], ['date', 'Date'],
   ['yesno', 'Yes or no'], ['choice', 'Pick from a list'], ['email', 'Email'], ['phone', 'Phone'], ['link', 'Web link'], ['calc', 'Worked out from other fields'],
 ];
-export interface Field { key: string; label: string; type: FieldType; options?: string[]; required?: boolean; /** A date something runs out on: shown in red once it has passed. */ expires?: boolean; /** Only an energy company hears of it (energy/lookups.ts). */ energy?: boolean;
+export interface Field { key: string; label: string; type: FieldType; options?: string[]; required?: boolean; /** A date something runs out on: shown in red once it has passed. */ expires?: boolean;
   /** A worked-out field (workedout.ts): its formula over the other fields' keys, and how the answer reads. */ formula?: string; shows?: Shows; unit?: string }
 
 /** How a date that runs out stands today. Shared by the server, the screens and Ask so they all say the same. */
@@ -72,7 +72,7 @@ export const CORE_SOURCES: Record<string, { label: string; path: string; rows: s
     rowsOf: j => (j.jobs ?? []).map((x: any) => ({ ...x, under_way: yn(['dispatched', 'on_site', 'in_progress'].includes(x.status)), still_open: yn(['requested', 'scheduled', 'dispatched', 'on_site', 'in_progress'].includes(x.status)) })), link: '/jobs/{id}', place: { lat: 'lat', lon: 'lon', what: 'the job site' }, fields: [
     { key: 'number', label: 'Job', type: 'text' }, { key: 'title', label: 'Work', type: 'text' }, { key: 'customer', label: 'Customer', type: 'text' },
     { key: 'status', label: 'Status', type: 'choice', options: ['requested', 'scheduled', 'dispatched', 'on_site', 'in_progress', 'complete', 'ticketed', 'invoiced', 'cancelled'] },
-    { key: 'req_date', label: 'Date', type: 'date' }, { key: 'lsd', label: 'LSD', type: 'text', energy: true }, { key: 'site_name', label: 'Site', type: 'text' }, { key: 'units', label: 'Units', type: 'text' },
+    { key: 'req_date', label: 'Date', type: 'date' }, { key: 'site_name', label: 'Site', type: 'text' }, { key: 'units', label: 'Units', type: 'text' },
     { key: 'arrival', label: 'Arrival', type: 'text' }, { key: 'on_the_way', label: 'On the way', type: 'yesno' }, { key: 'running_late', label: 'Running late', type: 'yesno' }, { key: 'under_way', label: 'Under way', type: 'yesno' }, { key: 'still_open', label: 'Still open', type: 'yesno' }] },
   units: { label: 'Vehicles and equipment', hint: "on_job_today is yes when the unit is booked on a job today; jobs_next_7_days counts the jobs it is booked on from today; for vehicles that are idle or free use free_today is yes with unit_kind is truck (every vehicle is stored as truck), never on_job_today is no: free_today is no when the unit is booked, in the shop, past its service or its inspection or registration has expired, and not_free_why says which; unit_kind equipment is towed or placed gear such as trailers and generators", path: '/api/ops/units', rows: 'units', link: '/fleet/{id}', place: { lat: 'yard_lat', lon: 'yard_lon', what: 'its home yard' }, fields: [
     { key: 'unit_no', label: 'Unit', type: 'text' }, { key: 'type_label', label: 'Type', type: 'text' }, { key: 'status', label: 'Status', type: 'choice', options: ['active', 'in_shop', 'out_of_service', 'retired'] },

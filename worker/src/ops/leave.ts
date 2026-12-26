@@ -22,8 +22,9 @@ import { endGrants } from '../own-ai-end';
 const fail = (message: string, status = 400) => Object.assign(new Error(message), { status });
 
 // Tables kept in the control database (exported or removed by company_id below), public reference data that belongs to
-// no company (AER, Petrinex, news), and sign-in internals. None of these are read out of a company's own database.
+// no company (prices, exchange rates, job logs), and sign-in internals. None of these are read out of a company's own database.
 const CONTROL = new Set(['users', 'sessions', 'login_codes', 'code_requests', 'limit_hits', 'work_locks', 'push_subscriptions', 'test_links', 'companies', 'memberships', 'company_invites', 'plan_requests', 'subscriptions', 'ai_usage', 'writeups', 'calls', 'sms_messages', 'sms_optouts', 'phone_lines', 'mail_accounts', 'outside_tools', 'outside_calls', 'company_ai', 'own_ai_settings', 'own_ai_requests', 'own_ai_grants', 'own_ai_tokens', 'own_ai_calls', 'computers', 'computer_rules', 'computer_tasks', 'computer_calls', 'web_lives', 'company_billing', 'builder_terms', 'builder_bills', 'building_periods', 'phone_accounts', 'phone_optouts', 'calculators', 'dashboards', 'connector_tokens', 'cal_feeds']);
+// The first eight are made only by versions before December 26, 2026.
 const REFERENCE = new Set(['wells', 'licensees', 'licences', 'spuds', 'facilities', 'news_items', 'stock_prices', 'ingest_runs', 'job_runs', 'fx_rates']);
 const SECRET_COLS = new Set(['secret', 'state', 'token', 'send_token', 'token_hash', 'code_hash', 'cursor', 'ciphertext', 'subscription', 'password']);
 

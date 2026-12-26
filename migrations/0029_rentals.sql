@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS rentals (
   start_date TEXT NOT NULL,                 -- out (rent) or pick-up / delivery day (buy)
   end_date TEXT NOT NULL,                   -- due back (rent); same as start_date for a purchase
   handoff TEXT NOT NULL DEFAULT 'pickup',   -- pickup | delivery
-  place TEXT NOT NULL DEFAULT '',           -- delivery site, LSD or address
+  place TEXT NOT NULL DEFAULT '',           -- delivery site or address
   message TEXT NOT NULL DEFAULT '',         -- the customer's note
   estimate REAL,                            -- price worked out from the item's prices when asked; not a charge
   price_note TEXT NOT NULL DEFAULT '',      -- how the estimate was worked out, e.g. "1 week at $900 + 2 days at $160"

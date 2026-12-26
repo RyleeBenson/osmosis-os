@@ -47,7 +47,7 @@ import { runDueReports } from './ops/reports';
 import { remindTasks } from './ops/accounts';
 import { quoteLink } from './ops/quotes';
 import { bookLink } from './ops/rentals';
-import { inboundFieldcap } from './ops/fieldcap';
+import { inboundWork } from './ops/workimport';
 import { companyDb } from './db/companies';
 import { device, tidyComputers } from './ops/computers';
 import { tidyLives } from './ops/livebrowser';
@@ -187,8 +187,8 @@ app.route('/api/twilio', twilioHooks);
 // Online payments: Stripe's webhooks and the invoice pay link (no sign-in; ops/payments.ts).
 app.route('/api/stripe', stripeHooks);
 app.route('/api/pay', payLink);
-// FieldCap CSV by email: an email relay posts the forwarded message here. The per-company token is the key.
-app.post('/api/inbound/fieldcap/:token', async c => { try { const r = await inboundFieldcap(c.env, c.req.param('token'), c.req.raw); return c.json(r.body, r.status as any); } catch (e) { return err(c, e); } });
+// Work orders from another system by email: an email relay posts the forwarded message here. The per-company token is the key.
+app.post('/api/inbound/work-orders/:token', async c => { try { const r = await inboundWork(c.env, c.req.param('token'), c.req.raw); return c.json(r.body, r.status as any); } catch (e) { return err(c, e); } });
 
 // Company sign-up with manual approval (worker/src/signup.ts).
 app.route('/api/signup', signup);

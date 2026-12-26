@@ -1,11 +1,11 @@
-// Truck locations. A real telematics connection (Samsara, Geotab, Motive) writes unit_positions directly;
-// until then the demo feed places each truck from the day's board: at the yard, driving to the site,
+// Vehicle locations. A real telematics connection (Samsara, Geotab, Motive) writes unit_positions directly;
+// until then the demo feed places each vehicle from the day's board: at its base, driving to the site,
 // on site, or heading back. Same table, same screens, so connecting the real feed changes nothing else.
 import type { Tenant } from '../ops/tenant';
 import { km } from '../ops/suggest';
 import { localToday } from '../ops/sample';
 
-const SPEED = 75; // km/h average between yard and lease
+const SPEED = 75; // km/h average between base and site
 
 function localNow(t: Tenant) {
   const s = new Intl.DateTimeFormat('sv-SE', { timeZone: t.company.timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date()).replace(' ', 'T');
@@ -25,7 +25,7 @@ export async function telematicsSource(t: Tenant) {
   return rows.find(r => r.status === 'connected') ?? rows[0] ?? null;
 }
 
-/** Recompute demo positions for every truck (cheap; called on read). */
+/** Recompute demo positions for every vehicle (cheap; called on read). */
 export async function refreshDemoPositions(t: Tenant) {
   const db = t.db; const now = localNow(t); const day = localToday(t.company.timezone);
   const [units, yards, bookings] = await Promise.all([
@@ -34,10 +34,10 @@ export async function refreshDemoPositions(t: Tenant) {
     db.prepare(`SELECT b.unit_id, b.start_at, b.end_at, j.number, s.lat, s.lon, s.name site FROM bookings b JOIN jobs j ON j.id=b.job_id JOIN sites s ON s.id=j.site_id WHERE b.kind='job' AND s.lat IS NOT NULL AND b.start_at < ? AND b.end_at > ? ORDER BY b.start_at`).bind(`${day}T23:59`, `${day}T00:00`).all<any>().then(r => r.results),
   ]);
   const st: D1PreparedStatement[] = [];
-  // A truck out of service stays where it stopped (shown as down) instead of jumping back to its yard.
+  // A vehicle out of service stays where it stopped (shown as down) instead of jumping back to its base.
   const last = new Map((await db.prepare(`SELECT unit_id, lat, lon, status, place FROM unit_positions`).all<any>().catch(() => ({ results: [] as any[] }))).results.map(r => [r.unit_id, r]));
   for (const u of units) {
-    // Reported broken, parked, or being fixed where it stopped: it stays there, greyed, off the live trucks.
+    // Reported broken, parked, or being fixed where it stopped: it stays there, greyed, off the live vehicles.
     if (['pending', 'out_of_service', 'repair_on_site'].includes(u.status) && last.get(u.id)) {
       const l = last.get(u.id); const pin = u.status === 'repair_on_site' ? 'repair' : 'down';
       const label = u.status === 'repair_on_site' ? 'Repair on site' : u.status === 'pending' ? 'Reported broken' : 'Out of service';

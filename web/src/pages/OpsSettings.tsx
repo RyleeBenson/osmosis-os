@@ -4,7 +4,7 @@ import { screenOf } from '../../../worker/src/ops/screens';
 import { useEffect, useState } from 'react';
 import { api, setViewAs, leaveCompany, viewHeaders } from '../api';
 import { toast, Link, toastErr } from '../ui';
-import { useMeta, can, cap, ow, say, vw, inCanada, onTheRoad, addressHint } from '../ops';
+import { useMeta, can, cap, say, vw, inCanada, onTheRoad, addressHint } from '../ops';
 import { isGst5, taxNumber } from '../../../worker/src/ops/tax';
 import { INDUSTRIES } from './SetUpCompany';
 import { ZonePick } from '../zonepick';
@@ -236,7 +236,7 @@ export function BrandCard() {
       <div className="sheet-h"><h2>Brand and voice</h2></div>
       <div className="sheet-b stack small">
         <p className="mute" style={{ margin: 0 }}>Ads, email replies and customer reports are drafted to sound like this. It only guides the wording: a claim in an ad still needs its own proof. How it should sound is in the company profile above.</p>
-        {BRAND.map(([k, label, ph, n]) => <label key={k} className="stack" style={{ gap: 4 }}><b>{label}</b>{n > 1 ? <textarea className="input" rows={n} maxLength={100000} placeholder={ph} value={b[k] ?? ''} onChange={e => setB({ ...b, [k]: e.target.value })} /> : <input className="input" maxLength={1000} placeholder={k === 'useWords' ? ow(ph, 'For example: call-out, walkthrough, as found.') : ph} value={b[k] ?? ''} onChange={e => setB({ ...b, [k]: e.target.value })} />}</label>)}
+        {BRAND.map(([k, label, ph, n]) => <label key={k} className="stack" style={{ gap: 4 }}><b>{label}</b>{n > 1 ? <textarea className="input" rows={n} maxLength={100000} placeholder={ph} value={b[k] ?? ''} onChange={e => setB({ ...b, [k]: e.target.value })} /> : <input className="input" maxLength={1000} placeholder={k === 'useWords' ? 'For example: call-out, walkthrough, as found.' : ph} value={b[k] ?? ''} onChange={e => setB({ ...b, [k]: e.target.value })} />}</label>)}
         <div className="row"><button className="btn sm" onClick={save}>Save brand</button></div>
       </div>
     </div>
@@ -401,7 +401,7 @@ export function YardsCard() {
   const yards = meta.yards;
   async function add(ev: React.FormEvent) {
     ev.preventDefault(); setBusy(true);
-    try { const r = await api('/api/ops/setup/yards', { method: 'POST', json: f }); toast(r.located ? `${r.name} added.${r.found ? ` On the map at ${r.found}.` : ''}` : `${r.name} added, but that address wasn't found on the map. ${'Try the town, with its country.'}`); setF({ name: '', address: '' }); reload(); } catch (err: any) { toastErr(err.message); } finally { setBusy(false); }
+    try { const r = await api('/api/ops/setup/yards', { method: 'POST', json: f }); toast(r.located ? `${r.name} added.${r.found ? ` On the map at ${r.found}.` : ''}` : `${r.name} added, but that address wasn't found on the map. Try the town, with its country.`); setF({ name: '', address: '' }); reload(); } catch (err: any) { toastErr(err.message); } finally { setBusy(false); }
   }
   async function save(id: string) {
     setBusy(true);
@@ -417,7 +417,7 @@ export function YardsCard() {
       {yards.length > 0 && <table className="log"><tbody>{yards.map(y => edit === y.id ? (
         <tr key={y.id}><td colSpan={3}><div className="row wrap" style={{ gap: 8 }}>
           <input className="input sm" style={{ flex: 1, minWidth: 140 }} aria-label="Location name" value={e.name} onChange={x => setE({ ...e, name: x.target.value })} />
-          <input className="input sm" style={{ flex: 2, minWidth: 200 }} aria-label={vw().oil ? 'Address, town or legal land location' : 'Address or town'} value={e.address} onChange={x => setE({ ...e, address: x.target.value })} />
+          <input className="input sm" style={{ flex: 2, minWidth: 200 }} aria-label="Address or town" value={e.address} onChange={x => setE({ ...e, address: x.target.value })} />
           <button className="btn ghost sm" onClick={() => setEdit('')}>Cancel</button><button className="btn sm" disabled={busy} onClick={() => save(y.id)}>Save</button>
         </div></td></tr>
       ) : (
@@ -429,10 +429,10 @@ export function YardsCard() {
       ))}</tbody></table>}
       <form className="sheet-b row wrap" style={{ gap: 8 }} onSubmit={add}>
         <input className="input sm" style={{ flex: 1, minWidth: 140 }} required aria-label={onTheRoad() ? 'Location name' : 'Name of the place'} placeholder={onTheRoad() ? 'Location or shop name, like Main shop' : 'What you call it, like Main Street'} value={f.name} onChange={x => setF({ ...f, name: x.target.value })} />
-        <input className="input sm" style={{ flex: 2, minWidth: 200 }} aria-label={vw().oil ? 'Address, town or legal land location' : 'Address or town'} placeholder="Address or town" value={f.address} onChange={x => setF({ ...f, address: x.target.value })} />
+        <input className="input sm" style={{ flex: 2, minWidth: 200 }} aria-label="Address or town" placeholder="Address or town" value={f.address} onChange={x => setF({ ...f, address: x.target.value })} />
         <button className="btn sm" disabled={busy}>{onTheRoad() ? 'Add location' : 'Add place'}</button>
       </form>
-      <div className="sheet-b tiny mute">{!onTheRoad() ? 'Your studio, shop or office. An address or a town is enough, and it puts the place on the map. For one in another country, end with the country.' : <>Vehicles and teams start from a location. Drive times, {vw().oil ? 'vehicle suggestions, the sales list and the morning brief' : 'and vehicle suggestions'} measure distance from here, so each location needs a place on the map. {vw().oil ? 'An address, a town or a legal land location all work.' : 'An address or a town is enough.'}</>}</div>
+      <div className="sheet-b tiny mute">{!onTheRoad() ? 'Your studio, shop or office. An address or a town is enough, and it puts the place on the map. For one in another country, end with the country.' : <>Vehicles and teams start from a location. Drive times, {'and vehicle suggestions'} measure distance from here, so each location needs a place on the map. {'An address or a town is enough.'}</>}</div>
     </div>
   );
 }
@@ -520,7 +520,7 @@ export function AreasCard() {
 }
 
 /** Records removed by mistake (edits keep history, 2026-12-07): each one's copy, who removed it and when. */
-const TBL_LABEL: Record<string, string> = { units: 'Vehicle', people: 'Person', customers: 'Customer', jobs: 'Job', sites: 'Site', quotes: 'Quote', inspections: 'Inspection', load_checks: 'Load confirmation', safety_actions: 'Safety action', contacts: 'Contact', tasks: 'Follow-up', documents: 'Document', ticket_photos: 'Work order photo', bookings: 'Booking', certifications: 'Certificate or certification', time_off: 'Time off', job_log: 'Job log entry', attachments: 'File', posts: 'Team post', yards: 'Yard', report_schedules: 'Scheduled report', calculators: 'Calculator', loadout_items: 'Load-out item', price_items: 'Price book rate' };
+const TBL_LABEL: Record<string, string> = { units: 'Vehicle', people: 'Person', customers: 'Customer', jobs: 'Job', sites: 'Site', quotes: 'Quote', inspections: 'Inspection', load_checks: 'Load confirmation', safety_actions: 'Safety action', contacts: 'Contact', tasks: 'Follow-up', documents: 'Document', ticket_photos: 'Work order photo', bookings: 'Booking', certifications: 'Certificate or certification', time_off: 'Time off', job_log: 'Job log entry', attachments: 'File', posts: 'Team post', yards: 'Location', report_schedules: 'Scheduled report', calculators: 'Calculator', loadout_items: 'Load-out item', price_items: 'Price book rate' };
 export function RemovedRecords() {
   const { meta } = useMeta();
   const [rows, setRows] = useState<any[] | null>(null); const [open, setOpen] = useState('');

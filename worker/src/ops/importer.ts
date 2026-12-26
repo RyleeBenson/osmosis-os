@@ -48,7 +48,7 @@ export const FIELDS = {
     { key: 'yard', label: 'Location', syn: ['yard', 'location', 'base', 'home yard', 'branch', 'shop'] },
     { key: 'status', label: 'Status', syn: ['status', 'state', 'condition'] },
     { key: 'reg_expiry', label: 'Registration expiry', syn: ['registration', 'registration expiry', 'reg expiry', 'reg exp', 'rego'] },
-    { key: 'cvip_expiry', label: 'CVIP expiry', syn: ['cvip', 'cvip expiry', 'cvip due', 'inspection', 'cvip exp'] },
+    { key: 'cvip_expiry', label: 'Inspection expiry', syn: ['inspection', 'inspection expiry', 'inspection due', 'annual inspection', 'cvip', 'cvip expiry', 'cvip due', 'cvip exp'] },
     { key: 'odometer_km', label: 'Odometer (km)', syn: ['odometer', 'km', 'kms', 'mileage', 'odo'] },
     { key: 'engine_hours', label: 'Engine hours', syn: ['hours', 'engine hours', 'hrs', 'engine hrs'] },
     { key: 'service_due_date', label: 'Next service', syn: ['next service', 'service due', 'pm due', 'next pm'] },
@@ -95,21 +95,20 @@ export const isKind = (k: unknown): k is ImportKind => k === 'units' || k === 'p
 
 // Work order columns: a header that names a known work order gets its cells read as an expiry date (or "yes").
 export const KNOWN_TICKETS: [string, RegExp][] = [
-  ['H2S Alive', /h2s/i], ['Standard First Aid', /first aid|\bsfa\b|cpr/i], ['TDG', /\btdg\b|dangerous goods/i], ['WHMIS', /whmis/i],
-  ['Ground Disturbance 201', /ground dist|\bgd\s?2|\bgd\b/i], ['Confined Space', /confined/i], ['Fall Protection', /fall prot/i],
-  ['Rigging & Signalling', /rigg|signal/i], ['CSO', /\bcso\b|construction safety/i], ['PST', /\bpst\b|petroleum safety/i],
+  ['Standard First Aid', /first aid|\bsfa\b|cpr/i], ['TDG', /\btdg\b|dangerous goods/i], ['WHMIS', /whmis/i],
+  ['Confined Space', /confined/i], ['Fall Protection', /fall prot/i],
 ];
 
 const TYPE_WORDS: [string, RegExp][] = [
-  ['hydrovac', /hydro\s?-?vac|hydro excavat|daylight/i], ['flushby', /flush\s?-?by|hot oil/i], ['vac', /vac|vacuum|sucker|super sucker|combo/i],
-  ['pressure', /pressure|pump truck|triplex/i], ['picker', /picker|crane|boom truck/i], ['tractor', /tractor|semi|highway|bed truck|winch/i],
-  ['lighttower', /light\s?tower|light plant/i], ['tank', /tank|frac tank|storage/i], ['pickup', /pick\s?-?up|1 ton|3\/4 ton|crew cab|f-?\d50|silverado|ram/i],
+  ['excavator', /excavator|\bhoe\b|digger/i], ['skidsteer', /skid\s?-?steer|bobcat/i], ['loader', /loader/i], ['dump', /dump|tipper/i],
+  ['tractor', /tractor|semi\b|highway/i], ['trailer', /trailer/i], ['delivery', /delivery|cube|box truck/i], ['straight', /straight truck|flat\s?deck/i],
+  ['van', /\bvan\b|transit|sprinter|promaster|express/i], ['pickup', /pick\s?-?up|1 ton|3\/4 ton|crew cab|f-?\d50|silverado|\bram\b/i], ['car', /\bcar\b|sedan|hatchback|\bsuv\b/i],
 ];
 export const typeFromText = (s: string, known: { code: string; label: string }[]) => {
   const t = s.trim(); if (!t) return '';
   const exact = known.find(k => k.code === t.toLowerCase() || k.label.toLowerCase() === t.toLowerCase());
   if (exact) return exact.code;
-  return TYPE_WORDS.find(([, re]) => re.test(t))?.[0] ?? '';
+  return TYPE_WORDS.find(([code, re]) => re.test(t) && known.some(k => k.code === code))?.[0] ?? '';
 };
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
 

@@ -3,15 +3,14 @@ import { EditedMark } from '../history';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, dayLabel, hm, daysFrom, oil, inCanada, onTheRoad, vw, cap } from '../ops';
+import { useMeta, can, dayLabel, hm, daysFrom, inCanada, onTheRoad, vw, cap } from '../ops';
 import { Timeline, KV, Expiry, SampleTag } from '../entity';
 import { Conversation } from '../conversation';
 import { Comments } from './Team';
 import { PhotoButton, Documents, Avatar } from '../docs';
 
-const STD_TICKETS = ['H2S Alive', 'Standard First Aid', 'TDG', 'WHMIS', 'Ground Disturbance 201'];
-/** The usual certificates to pick from: H2S and ground disturbance only for oilfield companies. */
-const stdTickets = () => oil() ? STD_TICKETS : inCanada() ? ['Standard First Aid', 'WHMIS', 'TDG', 'Fall Protection', 'Electrical Safety'] : ['First Aid', 'Fall Protection', 'Electrical Safety', 'Forklift'];
+/** The usual certificates to pick from. */
+const stdTickets = () => inCanada() ? ['Standard First Aid', 'WHMIS', 'TDG', 'Fall Protection', 'Electrical Safety'] : ['First Aid', 'Fall Protection', 'Electrical Safety', 'Forklift'];
 
 export default function People() {
   const { meta } = useMeta();
@@ -50,7 +49,7 @@ export default function People() {
       <div className="sheet scroll-x">
         {!d ? <Skeleton rows={10} /> : (
           <table className="log dense people-table">
-            <thead><tr><th>Name</th><th>Last worked</th><th>Licence</th>{ticketCols.map(t => <th key={t}>{t.replace('Standard First Aid', 'First Aid').replace('Ground Disturbance 201', 'GD 201')}</th>)}<th>Status</th></tr></thead>
+            <thead><tr><th>Name</th><th>Last worked</th><th>Licence</th>{ticketCols.map(t => <th key={t}>{t.replace('Standard First Aid', 'First Aid')}</th>)}<th>Status</th></tr></thead>
             <tbody>{rows.map((p: any) => (
               <tr key={p.id} className="click" onClick={() => go(`/people/${p.id}`)}>
                 <td><div className="name-av"><Avatar fileId={p.photo_file_id} name={p.name} size={32} /><div><NameLink to={`/people/${p.id}`}><b>{p.name}</b></NameLink><div className="tiny mute" title={[p.position, p.yard, p.phone].filter(Boolean).join(' · ')}>{[p.position, p.yard?.replace(/ yard$/, '')].filter(Boolean).join(' · ')}</div></div></div></td>
@@ -137,7 +136,7 @@ export function PersonPage({ id }: { id: string }) {
               <tr key={c.id}><td>{c.name}</td><td className="n"><Expiry date={c.expires} today={today} warnDays={meta.settings.expiryWarnDays} /></td>{write && <td className="n" style={{ width: 30 }}><button className="x" style={{ fontSize: 16, margin: 0 }} onClick={() => delCert(c.id)} aria-label="Remove">×</button></td>}</tr>))}</tbody></table>
             {write && <div className="sheet-b row wrap" style={{ gap: 6, borderTop: '1px solid var(--rule-2)' }}>
               <input className="input" style={{ flex: 2, minWidth: 140 }} list="tickets" value={cert.name} onChange={e => setCert({ ...cert, name: e.target.value })} />
-              <datalist id="tickets">{[...new Set([...stdTickets(), ...(oil() ? ['Confined Space', 'Fall Protection', 'Rigging & Signalling', 'CSO', 'PST'] : ['Confined Space', 'Boom Truck Operator', 'Forklift'])])].map(t => <option key={t} value={t} />)}</datalist>
+              <datalist id="tickets">{[...new Set([...stdTickets(), 'Confined Space', 'Forklift'])].map(t => <option key={t} value={t} />)}</datalist>
               <input className="input" style={{ flex: 1, minWidth: 130 }} type="date" value={cert.expires} onChange={e => setCert({ ...cert, expires: e.target.value })} title="Expiry" />
               <button className="btn sm" onClick={addCert}>Add</button>
             </div>}
@@ -184,7 +183,7 @@ function PersonForm({ person, onClose, onSaved }: { person?: any; onClose: () =>
       <div className="panel-h"><h2>{person ? `Edit ${person.name}` : 'Add a person'}</h2><button className="x" onClick={onClose}>×</button></div>
       <div className="panel-b">
         <div className="two">{F('name', 'Name')}{F('position', 'Position')}</div>
-        <div className="two"><div className="field"><label>Yard</label><select className="select" value={f.yard_id ?? ''} onChange={set('yard_id')}><option value="">—</option>{meta?.yards.map(y => <option key={y.id} value={y.id}>{y.name}</option>)}</select></div>{F('phone', 'Phone', 'tel')}</div>
+        <div className="two"><div className="field"><label>Location</label><select className="select" value={f.yard_id ?? ''} onChange={set('yard_id')}><option value="">—</option>{meta?.yards.map(y => <option key={y.id} value={y.id}>{y.name}</option>)}</select></div>{F('phone', 'Phone', 'tel')}</div>
         <div className="two"><div className="field"><label>Licence class</label><select className="select" value={f.licence_class ?? ''} onChange={set('licence_class')}><option value="">None</option>{[1, 2, 3, 4, 5, 6, 7].map(n => <option key={n} value={n}>Class {n}</option>)}</select></div>{F('licence_expiry', 'Licence expiry', 'date')}</div>
         <label className="row small"><input type="checkbox" checked={!!f.air_brake} onChange={set('air_brake')} /> Air brake (Q) endorsement</label>
         {F('email', 'Email', 'email')}

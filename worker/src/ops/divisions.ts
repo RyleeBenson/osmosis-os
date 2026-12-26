@@ -24,7 +24,7 @@ divisions.get('/', async c => {
 });
 
 function read(b: any) {
-  const code = str(b.code, 20).toUpperCase(); if (!CODE.test(code)) throw fail('Give the division a short code: letters and numbers, up to 20, for example VAC.');
+  const code = str(b.code, 20).toUpperCase(); if (!CODE.test(code)) throw fail('Give the division a short code: letters and numbers, up to 20, for example WEST.');
   const name = str(b.name, 80); if (!name) throw fail('Give the division a name.');
   const cost_centre = str(b.cost_centre, 20), location = str(b.location, 20);
   if (cost_centre && !CODE.test(cost_centre)) throw fail('A cost centre code is letters, numbers, dash or underscore, up to 20.');

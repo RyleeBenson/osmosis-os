@@ -17,7 +17,7 @@ export const MENU_CORE = ['/home', '/board', '/jobs', '/fleet', '/people', '/cus
 /** Never off the menu. */
 export const MENU_FIXED = ['/board', '/jobs', '/help', '/settings', '/more', '/add'];
 
-/** The Add page: sections in menu order. Oilfield comes last, so nobody else has to read past it. */
+/** The Add page: sections in menu order. */
 export const SCREENS: [string, Screen[]][] = [
   ['Every day', [
     { to: '/home', label: 'Home', d: 'The business on one page, with your brief', perm: 'home' },
@@ -64,15 +64,13 @@ export const SCREENS: [string, Screen[]][] = [
     { to: '/sales/pipeline', label: 'Pipeline', d: 'Who to call, open deals and a weekly report', perm: 'crm', area: 'crm' },
     { to: '/ads', label: 'Ad drafts', d: 'The AI drafts an ad from facts you approved; you publish it', perm: 'ads' },
   ]],
-  ['Oilfield', [
-  ]],
 ];
 const ALL = new Map(SCREENS.flatMap(s => s[1]).map(x => [x.to, x]));
 export const screenOf = (to: string) => ALL.get(to);
 /** What turning on an area of Ops puts on the menu. */
 export const areaScreens = (area: string) => [...ALL.values()].filter(x => x.area === area).map(x => x.to);
-/** What a kind of work starts with beyond the core. Oilfield tools go to oilfield companies and nobody else. */
-export const INDUSTRY_SCREENS: Record<string, string[]> = { oilfield: ['/sitemap', '/calculators'], rentals: ['/rentals', '/stock'], shop: ['/stock'] };
+/** What a kind of work starts with beyond the core. */
+export const INDUSTRY_SCREENS: Record<string, string[]> = { rentals: ['/rentals', '/stock'], shop: ['/stock'] };
 
 /** Does this company have the short menu? */
 export const shortMenu = (m: MenuPrefs) => Array.isArray(m?.on);

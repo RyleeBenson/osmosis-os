@@ -2,7 +2,6 @@
 // adds its own. Every row is flagged sample=1 and can be removed in one go. The company is made up (sample-service.ts).
 import { addDays, qualify, serviceState, type Cert, type Person, type UnitType } from './rules';
 import { logEvents, type EventIn } from './timeline';
-import { ENERGY_TYPES } from '../energy/starters';
 import { SVC_CUSTOMERS, SVC_DAY_RATE, SVC_MAINT, SVC_OFF, SVC_PEOPLE, SVC_TICKET_LIFE, SVC_TYPES, SVC_STARTERS, SVC_UNITS, SVC_URGENT, SVC_WORK, SVC_YARDS, svcYardOf } from './sample-service';
 
 export const localToday = (tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -38,10 +37,8 @@ export async function clearSample(db: D1Database) {
 }
 
 const T = (code: string, label: string, licence_class: number, air_brake: number, crew_size: number, powered: number, sort: number) => ({ code, label, licence_class, air_brake, tickets: '[]', crew_size, powered, sort });
-/** Starter unit types per kind of work. Oilfield keeps the long-standing list (and its work orders); the others carry no
- *  work orders, since what a team needs is the company's to say. A company with no kind of work set gets 'general'. */
+/** Starter unit types per kind of work. They ask for no certificates, since what a team needs is the company's to say. A company with no kind of work set gets 'general'. */
 export const TYPES_BY_INDUSTRY: Record<string, (UnitType & { sort: number })[]> = {
-  oilfield: ENERGY_TYPES,
   construction: [T('pickup', 'Pickup', 5, 0, 1, 1, 10), T('dump', 'Dump truck', 3, 1, 1, 1, 20), T('excavator', 'Excavator', 5, 0, 1, 1, 30), T('skidsteer', 'Skid steer', 5, 0, 1, 1, 40), T('loader', 'Loader', 5, 0, 1, 1, 50), T('trailer', 'Trailer', 5, 0, 0, 0, 90)],
   hvac: [T('van', 'Service van', 5, 0, 1, 1, 10), T('pickup', 'Pickup', 5, 0, 1, 1, 20), T('car', 'Car', 5, 0, 1, 1, 30), T('trailer', 'Trailer', 5, 0, 0, 0, 90)],
   trades: [T('van', 'Service van', 5, 0, 1, 1, 10), T('pickup', 'Pickup', 5, 0, 1, 1, 20), T('car', 'Car', 5, 0, 1, 1, 30), T('trailer', 'Trailer', 5, 0, 0, 0, 90)],
@@ -267,7 +264,7 @@ export async function loadSample(db: D1Database, today: string, actor: string, p
               .sort((x, y) => (x.yard_id === u.yard_id ? 0 : 1) - (y.yard_id === u.yard_id ? 0 : 1) || (role === 'swamper' ? (x.licence_class ?? 9) < (y.licence_class ?? 9) ? 1 : -1 : 0));
             const op = fits('operator')[0]; if (!op) continue;
             crewIds.push({ person_id: op.id, role: 'operator' });
-            for (let s = 1; s < w[3]; s++) { const sw = fits('swamper').filter(p => p.licence_class === 5 || p.position.includes('Swamper') || R() < 0.2)[0]; if (sw) crewIds.push({ person_id: sw.id, role: 'swamper' }); }
+            for (let s = 1; s < w[3]; s++) { const sw = fits('swamper').filter(p => p.licence_class === 5 || R() < 0.2)[0]; if (sw) crewIds.push({ person_id: sw.id, role: 'swamper' }); }
           }
           const bid = `bk-${id}-${need.type}-${q}`;
           mark(busyUnit, u.id, a, b); for (const c of crewIds) mark(busyPerson, c.person_id, a, b);
@@ -280,7 +277,7 @@ export async function loadSample(db: D1Database, today: string, actor: string, p
         }
       }
       if (booked && day >= 0) ops.push(db.prepare(`UPDATE jobs SET status='scheduled' WHERE id=?`).bind(id));
-      if (day < 0) evts.push({ kind: 'status', title: `${job.number} ${status === 'ticketed' ? 'completed and ticketed' : 'completed'}`, body: status === 'ticketed' ? `Field ticket FT-${seq}-1 ${pf.ticketedBy}.` : '', actor: 'Field', at: `${d}T${String(Math.min(23, +start.slice(0, 2) + Math.round(hours) + 7)).padStart(2, '0')}:10:00.000Z`, sample: true, links: [['job', id], ['customer', cu.id]] });
+      if (day < 0) evts.push({ kind: 'status', title: `${job.number} ${status === 'ticketed' ? 'completed and ticketed' : 'completed'}`, body: status === 'ticketed' ? `Work order FT-${seq}-1 ${pf.ticketedBy}.` : '', actor: 'Field', at: `${d}T${String(Math.min(23, +start.slice(0, 2) + Math.round(hours) + 7)).padStart(2, '0')}:10:00.000Z`, sample: true, links: [['job', id], ['customer', cu.id]] });
     }
   }
   for (let i = 0; i < ops.length; i += 90) await db.batch(ops.slice(i, i + 90));
