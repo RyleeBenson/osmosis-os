@@ -581,7 +581,7 @@ ops.get('/units/:id', async c => {
   const [history, repair, wentDown] = await Promise.all([unitHistory(t, u.id), openRepair(t, u.id), downSince(t, u.id)]);
   const since = DOWN_STATUS.includes(u.status) || repair ? [repair?.opened_at, wentDown].filter(Boolean).sort()[0] ?? '' : '';
   const cleared = since ? await clearingInspection(t, u.id, since) : null;
-  return c.json({ unit: u, upcoming, history, repair, cleared, timeline: events, stats: { ...stats, utilization: Math.round((stats.hours / (30 * (t.settings.dayEnd - t.settings.dayStart))) * 100) } });
+  return c.json({ today, unit: u, upcoming, history, repair, cleared, timeline: events, stats: { ...stats, utilization: Math.round((stats.hours / (30 * (t.settings.dayEnd - t.settings.dayStart))) * 100) } });
 });
 
 const UNIT_FIELDS = ['unit_no', 'type', 'make', 'model', 'year', 'vin', 'plate', 'yard_id', 'status', 'status_note', 'reg_expiry', 'cvip_expiry', 'odometer_km', 'engine_hours', 'service_interval_days', 'service_interval_km', 'last_service_date', 'last_service_km', 'service_due_date', 'capacity', 'day_rate', 'notes', 'service_interval_hours', 'last_service_hours', 'gvw_kg', 'pretrip'];

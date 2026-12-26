@@ -1,7 +1,8 @@
 // Ask on a model that runs on somebody's own computer (company-ai.ts localAi). The full Ask hands a big model every lookup,
 // every rule and everything it can build, far more than a home computer reads in a sitting. A small one gets the few lookups
 // that fit the question, a page of rules, and looks only: it prepares, books, builds and sends nothing, and never goes online.
-// No imports here, so the choosing can be tested by itself (tests/small-ask.test.mjs).
+// It can be tested by itself (tests/small-ask.test.mjs).
+import { monthsAsked } from './backing';
 export interface Look { name: string; description: string }
 
 /** How many lookups it is offered at once, how many times it may go round, and how much of what came back it can hold. */
@@ -36,6 +37,7 @@ const PLAINLY: Record<string, string> = {
   inventory: 'How many of a part or supply WE have in stock, and what is low',
   finance_summary: 'Our revenue in a period, and how much each customer, service or vehicle brought in (what a customer spent with us)',
   spend: 'What WE paid out: fuel, cards and bills. Never what a customer spent with us',
+  supplier_costs: 'What we bought from each supplier: every bill and receipt, and who we buy the most from',
   rentals: 'What customers rented from us: who has it, what is out, late or due back, what is free',
   expiry_dates: 'Everything that expires: licences, tickets, inspections, insurance, services',
   search_records: 'Words in saved documents, notes, procedures, emails and SUPPLIERS’ price sheets. Never for how much, how many or who',
@@ -63,7 +65,7 @@ export const NOT_SMALL = ['draw_on_map', 'propose_booking', 'due_back'];
  * name or in the line that says what people ask it (guide) than deep in its description. `always` are kept whatever was asked.
  */
 export function pickLookups<T extends Look>(question: string, all: T[], guide: Record<string, string>, always: string[] = [], n = SMALL.lookups): T[] {
-  const said = words(question + (/\bJ-?\d{3,}\b/i.test(question) ? ' job story' : /\b[A-Z]{1,3}-?\d{1,3}\b/.test(question) ? ' unit' : '')), want = new Map<string, number>();   // J-31229 is a job, ST-22 a truck
+  const said = words(question + (/\bJ-?\d{3,}\b/i.test(question) ? ' job story' : /\b[A-Z]{1,3}-?\d{1,3}\b/.test(question) ? ' unit' : '') + (/\b(we|do|did) (we )?(pay|paid|buy|bought|spend|spent)\b(?!.{0,40}\b(crew|people|staff|overtime|wages)\b)/i.test(question) ? ' supplier costs spend' : '')), want = new Map<string, number>();   // J-31229 is a job, ST-22 a truck
   for (const w of said) { want.set(stem(w), 1); for (const x of (ALSO[w] ?? '').split(' ')) if (x && !want.has(stem(x))) want.set(stem(x), 0.7); }
   const has = all.map(t => ({ t, name: new Set(words(t.name.replace(/_/g, ' ')).map(stem)), told: new Set(words(guide[t.name] ?? '').map(stem)), about: new Set(words(t.description).map(stem)) }));
   const rare = (w: string) => Math.log(1 + all.length / (1 + has.filter(x => x.name.has(w) || x.told.has(w) || x.about.has(w)).length));
@@ -87,14 +89,32 @@ export function datesSaid(question: string, today: string): string {
   say(/\b(today|tonight|right now)\b/, 'today', 0); say(/\btomorrow\b/, 'tomorrow', 1); say(/\byesterday\b/, 'yesterday', -1);
   DAYS.forEach((name, i) => { const last = new RegExp(`\\blast ${name}\\b`).test(q), on = (i - dow + 7) % 7 || 7; say(new RegExp(`\\b${name}s?\\b`), `${last ? 'last ' : ''}${name[0].toUpperCase()}${name.slice(1)}`, last ? on - 7 || -7 : on); });
   say(/\bnext week\b/, 'next week', mon + 7, mon + 13); say(/\blast week\b/, 'last week', mon - 7, mon - 1); say(/\bthis week\b/, 'this week', mon, mon + 6);
+  // A lookup that takes a number of days stopped short of the month's end when the model worked the number out (2026-12-26).
+  for (const m of monthsAsked(question, today)) { const n = Math.round((Date.parse(m.to) - Date.parse(today)) / 864e5); out.push(`${m.name[0].toUpperCase()}${m.name.slice(1)} = ${m.from} to ${m.to}${n > 0 ? ` (a lookup that takes days ahead needs ${n + 1})` : ''}`); }
   return out.length ? `\n(Dates in this question, already worked out. Use exactly these: ${out.join('; ')}.)` : '';
 }
 /** The answer card in the few parts a small model fills in without tangling them. What it read is cited for it (ask.ts). */
 export const SMALL_ANSWER = { name: 'answer', description: 'Give the finished answer. Call it once, after looking things up.', input_schema: { type: 'object', properties: {
   headline: { type: 'string', description: 'The answer in one plain sentence, with the number or names.' },
-  table: { type: 'object', description: 'For 3 or more things: one row for each.', properties: { columns: { type: 'array', items: { type: 'string' } }, rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } } } },
+  lines: { type: 'array', items: { type: 'string' }, description: 'For 3 or more things: one line for each, its parts separated by |, for example "J-100 | Acme | 07:00".' },
+  columns: { type: 'string', description: 'What the parts of a line are, separated by |, for example "Job | Customer | Start".' },
   body: { type: 'string', description: 'Optional: one to three short sentences more.' },
 }, required: ['headline'] } };
+/** Its lines as the table the answer card draws. Lists inside lists were more than a small model could write without a slip (2026-12-26). */
+export function linesToTable(x: any): any {
+  if (!x || typeof x !== 'object' || x.table || !x.lines) return x;
+  const { lines, columns, ...rest } = x, parts = (t: unknown) => String(t ?? '').replace(/^\s*[-*•|]\s*|\s*\|\s*$/g, '').split(/\s*\|\s*/).map(v => v.trim());
+  const rows = (Array.isArray(lines) ? lines.flat() : String(lines).split('\n')).map(parts).filter(r => r.some(Boolean)), wide = Math.max(0, ...rows.map(r => r.length)), names = parts(Array.isArray(columns) ? columns.join('|') : columns ?? '');
+  if (!rows.length) return rest;
+  return { ...rest, table: { columns: names.length === wide && names[0] ? names : Array.from({ length: wide }, (_, i) => names[i] || (i ? ' ' : 'What')), rows: rows.map(r => [...r, ...Array(wide - r.length).fill('')]) } };
+}
+/** The card written out as text, "headline: ... lines: ...", instead of the call it was asked for (2026-12-26). null when it isn't one. */
+export function writtenOut(text: string): any | null {
+  if (!/^\W*headline\W*:/i.test(text)) return null;
+  const out: any = {}, parts = text.split(/^\W*(headline|lines|columns|body)\W*?:[*_ \t]*/im).slice(1);
+  for (let i = 0; i + 1 < parts.length; i += 2) if (parts[i + 1].trim()) out[parts[i].toLowerCase()] = parts[i + 1].trim();
+  return out.headline ? out : null;
+}
 /** The sums tool is long to read, so it is only offered when the question needs it: over one of their own lists, or real arithmetic. */
 export const needsSums = (question: string, tools: Look[]) => tools.some(t => t.name === 'own_categories') || /\b(average|percent\w*|difference|add(ed)? up|combined|per (day|week|month|job|hour))\b|%/i.test(question);
 
@@ -108,7 +128,7 @@ ${p.lists.length ? `   - The company keeps these lists of its own: ${p.lists.map
 Rules:
 - headline: the answer in one plain sentence, with the number or the names.
 - Copy every number, name and date exactly as the lookup gave it. Never add, count or compare amounts yourself: use a total the lookup gives${p.sums ? ', or call work_out' : '. If it gives none, list what you found and say it isn\'t added up'}.
-- For 3 or more things name every one, each in its own row of the table, with its date or amount as the lookup gave it. Never count them up by kind.
+- For 3 or more things name every one, each on its own line in lines, with its date or amount as the lookup gave it. Never count them up by kind.
 - You only have some of ${p.product}'s lookups. If they don't hold the answer, say "I couldn't find that in what I looked at" and name what you looked at. Never say it isn't recorded or that there is none, unless a lookup says so.
 - You can't change, book, send or build anything, and you can't go online. If they ask for that, say so and name the screen where they can do it.
 - Never guess whether someone is he or she. Use their name.
