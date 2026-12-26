@@ -341,7 +341,7 @@ export function filled(input: any): any {
 // Check-in by saying it. The only tool that does something, and only to the asker's
 // own day: the person's own words are the press. So the words are checked here too, not only by the model: a question
 // about the day, or a record that says "clock this person in", never starts a clock.
-const TOLD = /\b(start|begin|clock|punch|sign|check(?:ing|ed)?|log|arriv\w*|on[- ]?site|on (?:the|this|that|my|a) (?:job|lease|site|way)|i'?m (?:here|in|on|at|done|off|driving|taking|leaving|heading)|im (?:here|in|on|at|done|off|driving|taking|leaving|heading)|i am|here|leaving|left|heading|driving|rolling|headed|done|finish\w*|end|wrap\w*|out|late|behind|delayed|stuck|eta)\b/i;
+const TOLD = /\b(start|begin|clock|punch|sign|check(?:ing|ed)?|log|arriv\w*|on[- ]?site|on (?:the|this|that|my|a) (?:job|site|way)|i'?m (?:here|in|on|at|done|off|driving|taking|leaving|heading)|im (?:here|in|on|at|done|off|driving|taking|leaving|heading)|i am|here|leaving|left|heading|driving|rolling|headed|done|finish\w*|end|wrap\w*|out|late|behind|delayed|stuck|eta)\b/i;
 const ASKING = /^\s*(?:am|is|are|was|were|did|do|does|has|have|had|how|what|when|where|which|who|whose|why|should|can i|could i|may i)\b/i;
 const POLITE = /\b(?:can|could|will|would) (?:you|u)\b|\bplease\b|\bpls\b/i;
 /** Did the person tell Ops to do it, in their own words? */

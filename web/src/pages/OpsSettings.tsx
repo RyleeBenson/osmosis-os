@@ -190,7 +190,7 @@ export function CompanyRules() {
         <div className="row wrap">
           <label className="row">Warn above <input className="input" style={{ width: 64 }} type="number" defaultValue={s.warnHours} onBlur={e => save({ warnHours: e.target.value })} /> h/day</label>
           <label className="row">Block above <input className="input" style={{ width: 64 }} type="number" defaultValue={s.maxHours} onBlur={e => save({ maxHours: e.target.value })} /> h/day</label>
-          <label className="row">{'Certificate warning'} <input className="input" style={{ width: 64 }} type="number" defaultValue={s.expiryWarnDays} onBlur={e => save({ expiryWarnDays: e.target.value })} /> days</label>
+          <label className="row">Certificate warning <input className="input" style={{ width: 64 }} type="number" defaultValue={s.expiryWarnDays} onBlur={e => save({ expiryWarnDays: e.target.value })} /> days</label>
         </div>
         <div className="row wrap" id="pretrip-photos">
           <label className="row" htmlFor="ptp-mode"><b>Pre-trip photos</b> (front, back, left, right)</label>
@@ -432,7 +432,7 @@ export function YardsCard() {
         <input className="input sm" style={{ flex: 2, minWidth: 200 }} aria-label="Address or town" placeholder="Address or town" value={f.address} onChange={x => setF({ ...f, address: x.target.value })} />
         <button className="btn sm" disabled={busy}>{onTheRoad() ? 'Add location' : 'Add place'}</button>
       </form>
-      <div className="sheet-b tiny mute">{!onTheRoad() ? 'Your studio, shop or office. An address or a town is enough, and it puts the place on the map. For one in another country, end with the country.' : <>Vehicles and teams start from a location. Drive times, {'and vehicle suggestions'} measure distance from here, so each location needs a place on the map. {'An address or a town is enough.'}</>}</div>
+      <div className="sheet-b tiny mute">{!onTheRoad() ? 'Your studio, shop or office. An address or a town is enough, and it puts the place on the map. For one in another country, end with the country.' : <>Vehicles and teams start from a location. Drive times and vehicle suggestions measure distance from here, so each location needs a place on the map. An address or a town is enough.</>}</div>
     </div>
   );
 }

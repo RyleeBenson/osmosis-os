@@ -222,7 +222,7 @@ function Detail({ d }: { d: any }) {
   return (
     <div className="grid g2" style={{ gap: 14, alignItems: 'start' }}>
       <div><div className="eyebrow" style={{ marginBottom: 4 }}>Work orders ({d.tickets.length})</div>
-        {d.tickets.slice(0, 12).map((t: any) => <div key={t.id} className={`hrow ${t.src === 'app' ? 'click' : ''}`} onClick={() => t.src === 'app' && go(`/tickets/${t.id}`)}><div className="small"><b>{t.number}</b> {t.date} <span className="mute">{by(d) !== 'unit' ? t.unit_no : t.customer}{t.src === 'imported' ? ' · imported' : ''}</span></div><div className="small mono">{$(t.revenue)}</div></div>)}
+        {d.tickets.slice(0, 12).map((t: any) => <div key={t.id} className={`hrow ${t.src === 'app' ? 'click' : ''}`} onClick={() => t.src === 'app' && go(`/tickets/${t.id}`)}><div className="small"><b>{t.number}</b> {t.date} <span className="mute">{by(d) !== 'unit' ? t.unit_no : t.customer}{t.src === 'import' ? ' · imported' : ''}</span></div><div className="small mono">{$(t.revenue)}</div></div>)}
         {d.tickets.length > 12 && <div className="tiny mute">and {d.tickets.length - 12} more</div>}
       </div>
       <div className="stack" style={{ gap: 10 }}>

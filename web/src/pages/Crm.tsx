@@ -13,7 +13,6 @@ const STAGE: Record<string, { label: string; tone: string }> = {
   quoted: { label: 'Quoted', tone: 'amber' }, won: { label: 'Won', tone: 'green' }, lost: { label: 'Lost', tone: 'red' },
 };
 const money = (n: number | null) => n ? n >= 1000 ? `${sym()}${Math.round(n / 1000)}k` : `${sym()}${fmtInt(n)}` : '—';
-const pretty = (op: string) => op.toLowerCase().replace(/\b([a-z])/g, s => s.toUpperCase()).replace(/\s+(Inc|Ltd|Corp|Ulc|Limited)\.?$/i, '').trim();
 
 export default function Crm() {
   const { meta } = useMeta();

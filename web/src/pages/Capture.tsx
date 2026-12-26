@@ -89,8 +89,7 @@ export function Review({ r, onDone }: { r: any; onDone: (result?: string) => voi
         toast(r.kind === 'field_ticket' ? 'Work order created from the scan. Check it, then send it for approval.' : 'Cost filed.'); onDone(x.result);
         if (x.result.startsWith('ticket:')) go(`/tickets/${x.result.slice(7)}`);
       } else if (r.kind === 'work_order') {
-        let site_id = d.site_id;
-        if (!site_id && d.new_site && d.customer_id) site_id = (await api(`/api/ops/customers/${d.customer_id}/sites`, { method: 'POST', json: d.new_site })).id;
+        const site_id = d.site_id;
         const j = await api('/api/ops/jobs', { method: 'POST', json: { ...d, site_id, notes: [d.contact && `Contact: ${d.contact}`, 'Created from a captured message.'].filter(Boolean).join('\n') } });
         await finish(`job:${j.id}`, `${j.number} created. Book vehicles on the board.`, `/board?d=${d.req_date}`);
       } else if (r.kind === 'time_off') {

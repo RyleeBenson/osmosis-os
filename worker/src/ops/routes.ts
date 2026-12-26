@@ -720,7 +720,7 @@ function breakdownPlace(prev: unknown) {
 }
 
 /**
- * A vehicle that breaks down mid-shift (on a lease, on the road): the team on it today, schedulers or the owner report it.
+ * A vehicle that breaks down mid-shift (at a site, on the road): the team on it today, schedulers or the owner report it.
  * Same consequences as a failed pre-trip. Saved in the vehicle's inspection history as a "breakdown" entry with the photo,
  * and the map keeps the vehicle where it stopped, shown as down.
  */

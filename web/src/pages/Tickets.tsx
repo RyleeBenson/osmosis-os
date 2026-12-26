@@ -557,9 +557,6 @@ export function PriceBook() {
   async function takeBack(rid: string) {
     try { await api(`/api/ops/prices/${edit.id}/rates/${rid}`, { method: 'DELETE' }); toast('Rate change taken back.'); load(); } catch (e: any) { toastErr(e.message); }
   }
-  async function standard() {
-    try { const r = await api('/api/ops/prices/standard', { method: 'POST' }); toast(`${r.added} standard items added. Change each rate to yours before the first work order.`); load(); } catch (e: any) { toastErr(e.message); }
-  }
   return (
     <>
       <div className="head"><div><h1>Price book</h1><p>Standard rates, with customer rates that override them (service agreement pricing). Work orders fill in from here; any line typed over gets flagged for the office.</p></div>{billing && <button className="btn" onClick={() => setEdit({ customer_id: cust, code: '', label: '', kind: 'equipment', uom: 'hr', rate: 0, unit_type: '' })}>+ Add {cust ? 'customer rate' : 'item'}</button>}</div>
