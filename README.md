@@ -90,7 +90,7 @@ The server makes its own tables on an empty database.
 | **Remote API / MCP / OAuth &amp; own-Claude MCP** | Included (bring your own app creds) | Included (bring your own app creds) | Included |
 | **Zero-AI mode** | Included | Included | Optional |
 | **BYO OpenAI / Anthropic API key** | Included (AES-GCM encrypted, zero fallback) | Included (zero markup, zero fallback) | Optional (kept when upgrading) |
-| **Local models (Ollama)** | Included, for questions only ([what it can and can't do](#a-model-on-your-own-computer-ollama)) | Not live yet (testing) | Not included |
+| **Local models (Ollama)** | Experimental, for questions only ([what it can and can't do](#a-model-on-your-own-computer-ollama)) | Not live yet (testing) | Not included |
 | **Frontier AI built in** | Not included | Not included | GPT-6 Luna / Sol / Astra + Claude backup |
 | **Cloud custom tool &amp; film builder** | Not included | Not included | Included (monthly build credit = plan price) |
 | **Hosted web search &amp; page screenshots** | Not included (BYO key only) | Not included | Included |
@@ -137,7 +137,7 @@ Tools people described in a sentence and OSMOSIS Cloud built. The builder is par
 
 OSMO can answer questions with an open model running on your own computer, through [Ollama](https://ollama.com). There is no key and no bill, and your questions and records stay between the server and that computer.
 
-**Read this before you download one.** A small model is not the AI you know from ChatGPT or Claude. In our test it got 12 of 20 questions right.
+**This is experimental, and off until you set it up. Read this before you download a model.** A small model is not the AI you know from ChatGPT or Claude. In our test it got 12 of 20 questions right.
 
 | It can | It can't |
 |---|---|
