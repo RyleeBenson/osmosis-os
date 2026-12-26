@@ -7,7 +7,7 @@ import { useMeta, dayLabel, plural, can, vw, cap, say as sayLabel } from '../ops
 import { RentalsCard } from './Rentals';
 import { useRenewalCount } from './Renewals';
 import { md, openAsk, linkify, suggestFor } from '../ask';
-import { noAi, NoAiLine } from '../aikey';
+import { localAi, noAi, NoAiLine } from '../aikey';
 import { SafetyCard } from './Safety';
 import { FollowUpsCard } from './Accounts';
 import { fmtPhone } from './Calls';
@@ -36,7 +36,7 @@ export default function Home() {
   }
   // A brand-new company has nothing to brief on yet: don't spend an AI call to say everything is $0.
   const empty = !!meta && !meta.counts.units && !meta.counts.jobs;
-  useEffect(() => { if (d && !noAi(meta) && !d.brief && !briefBusy && !empty) writeBrief(true); }, [d?.today, empty]);
+  useEffect(() => { if (d && !noAi(meta) && !localAi(meta) && !d.brief && !briefBusy && !empty) writeBrief(true); }, [d?.today, empty]);
   if (!meta) return null;
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -66,7 +66,7 @@ export default function Home() {
       <MenuNote />
       <SetupChecklist />
 
-      {!noAi(meta) && <div className="sect home-brief">
+      {!noAi(meta) && !(localAi(meta) && !d?.brief) && <div className="sect home-brief">
         <div className="sect-h"><h2>Today's brief</h2><div className="row"><span className="tiny mute">{d?.brief ? `written ${new Date(d.brief.created_at).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} from today's records` : ''}</span><button className="btn ghost sm" onClick={() => writeBrief()} disabled={briefBusy}>{briefBusy ? 'Writing…' : 'Refresh'}</button>{['owner', 'dispatcher', 'office', 'sales'].includes(meta?.role ?? '') && <Link to="/brief" className="btn ghost sm">Full morning brief</Link>}</div></div>
         <div className="brief-b">{d?.brief ? md(film ? d.brief.text.split('\n').filter((l: string) => !/^\W*Sales\b/i.test(l)).join('\n')   : d.brief.text, undefined, d.links) : empty ? <p className="mute small" style={{ margin: 0 }}>Your brief starts once there is work in {PRODUCT}. <Link to="/jobs">Add a job</Link>{meta.role === 'owner' && <> or <Link to="/setup">let {AGENT} do it</Link></>}.</p> : <Skeleton rows={4} />}</div>
       </div>}
@@ -284,7 +284,7 @@ function SetupChecklist() {
       <div className="sheet-h"><h2>Set up {meta!.company.name}</h2><span className="tiny mute">{d.done} of {d.total} done</span><span className="sp" /><button className="btn ghost sm" onClick={hide}>Hide</button></div>
       {meta!.sample && <div className="sheet-b small" style={{ paddingBottom: 0 }}><span className="row wrap" style={{ gap: 10, alignItems: 'center' }}><span style={{ flex: 1, minWidth: 220 }}><span className="sample-flag">Sample data</span> <span className="mute">Made-up records are mixed in with yours. Take them out in one step; anything you added stays.</span></span><button className="btn sm" disabled={busy} onClick={unsample}>{busy ? 'Removing…' : 'Remove sample data'}</button></span></div>}
       <div className="sheet-b small mute" style={{ paddingBottom: 0 }}>Work down the list. Each step opens the screen where you do it. Have spreadsheets of customers, people or vehicles? <Link to="/import">Import them</Link> instead of typing.</div>
-      <div className="sheet-b small" style={{ paddingBottom: 0 }}><span className="row wrap" style={{ gap: 10, alignItems: 'center' }}><span style={{ flex: 1, minWidth: 220 }}><b>{(meta!.settings as any).wizard === 'started' ? `Pick up where you left off with ${AGENT}.` : `Faster: describe the company to ${AGENT}.`}</b> <span className="mute">It asks questions, reads your lists and drafts each part for you to check before anything is added.</span></span><a className="btn sm ghost" href="/setup">{(meta!.settings as any).wizard === 'started' ? 'Continue setup' : `Open ${AGENT}`}</a></span></div>
+      {!localAi(meta) && <div className="sheet-b small" style={{ paddingBottom: 0 }}><span className="row wrap" style={{ gap: 10, alignItems: 'center' }}><span style={{ flex: 1, minWidth: 220 }}><b>{(meta!.settings as any).wizard === 'started' ? `Pick up where you left off with ${AGENT}.` : `Faster: describe the company to ${AGENT}.`}</b> <span className="mute">It asks questions, reads your lists and drafts each part for you to check before anything is added.</span></span><a className="btn sm ghost" href="/setup">{(meta!.settings as any).wizard === 'started' ? 'Continue setup' : `Open ${AGENT}`}</a></span></div>}
       <ol className="setup-steps">{d.steps.map((s: any) => (
         <li key={s.key} className={s.done ? 'done' : s === next ? 'next' : ''}>
           <button className="setup-step" onClick={() => go(s.to)} aria-label={`${s.label}${s.done ? ', done' : ''}`}>

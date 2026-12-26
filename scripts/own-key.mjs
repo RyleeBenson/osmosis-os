@@ -3,6 +3,7 @@
 // It starts the server itself, and stands in for OpenAI and Anthropic on this computer: the stand-ins take the requests
 // their API pages describe, refuse what those refuse, and answer in the same shapes. A guard inside the server writes down
 // every address it tries to reach and lets it reach only this computer, so "nothing goes anywhere else" is seen, not assumed.
+// The last part does the same for a model on your own computer (OLLAMA_MODEL), with a stand-in for Ollama.
 import fs from 'node:fs';
 import os from 'node:os';
 import http from 'node:http';
@@ -45,10 +46,21 @@ function anthropic(b, tools) {
   const content = !tools.includes('answer') ? [{ type: 'text', text: 'Yes.' }] : result || !tools.includes(LOOKUP) ? [say('answer', answer(JSON.stringify(result ?? '')))] : [say(LOOKUP, {})];
   return { id: `msg_${calls.length}`, type: 'message', role: 'assistant', model: b.model, content, stop_reason: content[0].type === 'tool_use' ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 40, output_tokens: 12, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } };
 }
+/** Ollama, as docs.ollama.com/api describes /api/show and /api/chat. */
+const local = { model: 'standin:4b', mode: 'good', asked: [] };
+function ollama(url, b) {
+  if (local.mode === 'missing' || b.model !== local.model) return [404, { error: `model '${b.model}' not found` }];
+  if (url === '/api/show') return [200, { capabilities: ['completion', 'tools'] }];
+  const tools = (b.tools ?? []).map(t => t.function?.name), found = b.messages.find(m => m.role === 'tool'); local.asked.push({ tools, size: JSON.stringify(b).length });
+  if (b.stream !== false || b.truncate !== false || !b.options?.num_ctx || b.messages[0]?.role !== 'system') return [400, { error: 'not asked the way it should be' }];
+  const call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
+  return [200, { model: b.model, message: found || !tools.includes(LOOKUP) ? call('answer', answer(found?.content ?? '')) : call(LOOKUP, {}), done: true, done_reason: 'stop', prompt_eval_count: 40, eval_count: 12 }];
+}
 const standin = http.createServer(async (req, res) => {
   let text = ''; for await (const x of req) text += x;
   const who = req.url === '/v1/responses' ? 'openai' : req.url === '/v1/messages' ? 'anthropic' : '';
   const send = (status, j) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); };
+  if (/^\/api\/(show|chat)$/.test(req.url ?? '') && req.method === 'POST') { const [status, j] = ollama(req.url, JSON.parse(text)); if (status === 400) bad.push(`ollama: ${j.error}`); return send(status, j); }
   if (!who || req.method !== 'POST') { bad.push(`${req.method} ${req.url}`); return send(404, {}); }
   const b = JSON.parse(text), key = who === 'openai' ? String(req.headers.authorization ?? '').replace(/^Bearer /, '') : String(req.headers['x-api-key'] ?? ''), tools = (b.tools ?? []).map(t => t.name);
   calls.push({ who, model: b.model, key: key === KEYS[who], ask: tools.includes('answer') });
@@ -174,8 +186,23 @@ try {
   await card.getByRole('button', { name: 'Cancel' }).click(); await card.getByRole('button', { name: 'Remove key' }).click(); await card.getByRole('group').getByRole('button', { name: 'Remove key' }).click();
   await card.getByText('Off', { exact: true }).waitFor({ timeout: 15_000 }).catch(() => {});
   ok('Remove key takes it out of the database', (await row()).key_sealed === '');
+
+  // A model on your own computer. The shared key is set as well, and must stay out of it.
+  await stop(); await start({ OLLAMA_MODEL: local.model, OLLAMA_URL: STANDIN, AI_KEY: 'shared-key-of-this-server', AI_ENDPOINT: 'https://shared.example.com', AI_OPENAI_ENDPOINT: 'https://shared-openai.example.com' });
+  await page.goto(`${BASE}/home`); await settings(); const text = (await card.innerText()).replace(/\s+/g, ' ');
+  ok('your own computer: Settings says which model, and what it can’t do', /\bOn\b/.test(text) && text.includes(local.model) && text.includes('wrong more often') && text.includes('can’t go online'), text.slice(0, 160)); await shot('local-on');
+  const n = calls.length, a = await ask('Which customers do we have?');
+  ok('your own computer: Ask answers from the company’s own records', a.includes(HEAD) && a.includes('Harbour Bakery'), a.slice(0, 120)); await shot('local-answer');
+  ok('your own computer: the answer says which model wrote it', a.includes('Harbour Bakery') && (await panel.innerText()).includes(`Answered by ${local.model}`));
+  ok('your own computer: it is given a few lookups and nothing that changes, builds or goes online', local.asked.length > 1 && local.asked.every(x => x.tools.length <= 10 && !x.tools.some(t => /^(propose|plan|web|look_at|use|outside|show|suggest|check)_/.test(t))), local.asked[0]?.tools.join(' '));
+  ok('your own computer: the question is small enough for one', local.asked[0]?.size < 20_000, `${local.asked[0]?.size} letters`);
+  local.mode = 'missing'; const gone = await ask('Which customers do we have now?');
+  ok('your own computer: a model that isn’t there says how to get it', gone.includes(`ollama pull ${local.model}`), gone);
+  await settings(); ok('your own computer: Settings says so too', (await card.innerText()).includes(`ollama pull ${local.model}`)); await shot('local-missing'); local.mode = 'good';
+  ok('your own computer: nothing went anywhere else, or to a maker', went().join() === new URL(STANDIN).host && calls.length === n, went().join(', '));
+  ok('your own computer: it was asked the way Ollama’s pages say', !bad.length, bad.join(' | '));
 } catch (e) { ok('ran to the end', false, e.message.split('\n')[0]); await shot('stopped-here'); console.log(fs.readFileSync(LOG, 'utf8').slice(-2000)); }
 await browser.close(); await db.end(); await stop(); standin.close();
 if (!failed) fs.rmSync(dir, { recursive: true, force: true }); else console.log(`Kept: ${dir}`);
-console.log(failed ? `\n${failed} failed` : '\nYour own key works, and stays between you and its maker.');
+console.log(failed ? `\n${failed} failed` : '\nYour own key works, and stays between you and its maker. So does a model on your own computer.');
 process.exit(failed ? 1 : 0);

@@ -11,7 +11,7 @@ import { ImportPanel } from './Import';
 import { askNext } from '../ask';
 import { signInWindow } from '../linkin';
 import { ow, useMeta } from '../ops';
-import { noAi } from '../aikey';
+import { localAi, noAi } from '../aikey';
 import { hasDesk } from '../computers';
 import { fromInput, fromDrop, fromComputer, fromDesk, readComputer, onComputer, dropEntries, hasFolder, FolderReview, FolderProgress, type Folder, type Step } from '../folder';
 import { AGENT, PRODUCT } from '../../../worker/src/brand';
@@ -63,7 +63,7 @@ const openFile = async (f: File): Promise<{ name: string; text?: string; data?: 
 
 export function SetupStart({ company, onPick }: { company: string; onPick: (c: string) => Promise<void> }) {
   const [busy, setBusy] = useState('');
-  const { meta } = useMeta(), off = noAi(meta);
+  const { meta } = useMeta(), off = noAi(meta) || localAi(meta);   // a small model on their own computer answers questions, but gets a whole setup wrong
   const pick = async (c: string) => { setBusy(c); try { await onPick(c); } catch (e: any) { toastErr(e.message); setBusy(''); } };
   return (
     <div className="wz-start">
