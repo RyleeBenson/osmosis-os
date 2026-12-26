@@ -294,7 +294,10 @@ export async function ollamaCall(
   let payload: Record<string, unknown>;
   try { payload = toOllama(model, body, opts); } catch (e) { return { ok: false, status: 422, text: (e as Error).message }; }
   try {
-    const r = await localRequest(`${endpoint.replace(/\/+$/, '')}/api/chat`, payload, opts.timeoutMs ?? 15 * 60_000);
+    const send = (what: unknown) => localRequest(`${endpoint.replace(/\/+$/, '')}/api/chat`, what, opts.timeoutMs ?? 15 * 60_000);
+    let r = await send(payload);
+    // A small model now and then leaves a bracket out of a long answer, and Ollama turns the whole reply down. Once more, in plain words.
+    if (r.status === 500 && /call to tool|tool call|JSON arguments/i.test(r.text)) r = await send({ ...payload, messages: [...(payload.messages as unknown[]), { role: 'user', content: 'That call could not be read. Write the finished answer as plain text now, one short line for each thing, without calling a tool.' }] });
     if (r.status !== 200) return { ok: false, status: r.status, text: r.text };
     return { ok: true, reply: fromOllama(model, JSON.parse(r.text)) };
   } catch (e) {

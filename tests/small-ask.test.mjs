@@ -23,6 +23,8 @@ for (const [question, want] of [
   ['Who is working today?', 'day_sheets'],
   ['Which jobs lost money?', 'profit'],
   ['Who called today?', 'calls'],
+  ['What did we pay Northgate Tire in October?', 'supplier_costs'],
+  ['Who is our biggest supplier?', 'supplier_costs'],
 ]) test(`"${question}" is offered ${want}`, () => {
   const got = S.pickLookups(question, all, S.plainly(S.GUIDE), ['business_today', 'search_records']).map(t => t.name);
   assert.ok(got.includes(want), got.join(' ')); assert.ok(got.length <= S.SMALL.lookups);
@@ -49,4 +51,23 @@ test('the days a question names are worked out for it', () => {
 test('asked to make something, the app says no itself; a list of records is still a question', () => {
   for (const q of ['Build me a dashboard of overdue invoices', 'Can you make a rental calculator?', 'Create a booking form for customers', 'add a screen for calibrations']) assert.ok(S.asksToMake(q), q);
   for (const q of ['Make a list of who owes us money', 'Which tools are out?', 'What did we make last month?', 'Who makes the load cells we use?', 'Add up the unpaid invoices']) assert.ok(!S.asksToMake(q), q);
+});
+
+test('its lines become the table the answer card draws', () => {
+  assert.deepEqual(S.linesToTable({ headline: 'Two jobs.', columns: 'Job | Customer', lines: ['J-1 | Acme', '- J-2 | Birch |'] }), { headline: 'Two jobs.', table: { columns: ['Job', 'Customer'], rows: [['J-1', 'Acme'], ['J-2', 'Birch']] } });
+  assert.deepEqual(S.linesToTable({ headline: 'x', lines: ['One thing', 'Another | with more'] }).table, { columns: ['What', ' '], rows: [['One thing', ''], ['Another', 'with more']] });
+  assert.deepEqual(S.linesToTable({ headline: 'x', lines: [] }), { headline: 'x' });
+});
+
+test('a month in the question comes with its first and last day, and how far ahead that is', () => {
+  assert.match(S.datesSaid('What expires in January?', '2026-12-26'), /January = 2027-01-01 to 2027-01-31 \(a lookup that takes days ahead needs 37\)/);
+  assert.match(S.datesSaid('What was our revenue in October?', '2026-12-26'), /October = 2026-10-01 to 2026-10-31\./);
+  assert.match(S.datesSaid('How much did they spend last month?', '2026-12-26'), /November = 2026-11-01 to 2026-11-30/);
+});
+test('a card written out as text is read as the card', () => {
+  const x = S.linesToTable(S.writtenOut('headline: We brought in $55,694 last week.\nlines:\nRidgeview | 11557\nCopperline | 10324\ncolumns: Customer | Amount\nbody: Before tax.'));
+  assert.equal(x.headline, 'We brought in $55,694 last week.'); assert.equal(x.body, 'Before tax.');
+  assert.deepEqual(x.table, { columns: ['Customer', 'Amount'], rows: [['Ridgeview', '11557'], ['Copperline', '10324']] });
+  assert.equal(S.writtenOut('**headline**: Two trucks are free.').headline, 'Two trucks are free.');
+  assert.equal(S.writtenOut('Copperline owes $72,680.15.'), null);
 });

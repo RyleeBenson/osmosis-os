@@ -135,3 +135,15 @@ test('ollamaCall says what went wrong: nobody there, too slow, a PDF', async () 
   const pdf = await M.ollamaCall('http://127.0.0.1:9', 'x', { messages: [{ role: 'user', content: [{ type: 'document', source: { type: 'base64', data: 'AA' } }] }] });
   assert.equal(pdf.status, 422); assert.match(pdf.text, /PDF/);
 });
+
+test('a call Ollama could not read is asked for once more, as plain text; other failures are not', async () => {
+  const asked = []; let says = [];
+  const broken = http.createServer((req, res) => { let b = ''; req.on('data', x => b += x); req.on('end', () => { asked.push(JSON.parse(b)); const [status, body] = says.shift(); res.statusCode = status; res.end(JSON.stringify(body)); }); });
+  await new Promise(r => broken.listen(0, '127.0.0.1', r)); const at = `http://127.0.0.1:${broken.address().port}`, ask = { messages: [{ role: 'user', content: 'hi' }] };
+  says = [[500, { error: 'error parsing tool call: invalid JSON' }], [200, { message: { content: 'Three trucks are free.' }, done_reason: 'stop' }]];
+  const r = await M.ollamaCall(at, 'gemma4:e4b', ask);
+  assert.equal(r.ok, true); assert.equal(asked.length, 2); assert.match(asked[1].messages.at(-1).content, /plain text/);
+  says = [[500, { error: 'out of memory' }]];
+  assert.equal((await M.ollamaCall(at, 'gemma4:e4b', ask)).status, 500); assert.equal(asked.length, 3);
+  broken.closeAllConnections(); broken.close();
+});

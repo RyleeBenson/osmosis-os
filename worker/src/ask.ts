@@ -19,7 +19,9 @@ import { INTERNAL_HEADER, INTERNAL_TOKEN } from './internal';
 import type { User } from './env';
 import { AI_BUSY, claude, newMeter, cacheable, type AiModel } from './ai';
 import { fromHere, isKeyTrouble, localAi } from './company-ai';
-import { asksToMake, datesSaid, needsSums, NOT_SMALL, pickLookups, plainly, room, SMALL, SMALL_ANSWER, smallSystem, words } from './small-ask';
+import { asksToMake, datesSaid, linesToTable, writtenOut, needsSums, NOT_SMALL, pickLookups, plainly, room, SMALL, SMALL_ANSWER, smallSystem, words } from './small-ask';
+import { serviceState } from './ops/rules';
+import { saidNames, sansUncalled, saysNone, saysNotFound, unbacked, UNCONFIRMED, type Read } from './backing';
 import { myComputer } from './ops/computers';
 import { isSandboxUser } from './sandbox';
 import { isGuest } from './guest';
@@ -47,6 +49,8 @@ const INTERNAL = ['owner', 'dispatcher', 'office'];
 const day = { type: 'string', description: 'YYYY-MM-DD' };
 const plus = (d: string, n: number) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const daysLate = (due: string, today: string) => Math.round((Date.parse(today) - Date.parse(due)) / 864e5);
+/** How many there are of each thing, said first: a small model counted 11, 12 and then 14 people in a list of 16 (2026-12-26). */
+const counted = (o: any) => { const all = !o || typeof o !== 'object' ? [] : Array.isArray(o) ? [`${o.length} in all`] : Object.entries(o).filter(([, v]) => Array.isArray(v) && v.length > 1).slice(0, 6).map(([k, v]) => `${(v as any[]).length} ${k.replace(/_/g, ' ')}`); return all.length ? `(Counted for you: ${all.join(', ')}.) ` : ''; };
 // A long result is cut between items, never inside one: half a number reads as another number.
 const cut = (o: unknown, n = 24_000) => {
   const s = JSON.stringify(o); if (!s || s.length <= n) return s;
@@ -69,7 +73,8 @@ const TOOLS: Tool[] = [
   { area: 'fleet', name: 'availability', description: 'Availability for a range of days (up to 62): per vehicle or piece of equipment, per day: free / part day / booked / shop / service due / out of service, plus a daily summary. Only what is on the board: whether something the company rents out is free is in rentals, with from and to.', input_schema: { type: 'object', properties: { from: day, days: { type: 'number' } } }, roles: ALL, path: a => `/api/ops/availability?from=${a.from ?? ''}&days=${Math.min(92, a.days ?? 7)}`.replace('from=&', ''), link: () => '/fleet',
     compact: d => ({ dates: d.dates, summary: d.summary, units: d.units.map((u: any) => ({ id: u.id, unit: u.unit_no, kind: kindWord(u.unit_kind), type: u.type, location: u.yard, days: u.days.map((x: any) => `${x.date.slice(5)}:${x.state}${x.reason ? `(${x.reason})` : ''}${x.booked ? ` ${x.booked}h` : ''}`) })) }) },
   { area: 'fleet', name: 'unit', description: 'One vehicle or piece of equipment by id or by its own number: details, service and inspection dates, next bookings, utilization, recent history.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }, roles: ALL, path: a => `/api/ops/units/${encodeURIComponent(a.id)}`, link: a => `/fleet/${encodeURIComponent(a.id)}`,
-    compact: d => ({ unit: plainFacts(d.unit), upcoming: d.upcoming.slice(0, 15), stats: d.stats, history: d.timeline.slice(0, 15).map((e: any) => `${e.at.slice(0, 10)} ${e.title}`) }) },
+    // A service can be overdue by distance or hours while its date is still ahead, and that isn't a column (2026-12-26).
+    compact: (d: any) => ({ unit: plainFacts(d.unit), service_now: (x => x.blocked ? `OVERDUE for service: ${x.blocked}` : x.warn ?? 'not due yet')(serviceState(d.unit, d.today ?? new Date().toISOString().slice(0, 10))), upcoming: d.upcoming.slice(0, 15), stats: d.stats, history: d.timeline.slice(0, 15).map((e: any) => `${e.at.slice(0, 10)} ${e.title}`) }) },
   { area: 'people', name: 'people', description: 'Everyone who works here: position, licence, certificates with their expiry dates, and time off.', input_schema: { type: 'object', properties: {} }, roles: INTERNAL, path: () => '/api/ops/people', link: () => '/people',
     compact: d => d.people.map((p: any) => ({ id: p.id, name: p.name, position: p.position, location: p.yard || undefined, licence: p.licence_class ? `${p.licence_class}${p.air_brake ? 'Q' : ''}` : null, licence_expires: p.licence_expiry ? `${p.licence_expiry} (${dueOf(p.licence_expiry, d.today)})` : 'no date entered', status: p.status, certificates: p.certs.map((c: any) => `${c.name}${c.expires ? ' exp ' + c.expires : ''}`), off: p.off.map((o: any) => `${o.start_date}..${o.end_date} ${o.reason}`) })) },
   { area: 'people', name: 'person', description: 'One employee by id: certificates, what they are qualified for, time off, upcoming bookings, hours last 7 days.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }, roles: INTERNAL, path: a => `/api/ops/people/${encodeURIComponent(a.id)}`, link: a => `/people/${encodeURIComponent(a.id)}`,
@@ -115,7 +120,9 @@ const TOOLS: Tool[] = [
     compact: d => ({ stats: d.stats, messages: d.messages.slice(0, 40).map((m: any) => ({ when: m.received_at, from: m.from_name, subject: m.subject, category: m.category, urgency: m.urgency, customer: m.customer, job: m.job_number, summary: m.summary, action: m.action, amount: m.amount, handled: m.state === 'done' })) }) },
   { area: 'spend', name: 'spend', description: 'Company card and fuel charges for the last 30 days: totals, by person, by vehicle, by job, and flagged charges with the reason.', input_schema: { type: 'object', properties: { from: day, to: day } }, roles: ['owner', 'office'], path: a => `/api/ops/connect/spend${a.from ? `?from=${a.from}&to=${a.to ?? ''}` : ''}`, link: () => '/spend',
     compact: d => ({ from: d.from, to: d.to, totals: d.totals, byPerson: d.byPerson.slice(0, 15), byUnit: d.byUnit.slice(0, 15), byJob: d.byJob.slice(0, 12), flagged: d.transactions.filter((x: any) => x.flags.length).map((x: any) => ({ when: x.posted_at, person: x.person ?? x.cardholder, unit: x.unit_no, merchant: x.merchant, amount: x.amount, litres: x.litres, flags: x.flags, review: x.review })) }) },
-  { area: 'billing', name: 'billing', description: 'What was billed for a date range (default this month), optionally for one customer (name or id): totals written up on work orders, invoiced, paid and outstanding (tax included); by customer; by line item (hours, materials, fees); each invoice and work order. Lists invoices by the date they were issued, so give from/to for the period asked (it covers this month only when you leave them out). Use for "what did we bill X last month", "how many hours did we bill". For money still owed use receivables. For work orders themselves (the first, the newest, the largest, how many) use work_orders.', input_schema: { type: 'object', properties: { from: day, to: day, customer: { type: 'string', description: 'Customer name or id' } } }, roles: ['owner', 'office'], path: a => `/api/ops/tickets/summary?from=${a.from ?? ''}&to=${a.to ?? ''}&customer=${encodeURIComponent(a.customer ?? '')}`, link: () => '/invoices' },
+  { area: 'billing', name: 'billing', description: 'What was billed for a date range (default this month), optionally for one customer (name or id): totals written up on work orders, invoiced, paid and outstanding (tax included); by customer; by line item (hours, materials, fees); each invoice and work order. Lists invoices by the date they were issued, so give from/to for the period asked (it covers this month only when you leave them out). Use for "what did we bill X last month", "how many hours did we bill". For money still owed use receivables. For work orders themselves (the first, the newest, the largest, how many) use work_orders.', input_schema: { type: 'object', properties: { from: day, to: day, customer: { type: 'string', description: 'Customer name or id' } } }, roles: ['owner', 'office'], path: a => `/api/ops/tickets/summary?from=${a.from ?? ''}&to=${a.to ?? ''}&customer=${encodeURIComponent(a.customer ?? '')}`, link: () => '/invoices',
+    // Two different sums were both called "invoiced", and the wrong one was given as what was billed (2026-12-26).
+    compact: d => ({ ...d, totals: { billed_in_range_invoices_issued: d.totals?.invoiced_in_range, of_that_paid: d.totals?.paid, of_that_still_owed: d.totals?.outstanding, work_done_in_range: d.totals?.ticketed }, by_customer: (d.by_customer ?? []).map(({ ticketed, invoiced, ...x }: any) => ({ ...x, work_done_in_range: ticketed, of_that_work_invoiced_so_far: invoiced })) }) },
   { area: 'billing', name: 'unbilled', description: 'Finished work nobody has written up for billing yet, with its estimated value at price-book rates.', input_schema: { type: 'object', properties: {} }, roles: ['owner', 'office', 'dispatcher'], path: () => '/api/ops/tickets/unbilled', link: () => '/tickets' },
   { area: 'billing', name: 'work_orders', description: 'Work orders (the record of finished work a customer approves) with status (draft, waiting on customer, customer approved, ready to invoice, disputed, invoiced), totals, PO, and automatic flags (hours differ from the board, rate changed). Hands-on staff see only their own.', input_schema: { type: 'object', properties: { status: { type: 'string' } } }, roles: ALL, path: a => `/api/ops/tickets${a.status ? `?status=${encodeURIComponent(a.status)}` : ''}`, link: () => '/tickets' },
   { area: 'safety', name: 'safety_today', description: 'Safety right now: who is out travelling or on site and anyone overdue checking in, people at work today with no safety check, open near misses and incidents, open corrective actions, how often safety checks get done (30 days) and days since the last recordable incident.', input_schema: { type: 'object', properties: {} }, roles: ['owner', 'office', 'dispatcher'], path: () => '/api/ops/safety/facts', link: () => '/safety' },
@@ -205,7 +212,10 @@ const TOOLS: Tool[] = [
   { area: 'sales', name: 'price_book', description: 'What the company charges: every item in its own price book with code, rate and unit, and the special rates a customer has. Use before pricing a quote or invoice, and for "what do we charge for a site visit". Not supplier prices (price_sheets).', input_schema: { type: 'object', properties: { customer: { type: 'string', description: 'a customer name, for their special rates (optional)' } } }, roles: ['owner', 'office', 'sales', 'dispatcher', 'manager'], path: () => '/api/ops/prices', link: () => '/prices',
     compact: (d, a) => { const who = String(a?.customer ?? '').trim().toLowerCase(); return { items: (d.items ?? []).filter((i: any) => i.active !== 0 && (!i.customer || (who && String(i.customer).toLowerCase().includes(who)))).slice(0, 150).map((i: any) => ({ code: i.code, item: i.label, rate: i.rate, per: i.uom, customer: i.customer || undefined, unit_type: i.unit_type || undefined })) }; } },
   { area: 'sales', name: 'quote_costs', description: `What the company\'s own people, vehicles and equipment cost, for working out the margin on a quote or estimate: average wage an hour with burden, and for each type of vehicle or equipment the people it takes and what it costs a day. These are the wages and equipment costs already in ${PRODUCT}. The quote page and the Confirm card work out cost and margin for each option from them by themselves.`, input_schema: { type: 'object', properties: {} }, roles: ['owner', 'office'], path: () => '/api/ops/quotes/costs/basis', link: () => '/quotes' },
-  { area: 'spend', name: 'supplier_costs', description: 'Supplier invoices and receipts filed from Capture (materials, parts, fuel, repairs, rentals, other) with vendor, date, tax, total, vehicle and job.', input_schema: { type: 'object', properties: {} }, roles: ['owner', 'office'], path: () => '/api/ops/capture/costs', link: () => '/costs' },
+  { area: 'spend', name: 'supplier_costs', description: 'Supplier invoices and receipts filed from Capture (materials, parts, fuel, repairs, rentals, other) with vendor, date, tax, total, vehicle and job.', input_schema: { type: 'object', properties: {} }, roles: ['owner', 'office'], path: () => '/api/ops/capture/costs', link: () => '/costs',
+    // Added up here: from single receipts alone, the biggest supplier was named wrong (2026-12-26).
+    compact: d => { const costs: any[] = d.costs ?? [], by = (k: string) => { const m = new Map<string, { total: number; receipts: number }>(); for (const x of costs) { const n = String(x[k] || 'not said'), r = m.get(n) ?? { total: 0, receipts: 0 }; r.total += Number(x.total) || 0; r.receipts++; m.set(n, r); } return [...m].map(([name, r]) => ({ [k]: name, total: Math.round(r.total * 100) / 100, receipts: r.receipts })).sort((a: any, b: any) => b.total - a.total).slice(0, 30); }, days = costs.map(x => String(x.cost_date ?? '')).filter(Boolean).sort();
+      return { ...d, from: days[0], to: days[days.length - 1], amounts_include_tax: true, by_supplier: by('vendor'), by_category: by('category'), costs: undefined, receipts: costs.map(x => ({ vendor: x.vendor, date: x.cost_date, category: x.category, total: x.total, unit: x.unit_no ?? undefined, job: x.job_number ?? undefined, what: x.description || undefined })) }; } },
   { area: 'field', name: 'field_today', description: 'Today from people\'s phones: how many clocked in, clock taps far from the booked place, equipment checked out (who has it, which job), equipment reported broken, items at or below their minimum stock, and day reports waiting to be checked or shared.', input_schema: { type: 'object', properties: {} }, roles: ['owner', 'office', 'dispatcher'], path: () => '/api/ops/field/facts', link: () => '/stock' },
   { area: 'field', name: 'job_story', description: 'Everything recorded on one job in time order (job id like j-24202 or number like J-24202): bookings and status changes, phone clock taps on site, photos with captions, tags scanned, the job log (arrived, who they spoke to, readings, files sent, notes for the next people), safety checks, work orders and signatures, invoices (owner and office only), comments. Each entry has an id; cite them.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }, roles: ['owner', 'office', 'dispatcher', 'field', 'supervisor', 'sales', 'manager'], path: a => `/api/ops/field/jobs/${encodeURIComponent(a.id)}/story`, link: a => `/jobs/${encodeURIComponent(a.id)}`, compact: d => ({ job: d.job, entries: (d.entries ?? []).slice(-120).map((e: any) => ({ id: e.id, local: e.local, cat: e.cat, title: e.title, body: e.body })), reports: d.reports }) },
   { area: 'field', name: 'equipment', description: 'Labelled equipment (QR/NFC tags): vehicles, trailers, cameras, tools, monitors, lockboxes, bins and storage places, with status (in, out, problem), who has it, on which job, since when.', input_schema: { type: 'object', properties: {} }, roles: ['owner', 'office', 'dispatcher', 'field', 'sales'], path: () => '/api/ops/field/assets', link: () => '/stock', compact: d => ({ assets: (d.assets ?? []).map((a: any) => ({ name: a.name, kind: a.kind, status: a.status, holder: a.holder, job: a.job_number, out_at: a.out_at, notes: a.notes, home: a.home })) }) },
@@ -519,7 +529,10 @@ export function registerAsk(app: Hono<any>) {
     const rented = role !== 'customer' && allowed.some(t => t.name === 'rentals') ? await call('/api/ops/rentals/names').catch(() => null) : null;
     const rents: string[] = (rented?.names ?? [] as any[]).map((x: any) => String(x ?? '').replace(/[\s"<>]+/g, ' ').trim().slice(0, 60)).filter(Boolean);
     const asks = [q, ...(history ?? []).slice(-1).map(h => String(h?.q ?? ''))].join(' ');   // a follow-up ("and last month?") needs what came before it
-    const tools = small ? pickLookups([asks, ...(named(asks, mine) ? ['own_categories'] : []), ...(named(asks, rents) ? ['rentals'] : [])].join(' '), allowed.filter(t => !NOT_SMALL.includes(t.name)), plainly(GUIDE), ['business_today', 'search_records']) : allowed;
+    // The names in it, however they are typed. Asked what somebody is doing on a day, it was only offered the list of employees (2026-12-26).
+    const known: string[] = small ? (await Promise.all(['customers', 'people'].map(n => allowed.some(t => t.name === n) ? call(TOOLS.find(t => t.name === n)!.path!({})).catch(() => null) : null))).flatMap((d: any) => (Array.isArray(d) ? d : d?.customers ?? d?.people ?? []).map((x: any) => String(x?.name ?? ''))).filter(Boolean) : [];
+    const doing = small && saidNames(asks, known).length > 0 && /\b(doing|working?|works|busy|free|booked|scheduled?|where|on)\b/i.test(asks) && !!datesSaid(asks, today);
+    const tools = small ? pickLookups([asks, ...(doing ? ['day sheets'] : []), ...(named(asks, mine) ? ['own_categories'] : []), ...(named(asks, rents) ? ['rentals'] : [])].join(' '), allowed.filter(t => !NOT_SMALL.includes(t.name)), plainly(GUIDE), ['business_today', 'search_records']) : allowed;
     const canCheckIn = !small && via !== 'alert' && !agent && !meta.viewing && !!meta.personId && role !== 'customer' && policy.areas.includes('field');
     const listy = !!changeDef && /^- add_list:/m.test(String(changeDef.description ?? ''));
     const links = leads && !meta.viewing && !via && role !== 'customer' && !isGuest(user) && policy.enabled ? await askLinks(c.env, meta.company.id, meta.role, user.id) : [];
@@ -595,12 +608,39 @@ ${sent.any ? `- The asker sent ${sent.label} with the question: what is in front
     let pronounsFixed = false, dead = false, blanked = false, figuresBack = 0;
     /** Everything an answer states in words and figures, and in its table. */
     const statedIn = (x: any) => [x?.headline, x?.body, x?.caveat, ...(Array.isArray(x?.figures) ? x.figures : []).map((f: any) => `${f?.label ?? ''}: ${f?.value ?? ''}`)].map(v => typeof v === 'string' ? v : JSON.stringify(v ?? '')), cellsIn = (x: any) => (Array.isArray(x?.table?.rows) ? x.table.rows : []).flat().map(String);
+    const linesIn = (x: any) => [String(x?.body ?? ''), ...(Array.isArray(x?.table?.rows) ? x.table.rows : []).map((r: unknown) => Array.isArray(r) ? r.join(' | ') : String(r))];
     const figuresWrong = (inp: any): string => {
       const x = untangle(inp), stray = strayAmounts([...statedIn(x), ...cellsIn(x)].join('\n'), read());
       if (stray.length) return `Not shown: ${stray.slice(0, 8).join(', ')} ${stray.length === 1 ? 'is' : 'are'} not in anything you looked up. Get ${stray.length === 1 ? 'it' : 'them'} from work_out (list with sums, or math), or copy the right figure from the evidence, then call answer again. Leave out a figure you can't get.`;
       const lists = evidence.filter(e => e.tool === 'own_categories').length, worked = evidence.some(e => e.tool === 'work_out');
       if (lists && !worked && (/\bhow (many|much)\b/i.test(q) || statedIn(x).some(saysTotal))) return 'Not shown: this gives a count or a total over their own list that you added up yourself. Call work_out on that list for every count and total in the answer, then answer again with what it returns.';
       return '';
+    };
+    // A small model says a wrong thing as surely as a right one, so its answer is held against the records themselves (backing.ts).
+    // Sent back with the reason up to twice; still not backed, the person is told so instead of reading it (below the loop).
+    const reads: Read[] = []; let unsure = 0, triedMore = false;
+    const notBacked = (head: unknown, rest: string[] = []) => {
+      const [first = '', ...more] = String(head ?? '').split(/\n+|(?<=[a-z)\d][.!?])\s+(?=[A-Z])/).filter(Boolean);   // an answer written as plain text: what it says first is its headline
+      return small ? unbacked({ question: asks, names: known, today }, first, [...more, ...rest], reads) : '';
+    };
+    /** What to tell it when an answer isn't backed, or when it gave up after looking in one place. */
+    const lookAgain = (head: unknown, rest: string[]): string => {
+      const why = unsure < 2 ? notBacked(head, rest) : '';
+      if (why) { unsure++; return `Not shown to the person: ${why}. Look again if you need to, then answer. If the records don't hold it, say you couldn't find it.`; }
+      const other = tools.map(t => t.name).filter(n => !reads.some(x => x.tool === n));
+      if (small && !triedMore && saysNone(String(head ?? '')) && other.length) { triedMore = true; return `You only looked at ${reads.map(x => x.tool).join(', ')}. These are left: ${other.join(', ')}. If one of them could hold the answer, call it now. If none could, give the same answer again.`; }
+      return '';
+    };
+    /**
+     * It answered without looking anything up. Told so, a small model repeated "I looked at the contacts tool" three times over
+     * (2026-12-26), so what it said is taken back and the question goes to it fresh, with the lookup to start from named.
+     */
+    let fresh = 0;
+    const startOver = (): boolean => {
+      if (reads.length || !tools[fresh] || messages.at(-1)?.role !== 'assistant') return false;
+      messages.pop();
+      messages[messages.length - 1] = { role: 'user', content: `${asked}\n\n(Nothing has been looked up yet. Start by calling ${tools[fresh++].name}.)` };
+      return true;
     };
     let mapSpec: ViewSpec | null = null; // the last layer the AI drew (draw_on_map), for the site map to show
     // Bookings the AI proposed (propose_booking), each with its rule check; the answer shows Book it on each. Latest per job and unit.
@@ -814,6 +854,7 @@ ${sent.any ? `- The asker sent ${sent.label} with the question: what is in front
         // back: it would say "saved" or "ready" about nothing. Do the thing first and have it answered again (seen 2026-12-16).
         const acts = r.content.some((x: any) => x.type === 'tool_use' && ['check_in', 'propose_alert', 'propose_page', 'propose_view', 'propose_calculator', 'plan_tool', 'propose_change', 'propose_booking', 'web_lookup', 'web_prices', 'suggest_service', 'show_connections', 'use_computer', 'outside_how', 'outside_look', 'outside_change'].includes(x.name));
         const done = acts ? null : r.content.find((x: any) => x.type === 'tool_use' && x.name === 'answer');
+        if (done && small) done.input = linesToTable(done.input);
         if (done && !filled(done.input)) {
           if (blanked) break;   // blank twice: answered below from what was read, or a plain message
           blanked = true;
@@ -823,7 +864,9 @@ ${sent.any ? `- The asker sent ${sent.label} with the question: what is in front
         if (done) {
           // Haiku sometimes packs every part into the headline with tags (</headline><body>…). Send it back once.
           const bad = (x: unknown) => /<\/?(headline|body|figures|caveat|next_steps|parameter)\b/.test(JSON.stringify(x ?? ''));
-          if ((bad(done.input) || String(done.input?.headline ?? '').length > 400) && !retried) {
+          // A small model that lists everything in the headline as well as in the table: the list is kept once, in the table.
+          if (small && String(done.input?.headline ?? '').length > 240 && (done.input.table?.rows?.length ?? 0) > 2 && String(done.input.headline).indexOf(':') > 10) done.input.headline = `${String(done.input.headline).split(':')[0].trim()}.`;
+          if ((bad(done.input) || (!small && String(done.input?.headline ?? '').length > 400)) && !retried) {
             retried = true;
             messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: done.id, is_error: true, content: 'The answer was not filled in correctly: headline must be one plain sentence, and figures, table, body, caveat and next_steps each go in their own field as plain values, with no tags. Call answer again.' }] });
             continue;
@@ -839,10 +882,10 @@ ${sent.any ? `- The asker sent ${sent.label} with the question: what is in front
           const tableCited = (String(inp.table?.cite ?? '').match(/E\d+/g) ?? []).some(id => known.has(id));
           const promised = /\b(listed |shown |see )?below\b|\bthe following\b/i.test(`${inp.headline ?? ''} ${inp.body ?? ''}`);
           // A "which ..." question answered with a count and no list ("Nine jobs still need vehicles") doesn't answer it.
-          const which = /^\s*(which|list|show me)\b/i.test(q) && evidence.length > 0;
+          const which = !small && /^\s*(which|list|show me)\b/i.test(q) && evidence.length > 0;   // a small one would spend its next minute on it
           if (!retried && ((rows && !tableCited) || (!rows && (promised || which)))) {
             retried = true;
-            messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: done.id, is_error: true, content: rows ? 'The table has no citation, so it would be dropped. Give table.cite the evidence id(s) the rows came from (for example E1) and call answer again.' : `${promised ? 'The answer says the list is below, but there is no table.' : 'The question asks which ones, and the answer names no list.'} Put every one in table (columns and rows, up to 200 rows, with cite); if there are fewer than 3, name each one in the headline instead. Call answer again.` }] });
+            messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: done.id, is_error: true, content: rows ? 'The table has no citation, so it would be dropped. Give table.cite the evidence id(s) the rows came from (for example E1) and call answer again.' : `${promised ? 'The answer says the list is below, but there is no table.' : 'The question asks which ones, and the answer names no list.'} ${small ? 'Give each one its own line in lines, or name them in the headline.' : 'Put every one in table (columns and rows, up to 200 rows, with cite); if there are fewer than 3, name each one in the headline instead.'} Call answer again.` }] });
             continue;
           }
           // No one in the records has given pronouns, so an answer that says he or she about a person guessed them
@@ -876,6 +919,9 @@ ${sent.any ? `- The asker sent ${sent.label} with the question: what is in front
             messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: done.id, is_error: true, content: wrong }] });
             continue;
           }
+          const again = small && round < ROUNDS - 1 ? lookAgain(inp.headline, linesIn(inp)) : '';
+          if (again && startOver()) continue;
+          if (again) { messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: done.id, is_error: true, content: again }] }); continue; }
           card = filled(done.input) as Card; break;
         }
         const uses = r.content.filter((x: any) => x.type === 'tool_use');
@@ -884,9 +930,14 @@ ${sent.any ? `- The asker sent ${sent.label} with the question: what is in front
           if (goLook()) { answer = ''; messages.push({ role: 'user', content: GO_LOOK }); continue; }
           if (!answer && !blanked) { blanked = true; messages.pop(); continue; }   // nothing came back: the same question once more
           if (answer && r.stop_reason === 'max_tokens') answer += ' …';
+          const again = small && answer && round < ROUNDS - 1 ? lookAgain(answer, []) : '';
+          if (again && startOver()) { answer = ''; continue; }
+          if (again) { answer = ''; messages.push({ role: 'user', content: again }); continue; }
           // Small models often write the answer out instead of filling in the card. Its amounts are held to the same check.
           const stray = small && answer && !onlyByEye ? strayAmounts(answer, read()) : [];
           if (stray.length && !figuresBack && round < ROUNDS - 1) { figuresBack++; answer = ''; messages.push({ role: 'user', content: `Not shown: ${stray.slice(0, 8).join(', ')} ${stray.length === 1 ? 'is' : 'are'} not in anything you looked up. Write the answer again with only amounts copied from the lookups.` }); continue; }
+          const asCard = small ? writtenOut(answer) : null;
+          if (asCard) { card = filled(linesToTable(asCard)) as Card; answer = ''; break; }
           if (stray.length) answer += `\n\nNot checked against your records: ${stray.slice(0, 5).join(', ')}.`;
           break;
         }
@@ -906,9 +957,9 @@ ${sent.any ? `- The asker sent ${sent.label} with the question: what is in front
         const results = got.map(({ u, tool, raw, at, err }: any) => {
           if (err) { if (tool && tool !== WORK) /* a sum asked for again, done right the next time, is no step to show */ steps.push(tool === CHECKIN ? `Not saved: ${err.replace(/^Not saved: /, '')}` : [HOW, OLOOK].includes(tool) ? `${String(u.input?.tool ?? 'Linked tool').slice(0, 40)}: ${err.replace(/^Not available: /, '')}` : [CHANGE, OCHANGE, ALERT, PAGE, VIEW, CALC, BUILD].includes(tool) ? `${tool === BUILD ? 'Plan' : tool === ALERT ? 'Alert' : tool === PAGE ? 'Page' : tool === VIEW ? 'View' : tool === CALC ? 'Calculator' : 'Change'} not prepared: ${err.replace(/^Not prepared: /, '')}` : `${tool.name}: not available for this role`); return { type: 'tool_result', tool_use_id: u.id, content: err }; }
           const id = `E${evidence.length + 1}`;
-          const whole = tool.compact ? tool.compact(raw, u.input ?? {}) : raw, used = fits ? [...evidenceData.values()].reduce((n, x) => n + x.length, 0) : 0, data = fits ? cut(whole, Math.max(600, Math.min(fits.one, fits.all - used))) : cut(whole);
+          const whole = tool.compact ? tool.compact(raw, u.input ?? {}) : raw, used = fits ? [...evidenceData.values()].reduce((n, x) => n + x.length, 0) : 0, data = fits ? counted(whole) + cut(whole, Math.max(600, Math.min(fits.one, fits.all - used))) : cut(whole);
           evidence.push({ id, tool: tool.name, input: u.input, link: raw?.held ? undefined : tool === WORK ? raw.link : tool.name === 'own_categories' && raw?.categories?.length === 1 && raw.results?.[0]?.link ? String(raw.results[0].link).split('?')[0] : tool === WEB ? raw.sources[0]?.url : tool === LOOK ? raw.shots[0]?.url : tool === PRICES ? raw.prices.find((p: any) => p.url)?.url : tool.link?.(u.input ?? {}), ...(raw?.held ? {} : tool === WEB ? { sources: raw.sources } : tool === LOOK ? { sources: raw.shots.map((x: any) => ({ url: x.url, title: x.title })) } : tool === PRICES ? { sources: [...new Map<string, Source>(raw.prices.filter((p: any) => p.url).map((p: any) => [p.url, { url: p.url, title: `${p.symbol} on ${p.source}` }])).values()] } : {}), summary: raw?.held ? 'A web lookup is waiting for a press on Search the web' : tool === BROWSER ? `Browser ready to open at ${new URL(raw.starts_at).hostname}` : tool === LOOK && !raw.shots.length ? 'Tried pages on the web that would not open' : tool === LOOK ? `Opened ${raw.shots.length} page${raw.shots.length === 1 ? '' : 's'} on the web` : tool === FIND ? `Services that could do it: ${raw.on_the_cards.map((s: any) => s.name).join(', ') || 'none that could be checked'}` : tool === HOW ? `How ${raw.tool} works` : tool === OLOOK ? `${raw.looked_up} in ${raw.from}` : tool === OCHANGE ? (raw.without_confirm ? `Done in ${raw.in} without Confirm: ${raw.what}` : `Ready for ${raw.in}: ${raw.what}`) : tool === WEB ? `From the web: ${String(u.input?.question ?? '').slice(0, 80)}` : tool === PRICES ? `Prices from the web: ${raw.prices.map((p: any) => p.symbol).join(', ').slice(0, 80)}` : tool.name === 'draw_on_map' ? `Drawn on the site map${u.input?.title ? `: ${String(u.input.title).slice(0, 60)}` : ''}` : tool === CHECKIN ? `Saved: ${String(raw.what).slice(0, 80)}` : tool === ALERT ? `Alert ready: ${String(raw.alert ?? raw.turns_off).slice(0, 80)}` : tool === PAGE ? `Page drafted: ${String(raw.page).slice(0, 80)}` : tool === BUILD ? 'Plan for a new tool being written' : tool === COMPUTER ? `Started on ${pc?.name ?? 'your computer'}` : tool === VIEW || tool === CALC ? `${tool === VIEW ? 'View' : 'Calculator'} being drafted: ${String(raw.what).slice(0, 80)}` : tool === CONNECT ? `What can be connected: ${raw.on_the_cards.map((x: any) => x.name).join(', ').slice(0, 80)}` : tool === CHANGE ? `Ready to confirm: ${String(raw.change).slice(0, 80)}` : tool.name === 'propose_booking' ? `Booking rules checked for ${String(u.input?.job ?? 'the job').slice(0, 20)}` : sourceName(tool.name, u.input ?? {}, raw), fetched_at: at });
-          evidenceData.set(id, data);
+          evidenceData.set(id, data); if (small) reads.push({ tool: tool.name, input: u.input, data: whole });
           if (!raw?.held) { if ([WEB, PRICES, FIND].includes(tool)) { seenIn.web = true; } else if (tools.includes(tool) || [OLOOK, OCHANGE].includes(tool) || (tool === WORK && u.input?.list)) seenIn.records = true; }
           steps.push(`${[WORK, CHECKIN, ALERT, PAGE, VIEW, CALC, CHANGE, CONNECT, FIND, WEB, PRICES, LOOK, HOW, OCHANGE, COMPUTER, BROWSER].includes(tool) ? '' : 'Looked up '}${evidence[evidence.length - 1].summary}`);
           const said = `Evidence ${id} (${tool.name}, read ${clock(at, tz)})${ownOnly && OWN_ONLY.has(tool.name) ? `. Holds only the asker's own jobs, not the company's: call them "your jobs", never "the board"` : ''}${also && ALSO_IN.has(tool.name) ? `. Only what is in ${PRODUCT}: ${also} is linked and may keep sales, orders or stock of its own. Look there too before you answer, unless you already have, and say which figure came from where` : ''}:\n${data}`;
@@ -929,7 +980,7 @@ ${sent.any ? `- The asker sent ${sent.label} with the question: what is in front
         const read = [...evidenceData].map(([id, d]) => `Evidence ${id} (${evidence.find(e => e.id === id)?.tool ?? ''}):\n${d}`).join('\n\n').slice(0, fits?.all ?? 150_000);
         const r = await claude(c.env, meter, model, { max_tokens: small ? SMALL.writes : 12_000, system: sys, tools: [small ? SMALL_ANSWER : ANSWER_TOOL], messages: [{ role: 'user', content: `${q}\n\nEverything read so far, to cite by id:\n${read}\n\nNo more lookups are possible. Call answer now, from this evidence only, and say plainly what could not be read.` }] });
         const done = r.content.find((x: any) => x.type === 'tool_use' && x.name === 'answer');
-        if (done) card = filled(done.input) as Card;
+        if (done) card = filled(small ? linesToTable(done.input) : done.input) as Card;
         else answer = stripTags(r.content.filter((x: any) => x.type === 'text').map((x: any) => x.text).join('')).trim();
       }
     } catch (e) {
@@ -939,6 +990,19 @@ ${sent.any ? `- The asker sent ${sent.label} with the question: what is in front
       console.error('ask after check-in', e);
     }
     if (!await stillIn()) return c.json(LOST, 403);
+    // Nothing read backs it: the person is told that, and where it looked, never the answer itself.
+    let missed = false;
+    const unconfirmed = small && (card || answer) ? notBacked(card?.headline ?? answer, card ? linesIn(card) : []) : '';
+    // The list of places it looked is the server's: a small model named four it had never opened (2026-12-26).
+    if (unconfirmed || (small && (card || answer) && saysNotFound(String(card?.headline ?? answer)))) {
+      console.log('ask: not backed', small!.model, (unconfirmed || 'it said so itself').slice(0, 200)); answer = ''; missed = true;
+      const where = [...new Set(evidence.map(e => String(e.summary ?? '')).filter(Boolean))];
+      card = { headline: UNCONFIRMED, body: `${where.length ? `I looked at: ${where.join(', ')}. What came back didn't clearly hold the answer` : `I didn't find the right place to look`}, so I'm not giving you one. Ask again with the exact name, number or date, or open the screen itself.` } as Card;
+    }
+    if (small && !missed) {
+      const plain = (t: unknown) => sansUncalled(String(t ?? ''), reads.map(x => x.tool), tools.map(t => t.name));
+      if (card) card = { ...card, headline: plain(card.headline), ...(card.body ? { body: plain(card.body) } : {}) }; else answer = plain(answer);
+    }
     // Zero-trust: citations must point at real evidence; uncited figures and tables are dropped; each figure is
     // checked against the evidence it cites, so the card can show which numbers were read and which were worked out.
     const valid = new Set([...evidence.map(e => e.id), 'profile', ...(pic ? ['photo'] : []), ...(doc ? ['file'] : []), ...(agent?.instructions ? ['lead'] : [])]);
@@ -973,7 +1037,7 @@ ${sent.any ? `- The asker sent ${sent.label} with the question: what is in front
     const usedTools = [...new Set(evidence.map((e: any) => e.tool).filter(Boolean))];
     // Only the server can write this row (the internal header); a browser posting to /audit/ai is refused.
     await Promise.resolve(app.request('/api/ops/audit/ai', { method: 'POST', headers: { ...fwd, 'content-type': 'application/json', [INTERNAL_HEADER]: INTERNAL_TOKEN }, body: JSON.stringify({ question: `${agent ? `[${agent.label} agent] ` : ''}${sent.any ? `[with ${sent.label}, not kept] ` : ''}${q}`, tools: usedTools, cost: meter.usd }) }, c.env, c.executionCtx)).catch(() => null);
-    return c.json({ answer, card, as_of, evidence, steps, role, mode, ...(small ? { local: small.model } : {}), ...(planning ? { plan: true } : {}), ...(lives.length ? { lives } : {}), ...(tried.size ? { web_tried: [...tried].slice(0, 5) } : {}), ...(held.length ? { web_held: [...new Set(held)].slice(0, 4) } : {}), photo: !!pic, ...(mapSpec ? { map: mapSpec } : {}), ...(proposals.size ? { proposals: [...proposals.values()].slice(-6) } : {}), ...(changes.length ? { changes } : {}), ...(outs.length ? { outs } : {}), ...(alertsReady.length ? { alerts: alertsReady } : {}), ...(pagesReady.length ? { pages: pagesReady } : {}), ...(shots.length ? { looks: shots } : {}), ...(drafts.length ? { drafts } : {}), ...(connects.size ? { connects: [...connects.values()] } : {}), ...(services.length ? { services } : {}), ...(toolPlans.length ? { builds: toolPlans } : {}), ...(pcTasks.length ? { computers: pcTasks } : {}), ...(checkins.length ? { checkins } : {}), ...(seat.on ? { seat: { used: seat.used, cap: seat.cap }, agent: agent ? { team: agent.team, label: agent.label, name: agent.name } : undefined } : {}), cost: +meter.usd.toFixed(5), user: user.name || user.email });
+    return c.json({ answer, card, as_of, evidence, steps, role, mode, ...(small ? { local: small.model, ...(missed ? { unconfirmed: true } : {}) } : {}), ...(planning ? { plan: true } : {}), ...(lives.length ? { lives } : {}), ...(tried.size ? { web_tried: [...tried].slice(0, 5) } : {}), ...(held.length ? { web_held: [...new Set(held)].slice(0, 4) } : {}), photo: !!pic, ...(mapSpec ? { map: mapSpec } : {}), ...(proposals.size ? { proposals: [...proposals.values()].slice(-6) } : {}), ...(changes.length ? { changes } : {}), ...(outs.length ? { outs } : {}), ...(alertsReady.length ? { alerts: alertsReady } : {}), ...(pagesReady.length ? { pages: pagesReady } : {}), ...(shots.length ? { looks: shots } : {}), ...(drafts.length ? { drafts } : {}), ...(connects.size ? { connects: [...connects.values()] } : {}), ...(services.length ? { services } : {}), ...(toolPlans.length ? { builds: toolPlans } : {}), ...(pcTasks.length ? { computers: pcTasks } : {}), ...(checkins.length ? { checkins } : {}), ...(seat.on ? { seat: { used: seat.used, cap: seat.cap }, agent: agent ? { team: agent.team, label: agent.label, name: agent.name } : undefined } : {}), cost: +meter.usd.toFixed(5), user: user.name || user.email });
   });
 
   // The lead pressed Confirm (go: true) or Not now on a change their team agent prepared. The server takes it once, checks
