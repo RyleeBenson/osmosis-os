@@ -1,5 +1,5 @@
-// Pictures and documents on people, vehicles and equipment (Mac app review: files and photos everywhere).
-// One avatar for the whole app (brand spec D: people are circles, things are rounded squares, no colour per role),
+// Pictures and documents on people, vehicles and equipment (files and photos everywhere).
+// One avatar for the whole app (people are circles, things are rounded squares, no colour per role),
 // a picture button for profile and vehicle pages, and a Documents section with a type and an expiry date per document.
 import { EditedMark } from './history';
 import { useEffect, useRef, useState } from 'react';

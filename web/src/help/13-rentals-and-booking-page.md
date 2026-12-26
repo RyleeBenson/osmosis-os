@@ -16,8 +16,6 @@ Units and labelled equipment keep their status: something that's in the shop is 
 ## Your booking page
 Click **Turn the page on**. Customers pick their dates and see what you list, your prices, and whether it's free on those dates. Estimates use the cheapest mix of months, weeks and days, plus the one-time fee.
 
-To see one, open Fairmeasure's page at demo.serviceroad.ca/book/fairmeasure: balances, calibrators, a test weight trailer, a pickup and supplies, each with its prices and whether it's free.
-
 ## Requests
 - Requests from the page wait on the **Bookings** tab. Open one and click **Check and confirm**. Confirming promises it to the customer. Nothing is charged.
 - Took one by phone or email? **Take a request**, fill it in, and it's saved as a request that still needs a person to confirm it.

@@ -1,14 +1,12 @@
--- Rentals and a booking page per company (STRATEGY.md 9a, NEXT.md 4a; 2026-12-03).
+-- Rentals and a booking page per company.
 -- A company lists what it rents or sells (its trucks, trailers, tanks, tools and stock items), sets prices per day,
--- week, month or a one-time fee, and its customers ask for it on its booking page (<slug>.book.serviceroad.ca, or
--- /book/<slug> on the app). Every booking arrives as a request; a person at the company confirms it before anything
+-- week, month or a one-time fee, and its customers ask for it on its booking page (/book/<slug>). Every booking arrives as a request; a person at the company confirms it before anything
 -- is promised or charged. No payment yet.
 
 -- Control plane: the company's address on the booking page. URL-safe, unique, set at sign-up approval.
 -- companies exists in every company database and schema too (the schema is built from all migrations), so this runs
 -- everywhere; only the main database's rows matter.
 ALTER TABLE companies ADD COLUMN slug TEXT;
-UPDATE companies SET slug='northbound' WHERE id='demo' AND slug IS NULL;
 UPDATE companies SET slug=id WHERE slug IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS companies_slug ON companies(slug);
 

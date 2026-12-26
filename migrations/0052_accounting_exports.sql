@@ -1,4 +1,4 @@
--- Sage Intacct export (private SSI demo, 2026-12-08). Two files the accountant imports into Intacct: AR invoices and
+-- Sage Intacct export. Two files the accountant imports into Intacct: AR invoices and
 -- a job-cost GL journal for labour. Intacct does not catch a file imported twice, so every download is a batch here and
 -- the invoices and timesheets in it carry the batch id. Sending them again needs an explicit "export again".
 CREATE TABLE IF NOT EXISTS accounting_exports (

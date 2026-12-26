@@ -1,4 +1,3 @@
-import './move';
 import { CatchUp } from './pages/CatchUp';
 import { Calculators } from './pages/Calculators';
 import { Ads } from './pages/Ads';
@@ -122,7 +121,7 @@ function Shell() {
   useEffect(() => { const f = () => setLost(true); addEventListener('sr:lost-company', f); return () => removeEventListener('sr:lost-company', f); }, []);
   const loadMeta = () => api<Meta>('/api/ops/meta').then(m => { pinCompany(m.company.id); setKind(m.settings, m.counts.units); setTax(m.tax); setMoney(m.currency); setPlace(m.company); setMeta(m); setMetaErr(''); }).catch(e => { if (e.data?.noCompany) { rememberCompany(''); setNoCompany(e.data); } setMetaErr(e.message); });
   useEffect(() => { loadMeta(); }, []);
-  // Collapsible sidebar, remembered per person on this device (review finding 3). Cmd/Ctrl + \ toggles it too.
+  // Collapsible sidebar, remembered per person on this device. Cmd/Ctrl + \ toggles it too.
   const sideKey = `side-min:${user?.id ?? ''}`;
   const [sideMin, setSideMin] = useState(false);
   useEffect(() => { try { setSideMin(localStorage.getItem(sideKey) === '1'); } catch {} }, [sideKey]);
@@ -280,12 +279,12 @@ function Shell() {
   // The lifecycle menu (settings.shell = 'lifecycle', large-project companies): the screens grouped by the life of the
   // work, from winning it to learning from it. Each screen still needs its permission; the server checks it again.
   const lifecycle = (meta?.settings as any)?.shell === 'lifecycle';
-  // A company with its own sign-in page (settings.landing) shows its own name and mark, not Service Road's.
+  // A company with its own sign-in page (settings.landing) shows its own name and mark, not ours.
   const own = (meta?.settings as any)?.landing ? (meta?.company.name ?? '').split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('') : '';
   // The owner's menu: hidden screens drop out and each group follows the owner's order (web/src/menu.ts).
   const arr = (nodes: any[]) => arrange((meta?.settings as any)?.menu, nodes.filter(Boolean) as any[], (n: any) => n.props.to).map((n: any) => n.key ? n : cloneElement(n, { key: n.props.to }));
   // A group's heading shows only when something under it does.
-  // A group folds under its heading (studio, 2026-12-18: the full menu showed about 40 lines at once). The group with the
+  // A group folds under its heading (the full menu showed about 40 lines at once). The group with the
   // open screen always shows; each heading remembers its own state on this device.
   const group = (name: string, nodes: any[]) => {
     const x = arr(nodes); if (!x.length) return null;
@@ -404,7 +403,7 @@ function SandboxBar({ meta }: { meta: Meta | null }) {
   const until = (meta?.settings as any)?.sandboxUntil as string | undefined;
   if (!(meta?.settings as any)?.sandbox) return null;
   const when = until ? new Date(until).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'after a day';
-  return <div className="viewbar guest sandbox">Practice workspace<span className="vb-long">: nothing is emailed or texted, and it is wiped {when}.</span><span className="vb-short">, wiped {when}.</span> <a className="vb-long" href="https://serviceroad.ca/#contact">Book a walkthrough</a> <a href="/try" onClick={async e => { e.preventDefault(); await api('/api/auth/signout', { method: 'POST' }).catch(() => {}); location.href = '/try'; }}>Leave</a></div>;
+  return <div className="viewbar guest sandbox">Practice workspace<span className="vb-long">: nothing is emailed or texted, and it is wiped {when}.</span><span className="vb-short">, wiped {when}.</span> <a href="/try" onClick={async e => { e.preventDefault(); await api('/api/auth/signout', { method: 'POST' }).catch(() => {}); location.href = '/try'; }}>Leave</a></div>;
 }
 
 function ViewingBar({ meta }: { meta: Meta }) {
@@ -412,8 +411,8 @@ function ViewingBar({ meta }: { meta: Meta }) {
   return <div className="viewbar">Viewing as <b>{v?.label ?? meta.viewing}</b>: exactly what they can see and do. <button onClick={() => setViewAs(null)}>Back to owner view</button></div>;
 }
 
-/** A company's booking page: <slug>.book.serviceroad.ca, or /book/<slug> on the app's own address. */
-const bookSlug = () => location.hostname.match(/^([a-z0-9-]+)\.book\.serviceroad\.ca$/)?.[1] ?? (location.pathname.startsWith('/book/') ? decodeURIComponent(location.pathname.slice(6).split('/')[0]) : '');
+/** A company's booking page: /book/<slug>. */
+const bookSlug = () => (location.pathname.startsWith('/book/') ? decodeURIComponent(location.pathname.slice(6).split('/')[0]) : '');
 /** A page a company made for people outside it: /p/<company>/<page>, or one person's private link /l/<key>. The page's API address, or ''. */
 const outsideBase = () => { const pub = location.pathname.match(/^\/p\/([^/]+)\/([^/]+)\/?$/), link = location.pathname.match(/^\/l\/([^/]+)\/?$/); return pub ? `/api/page/pub/${pub[1]}/${pub[2]}` : link ? `/api/page/link/${link[1]}` : ''; };
 

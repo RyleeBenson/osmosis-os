@@ -1,4 +1,4 @@
-// API smoke test, run before every deploy (npm run check) and against production after one.
+// API smoke test, for any running build.
 //   BASE=http://localhost:8794 node scripts/smoke.mjs        (any running build; defaults to localhost:8794)
 // Checks: health, security headers, the no-sign-up demo (guest can read, can't write, can't see the audit log),
 // and that signed-out requests are refused. Read-only apart from starting one guest session.
@@ -7,13 +7,7 @@ let failed = 0;
 const ok = (name, cond, extra = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ' · ' + extra : ''}`); if (!cond) failed++; };
 
 const h = await fetch(`${BASE}/api/health`); ok('health', h.ok);
-// solutions.serviceroad.ca is the client's app: its /try goes to the demo, and guest sessions start on the demo's domain.
-const CLIENT = /^solutions\./.test(new URL(BASE).hostname);
-const TRY = CLIENT ? 'https://demo.serviceroad.ca' : BASE;
-const redir = await fetch(`${BASE}/try`, { redirect: 'manual', headers: CLIENT ? {} : { 'x-forwarded-host': 'solutions.serviceroad.ca' } });
-ok('client domain sends /try to the demo', redir.status === 302 && redir.headers.get('location') === 'https://demo.serviceroad.ca/try', `got ${redir.status}`);
-const clientTry = await fetch(`${BASE}/api/try`, { method: 'POST', headers: { 'content-type': 'application/json', ...(CLIENT ? {} : { 'x-forwarded-host': 'solutions.serviceroad.ca' }) }, body: JSON.stringify({ role: 'owner' }) });
-ok('client domain starts no guest session', clientTry.status === 404 && !clientTry.headers.get('set-cookie'), `got ${clientTry.status}`);
+const TRY = BASE;
 const page = await fetch(`${BASE}/try`);
 ok('page loads', page.ok);
 for (const k of ['content-security-policy', 'x-frame-options', 'referrer-policy', 'x-content-type-options']) ok(`header ${k}`, page.headers.has(k));

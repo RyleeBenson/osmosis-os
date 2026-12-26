@@ -29,7 +29,7 @@ export const home = new Hono<Ctx>();
 
 const WORKDAY = 10; // hours a vehicle can realistically bill in a day, for utilization
 
-// Each "Just happened" line opens the record it is about (review finding 2): the first job, customer, vehicle or person it names.
+// Each "Just happened" line opens the record it is about: the first job, customer, vehicle or person it names.
 const EVENT_ROUTE: Record<string, string> = { job: '/jobs/', customer: '/customers/', unit: '/fleet/', person: '/people/', ticket: '/tickets/', invoice: '/invoices/', quote: '/quotes/', report: '/scheduled?run=' };
 async function withEventLinks(db: D1Database, events: any[]) {
   if (!events.length) return events;
@@ -59,7 +59,7 @@ export async function homeNumbers(t: Tenant) {
   ]);
   const powered = new Set(types.filter(x => x.powered).map(x => x.code));
   const pUnits = units.filter(u => powered.has(u.type));
-  // What each unit is (Car, Pickup, Vac truck): the brief called a company's only car "the only vehicle" (ad shoot, 2026-12-14).
+  // What each unit is (Car, Pickup, Vac truck): the brief called a company's only car "the only vehicle".
   const kindOf = (u: any) => String(types.find(x => x.code === u.type)?.label ?? u.type ?? '');
   const rate = new Map(units.map(u => [u.id, u.day_rate ?? 0]));
 
@@ -133,12 +133,12 @@ home.get('/', async c => {
   const n = await homeNumbers(t);
   const calls = can(t.role, 'sms') ? await callsToReturn(c.env, t, isGuest(c.get('user'))) : null;
   const brief = await t.db.prepare('SELECT text, created_at FROM briefs WHERE company_id=? AND day=? AND role=?').bind(t.company.id, n.today, t.role).first<any>().catch(() => null);
-  // Names and numbers inside the brief and the "Just happened" lines open their own pages (review finding 2).
+  // Names and numbers inside the brief and the "Just happened" lines open their own pages.
   const links = await linksFor(t, [brief?.text, ...n.recent.map((e: any) => e.title), ...(n.rentals ? [...n.rentals.requests, ...n.rentals.overdue, ...n.rentals.dueToday].map((r: any) => `${r.item} ${r.who}`) : [])]);
   return c.json({ ...n, calls, brief, links });
 });
 
-/** The brief's facts without record ids: the model copied one into the text ("Vehicle 1 (u-ee6…397b)", ad shoot 2026-12-14).
+/** The brief's facts without record ids: the model copied one into the text ("Vehicle 1 (u-ee6…397b)").
  *  The ids stay in the page's own copy, where they open the records. */
 export function withoutIds(v: any): any {
   if (Array.isArray(v)) return v.map(withoutIds);

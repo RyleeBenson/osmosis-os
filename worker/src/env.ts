@@ -1,11 +1,11 @@
 export interface Env {
-  DB: D1Database;               // solutions-hub
+  DB: D1Database;
   ASSETS: Fetcher;
-  APP_URL: string;              // https://app.serviceroad.ca: every page a person opens
-  MAIL_FROM: string;            // DoNotReply@mail.serviceroad.ca
-  ACS_ENDPOINT: string;         // https://sr-solutions-acs.canada.communication.azure.com
-  AI_ENDPOINT: string;          // https://sr-solutions-ai.services.ai.azure.com
-  AI_OPENAI_ENDPOINT: string;   // https://sr-solutions-ai.openai.azure.com
+  APP_URL: string;              // every page a person opens
+  MAIL_FROM: string;            // the address emails come from
+  ACS_ENDPOINT: string;         // https://<name>.communication.azure.com
+  AI_ENDPOINT: string;          // https://<name>.services.ai.azure.com
+  AI_OPENAI_ENDPOINT: string;   // https://<name>.openai.azure.com
   VAPID_PUBLIC_KEY: string;
   // secrets
   ACS_KEY: string;
@@ -18,7 +18,7 @@ export interface Env {
   AI_LEAD?: string;             // "claude" puts the Claude models back in front (ai.ts LEAD); unset = the OpenAI models lead
   BUILD_TOP?: string;           // 'plan': building stops at the person's own plan; anything else: our best model on every plan (ops/models.ts)
   BUILDER_MODEL?: string;       // which model builds tools, when not the lead (Astra)
-  SEAT_MODELS?: string;         // which model a seat answers on, when not the usual one: "staff:sr-sonnet" (ops/seats.ts)
+  SEAT_MODELS?: string;         // which model a seat answers on, when not the usual one: "staff:<deployment>" (ops/seats.ts)
   MAPS_KEY: string;
   MAPS_URL?: string;   // tests only: a stand-in for Azure Maps' address search
   VAPID_PRIVATE_JWK: string;
@@ -40,8 +40,8 @@ export interface Env {
   AIRCALL_API_URL?: string;     // only for tests: a stand-in for https://api.aircall.io/v1
   AIRCALL_TEXTING?: string;     // '1' once the number is registered for texting; until then no "Text them back" box
   TWILIO_ACCOUNT_SID?: string;   // Twilio: the company phone line (calls, voicemail, texts). Used before Aircall when set.
-  TWILIO_AUTH_TOKEN?: string;    // signs webhooks and authorises the REST API (Key Vault twilio-auth-token)
-  TWILIO_NUMBER?: string;        // the line, E.164 (+15872067999)
+  TWILIO_AUTH_TOKEN?: string;    // signs webhooks and authorises the REST API
+  TWILIO_NUMBER?: string;        // the line, E.164 (+15551234567)
   TWILIO_FORWARD_TO?: string;    // rings this number first (office or a scheduler cell); empty = straight to voicemail
   TWILIO_DEFAULT_COMPANY?: string; // company that gets calls and texts from numbers we have never seen
   TWILIO_GREETING?: string;      // voicemail greeting, spoken
@@ -49,26 +49,26 @@ export interface Env {
   OWN_PHONE?: string;      // set per request (phonelines.ts accountEnv): the company whose own Twilio account these TWILIO_* values are
   OWN_PHONE_ID?: string;   // that account's id in our webhook addresses
   TWILIO_TEXTING?: string;       // '1' once texting from the line is proven; until then no "Text them back" box
-  PUBLIC_URL?: string;           // https://solutions.serviceroad.ca, the address other services call back (registered with Google, Microsoft, Stripe, Twilio)
+  PUBLIC_URL?: string;           // the address other services call back, when it isn't APP_URL (registered with Google, Microsoft, Stripe, Twilio)
   TWILIO_RECEPTIONIST?: string;  // 'shared' = the AI takes a message after the ring-out; anything else = plain voicemail
-  TWILIO_RECEPTIONIST_OPENING?: string; // fixed first words, spoken before the AI joins (marketing owns the wording)
+  TWILIO_RECEPTIONIST_OPENING?: string; // fixed first words, spoken before the AI joins
   TWILIO_RECEPTIONIST_WHO?: string;     // who calls back, in the closing line ("Someone" unless set)
   LINE_WRITEUPS?: string;        // '1' when the dialled line's owner turned call write-ups on (phonelines.ts)
   REALTIME_ENDPOINT?: string;    // Azure OpenAI resource for the realtime voice model, https://<name>.cognitiveservices.azure.com
-  REALTIME_KEY?: string;         // its key (Key Vault realtime-key)
+  REALTIME_KEY?: string;         // its key
   LINE_COMPANY?: string;         // set per call by phonelines.ts: the dialled line's company (never set in config)
   LINE_COMPANY_NAME?: string;    // set per call: that company's name, for an own line
   LINE_INDUSTRY?: string;        // set per call: the line company's kind of work (an own line only)
   LINE_FACTS?: string;           // set per call: what an own line's assistant may tell callers
-  REALTIME_DEPLOYMENT?: string;  // deployment name (sr-realtime, gpt-realtime-2.1)
-  MS_CLIENT_ID?: string;         // the Microsoft Entra app (SIGN_IN_NAME in brand.ts) (multi-tenant, Mail.Read delegated)
+  REALTIME_DEPLOYMENT?: string;  // deployment name
+  MS_CLIENT_ID?: string;         // the Microsoft Entra app (multi-tenant, Mail.Read delegated)
   MS_CLIENT_SECRET?: string;
   GOOGLE_CLIENT_ID?: string;     // Google Cloud OAuth client (gmail.readonly, Testing until verified)
   GOOGLE_CLIENT_SECRET?: string;
   GOOGLE_AGENT_ID?: string;      // the same project's client marked as an AI agent: linked Drive, Sheets and Calendar only
   GOOGLE_AGENT_SECRET?: string;
-  // Service Road's own app at each service people sign in to with one press (worker/src/ops/shared-apps.ts). Key Vault shared-*.
-  SHARED_APPS?: string;          // who gets each one, and the off switch: "meta=service-road-5091 youtube=*"; unset: nobody
+  // This server's own app at each service people sign in to with one press (worker/src/ops/shared-apps.ts).
+  SHARED_APPS?: string;          // who gets each one, and the off switch: "meta=<company id> youtube=*"; unset: nobody
   SHARED_YOUTUBE_ID?: string;
   SHARED_YOUTUBE_SECRET?: string; SHARED_GCAL_ID?: string; SHARED_GCAL_SECRET?: string;
   SHARED_TIKTOK_ID?: string;
@@ -77,14 +77,14 @@ export interface Env {
   SHARED_META_SECRET?: string;
   MAIL_TOKEN_KEY?: string;       // base64 32 bytes: encrypts stored mail refresh tokens and signs OAuth state
   MAIL_SEND?: string;            // providers whose mailboxes may turn on replies, e.g. "google,m365"; unset: replies show nowhere
-  MAIL_INBOUND_KEY?: string;     // shared with the ops-mail-in Cloudflare Worker
-  MAIL_INBOUND_DOMAIN?: string;  // in.serviceroad.ca
+  MAIL_INBOUND_KEY?: string;     // shared with whatever posts forwarded mail here
+  MAIL_INBOUND_DOMAIN?: string;  // the domain forwarding addresses are on
   AIRCALL_DEFAULT_COMPANY?: string;
   // Online payments (Stripe Connect, worker/src/ops/payments.ts). Test keys only unless STRIPE_LIVE=1.
-  STRIPE_SECRET_KEY?: string;     // restricted platform key (Key Vault stripe-test-secret-key)
+  STRIPE_SECRET_KEY?: string;     // restricted platform key
   STRIPE_WEBHOOK_CONNECT?: string; // signing secret of /api/stripe/connect (snapshot events from connected accounts)
   STRIPE_WEBHOOK_ACCOUNTS?: string; // signing secret of /api/stripe/accounts (thin v2 account events)
-  STRIPE_WEBHOOK_BILLING?: string; // signing secret of /api/stripe/billing (Service Road's own account: seat subscriptions, ops/billing.ts)
+  STRIPE_WEBHOOK_BILLING?: string; // signing secret of /api/stripe/billing (the server owner's own account)
   BILLING_LIVE_FROM?: string;     // the day live seat billing opened: workspaces with no card stay open until then
   SIGNUP_DONE_URL?: string;       // page Stripe sends a new paying owner to first; it must forward to APP_URL/?signup=paid (unset: straight to the app)
   HALF_OFF_UNTIL?: string;        // an ISO time: sign-ups after it pay full price from the first month (unset: the offer runs on)
@@ -107,7 +107,7 @@ export interface Env {
   schemaDb?: (schema: string) => D1Database;
   provisionSchema?: (schema: string) => Promise<void>;
   dropSchema?: (schema: string) => Promise<void>;   // a company leaving: its schema and every table in it, for good
-  BLOB_SAS_URL?: string;       // optional: Azure Blob container URL + SAS for photos (Canada Central); without it photos stay in Postgres        // mailto: used in VAPID claims
+  BLOB_SAS_URL?: string;       // optional: Azure Blob container URL + SAS for photos; without it photos stay in Postgres        // mailto: used in VAPID claims
 }
 
 export interface User { id: string; email: string; name: string; company: string; phone: string; role: string; is_test?: number; kind?: string; username?: string | null; profile?: string }

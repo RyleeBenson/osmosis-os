@@ -1,4 +1,4 @@
-// Staff read scope (audit 2026-12-11, section 2). Field staff and supervisors work as one person: they open their own
+// Staff read scope. Field staff and supervisors work as one person: they open their own
 // jobs, their own record, the vehicles and the map. They don't read other teams' jobs, other people's phone numbers,
 // the price book or money. Enforced here on the server, before the route runs, for every path that names a job.
 import { moneyWords } from './currency';

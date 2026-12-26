@@ -1,10 +1,8 @@
 # Where to get help
 
-
 - **Ask OSMO first.** Open OSMO and describe what you're trying to do. It tells you whether OSMOSIS already does it and opens it, makes it for you, or starts the closest thing that works. See [OSMO](07-ask.md).
-- **[Ask a question at serviceroad.ca](https://serviceroad.ca/#contact).** A person reads it, and we reply to every request the same business day.
-- **Try something without touching your own data:** demo.serviceroad.ca/try runs the same app for Fairmeasure Instruments, a made-up company. Pick any role. Nothing you click is saved.
-- **Try setting up with OSMO first:** on demo.serviceroad.ca/try, **Set up your own company** makes a practice workspace of your own. Nothing is emailed or texted, and it's wiped after a day.
+- **[Ask or report a problem on GitHub](https://github.com/RyleeBenson/osmosis-os/issues).** Leave out anything about your customers or your company.
+- **Try something without touching your own data:** /try on your server opens Fairmeasure Instruments, a made-up company, if whoever runs the server left it on.
 
 When you write to us, it helps to say:
 1. Which page you were on (the name at the top).

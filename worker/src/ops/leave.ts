@@ -1,4 +1,4 @@
-// The privacy promise (serviceroad.ca/privacy, 2026-12-07): a company can have a copy of its data, and when it leaves
+// The privacy promise : a company can have a copy of its data, and when it leaves
 // Service Road deletes it. Two tools back that:
 //   exportArchive: the owner downloads everything as a .zip (CSV and JSON per kind of record, the stored files, call recordings).
 //   companyLeaves: Service Road staff remove a company for good: phone calls, recordings, transcriptions, texts and their
@@ -47,7 +47,7 @@ async function ownTables(db: D1Database) {
 /** Refuse when another company shares this company's database: a whole-table read would then include its rows. */
 async function soleOnBinding(env: Env, co: any) {
   const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM companies WHERE db_binding=?').bind(co.db_binding).first<any>())?.n;
-  if (Number(n) !== 1) throw fail('This company shares a database with another company, so it can’t be exported or removed this way. Ask Service Road.', 409);
+  if (Number(n) !== 1) throw fail('This company shares a database with another company, so it can’t be exported or removed this way. Ask whoever runs this server.', 409);
 }
 
 const ext = (mime: string) => ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'application/pdf': 'pdf' } as Record<string, string>)[mime] ?? 'bin';
@@ -133,7 +133,7 @@ export async function exportArchive(env: Env, companyId: string, by: string): Pr
   await zip.add('manifest.json', JSON.stringify({ company: co.id, exported_at: at, exported_by: by, ...summary }, null, 1));
   summary.bytes = zip.size;
   const day = at.slice(0, 10);
-  return { parts: zip.finish(), filename: `${String(co.name).replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'company'}-service-road-ops-${day}.zip`, summary };
+  return { parts: zip.finish(), filename: `${String(co.name).replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'company'}-osmosis-${day}.zip`, summary };
 }
 
 function readme(co: any, s: ExportSummary, by: string) {
@@ -142,10 +142,10 @@ function readme(co: any, s: ExportSummary, by: string) {
     `Exported ${s.at} by ${by}.`,
     '',
     'records/   Your company records, one kind per file, each as .csv (opens in Excel or Numbers) and .json.',
-    '           The file name is the table name: jobs, bookings, units (trucks and equipment), people, customers, sites,',
+    '           The file name is the table name: jobs, bookings, units (vehicles and equipment), people, customers, sites,',
     '           field_tickets and ticket_lines, invoices, quotes, timesheets, documents, attachments, record_versions',
     '           (earlier versions of edited and removed records), and the rest.',
-    'company/   What Service Road keeps for your company: team and roles, invites, phone line settings, calls (with',
+    'company/   What is kept about your company: team and roles, invites, phone line settings, calls (with',
     '           transcripts and messages), texts, connected mailboxes (no passwords or keys), calculators, dashboards.',
     'files/     Stored photos and documents, named by their id. records/files.csv lists each one; documents and',
     '           attachments point at them by file id.',
@@ -153,11 +153,11 @@ function readme(co: any, s: ExportSummary, by: string) {
     '',
     `Counts: ${Object.entries(s.tables).map(([k, v]) => `${k.replace(/^\w+\//, '')} ${v}`).join(', ') || 'no records'}.`,
     `Files included: ${s.files}. Recordings included: ${s.recordings}.`,
-    ...(s.filesMissing.length ? ['', `Files not included (${s.filesMissing.length}): ${s.filesMissing.join(', ')}`, 'Ask Service Road for these.'] : []),
+    ...(s.filesMissing.length ? ['', `Files not included (${s.filesMissing.length}): ${s.filesMissing.join(', ')}`, 'Ask whoever runs this server for these.'] : []),
     ...(s.recordingsMissing.length ? ['', `Recordings not included (${s.recordingsMissing.length}): ${s.recordingsMissing.join(', ')}`] : []),
     '',
     'Not included: sign-in codes and session keys, mailbox and connection keys, and public reference data that belongs',
-    'to no company. Questions: the contact on serviceroad.ca/privacy.',
+    'to no company.',
   ];
   return lines.join('\r\n') + '\r\n';
 }
@@ -318,8 +318,8 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86_400_000);
 const parse = (s: string) => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
-/** Service Road's own calendar: this list is for its staff. */
-const ourToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Edmonton', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+/** The server's own calendar day. */
+const ourToday = () => new Date().toISOString().slice(0, 10);
 
 export type Leaving = { id: string; name: string; on: string; by: string; delete_by: string; days_left: number; closed: boolean };
 

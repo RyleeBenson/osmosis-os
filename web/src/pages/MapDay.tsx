@@ -1,7 +1,7 @@
 // Map view of one day on the board: locations, every job site (red = urgent and unfilled, amber = needs units,
 // ink = covered), a line from each vehicle's location (or its previous job) to where it's going, the vehicles themselves
 // (live GPS when a telematics account is connected, otherwise where the board puts them), staff sharing their
-// location. Satellite by default (DECISIONS, location map standard).
+// location. Satellite by default.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { homeView, makeMap, setBase, maplibregl, type Base } from '../map';
@@ -132,7 +132,7 @@ export function MapDay({ b, yard, onJob }: { b: Board; yard: string; onJob: (id:
 
   const j = sel ? b.jobs.find(x => x.id === sel) : null;
   const bks = j ? b.bookings.filter(x => x.job_id === j.id) : [];
-  // Directions start at the location of the first vehicle booked on it (desktop-app ask: Apple Maps asks "Choose an origin" otherwise).
+  // Directions start at the location of the first vehicle booked on it (Apple Maps asks "Choose an origin" otherwise).
   const from = (() => { const u = bks.map(x => b.units.find(u => u.id === x.unit_id)).find(Boolean); const y = b.yards.find(y => y.id === (u?.yard_id ?? yard)) ?? (b.yards.length === 1 ? b.yards[0] : undefined); return y?.lat != null ? { lat: y.lat, lon: y.lon! } : null; })();
   const noCoords = b.jobs.filter(x => x.lat == null).length;
   return (

@@ -1,7 +1,7 @@
 -- Files and photos everywhere, part 1.
 -- A document kept on a person, a truck or a piece of equipment has a type and an expiry date, so Ops can warn
 -- before a licence or an insurance slip lapses. Personal documents (licence, driver's abstract, insurance) are
--- owner-only and are deleted after a set period (DECISIONS: personal documents; pay slips are not stored).
+-- owner-only and are deleted after a set period (personal documents; pay slips are not stored).
 ALTER TABLE documents ADD COLUMN doc_type TEXT NOT NULL DEFAULT '';
 ALTER TABLE documents ADD COLUMN expires_on TEXT NOT NULL DEFAULT '';     -- local YYYY-MM-DD, '' when it doesn't expire
 ALTER TABLE documents ADD COLUMN retain_until TEXT NOT NULL DEFAULT '';   -- personal documents only: deleted after this day

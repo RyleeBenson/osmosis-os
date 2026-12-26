@@ -1,4 +1,4 @@
-// Sage Intacct export (private SSI demo, 2026-12-08). The accountant downloads two CSV files and imports them in
+// Sage Intacct export. The accountant downloads two CSV files and imports them in
 // Intacct (Company > Setup > Configuration > Import data): AR invoices, and a job-cost GL journal for labour by project,
 // division (department and location) and employee. Nothing is sent to Intacct from here; a person imports the file.
 //

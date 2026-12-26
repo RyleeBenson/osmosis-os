@@ -8,7 +8,7 @@
 // - The link is a long random key, kept only as a hash. It is about one card, takes one photo, and runs out.
 // - Whoever opens the link sees the company, what is due and the date. Nothing else about the person or the company.
 // - What the AI read is a suggestion. The date a person confirms is what is saved, with the earlier record kept.
-// - A driver's licence photo is a personal document: only an owner sees it or confirms it (DECISIONS, Personal documents).
+// - A driver's licence photo is a personal document: only an owner sees it or confirms it.
 import { forCompany } from '../company-ai';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';

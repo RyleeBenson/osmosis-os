@@ -1,6 +1,6 @@
 // This computer, for Ops (worker/src/ops/computers.ts). The Mac and Windows app does the work and asks the person; this page
 // links it, shows what was asked and done, and lets an owner set how far each person may go. Nothing here can open a folder
-// or answer an Allow: that only happens in the app's own windows (12-desktop-app src-tauri/src/desk.rs).
+// or answer an Allow: that only happens in the app's own windows.
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { toastErr, toast } from './ui';
@@ -65,7 +65,7 @@ export function Computers() {
             <div><b className="small">{s?.name ?? 'This computer'}</b><div className="tiny mute">{!linked ? 'Not linked yet.' : asking ? 'Linked. Checking what is open…' : s?.whole ? `The whole computer is open to ${AGENT}.` : s?.open ? `${s.folders} ${s.folders === 1 ? 'folder is' : 'folders are'} open to ${AGENT}.` : 'Linked, with nothing open.'}{s?.trouble && linked ? ` ${s.trouble}` : ''}</div></div>
             {linked && s && <button className="btn sm ghost" onClick={() => remove(d.computers.find(x => x.id === s.id)!)} onBlur={() => setSure('')}>{sure === s.id ? 'Press again to take it off' : 'Take off'}</button>}
             <button className={`btn sm ${linked ? 'ghost' : ''}`} disabled={busy} onClick={go}>{busy ? 'Waiting for you in the other window…' : linked ? 'Change what’s open' : 'Link this computer'}</button>
-          </div> : <div className="small mute">To link a computer, open Settings in the {PRODUCT} app for Mac or Windows on that computer. <a href="https://serviceroad.ca/download" target="_blank" rel="noreferrer">Get the app</a></div>}
+          </div> : <div className="small mute">To link a computer, open Settings in the {PRODUCT} app for Mac or Windows on that computer. <a href="https://github.com/RyleeBenson/serviceroad-desktop/releases/latest" target="_blank" rel="noreferrer">Get the app</a></div>}
           {d.computers.filter(x => !(hasDesk() && x.id === s?.id)).map(x => <div key={x.id} className="pc-row">
             <div><b className="small">{x.name}</b><div className="tiny mute">{[x.mine ? '' : x.who, x.os === 'windows' ? 'Windows' : 'Mac', x.here ? '' : ago(x.seen_at).replace(/^./, m => m.toLowerCase())].filter(Boolean).join(', ')}</div></div>
             {x.here && <span className="pill green">On</span>}

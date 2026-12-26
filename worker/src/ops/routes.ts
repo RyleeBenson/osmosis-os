@@ -1606,7 +1606,7 @@ ops.get('/gps', async c => {
 });
 
 /** With no GPS account connected, each vehicle is where the board puts it: on its job site while a booking runs,
- *  otherwise at its location. Shown as "from the board", never as live GPS (finding 4: the map was empty without Samsara). */
+ *  otherwise at its location. Shown as "from the board", never as live GPS (the map was empty without Samsara). */
 async function boardPositions(t: Tenant) {
   const db = t.db; const day = localToday(t.company.timezone); const now = localNowTz(t.company.timezone);
   const [units, yards, bks] = await Promise.all([

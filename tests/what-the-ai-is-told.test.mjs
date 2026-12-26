@@ -1,5 +1,5 @@
 // OSMOSIS began as a dispatch system for oilfield service companies, and for a year its words went to every company's AI
-// (2026-12-26: 52 of them in one question from a design studio). This keeps them out. A company in any ordinary trade, or one
+//. This keeps them out. A company in any ordinary trade, or one
 // that has not said what it does, is never described to OSMO in those words, and never reads them on a screen. A company that
 // picks oilfield service still gets its own words and its own lookups: worker/src/energy/.
 import { test, before, after } from 'node:test';

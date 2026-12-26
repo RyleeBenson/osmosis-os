@@ -67,7 +67,7 @@ export const space = new Hono<Ctx>();
 space.use('*', async (c, next) => { const t = T(c); if (t.role === 'customer') return c.json({ error: 'Not available in the customer portal.' }, 403); await next(); });
 
 // `others` are people on the team list with no sign-in: they cannot be messaged, and the picker says so by name
-// instead of finding nobody (desktop-app finding, 2026-12-06).
+// instead of finding nobody.
 space.get('/members', async c => {
   const t = T(c); const list = await members(c.env, t);
   const linked = new Set((await c.env.DB.prepare('SELECT person_id FROM memberships WHERE company_id=? AND person_id IS NOT NULL').bind(t.company.id).all<any>()).results.map(r => r.person_id));
@@ -177,7 +177,7 @@ space.post('/channels/:id/rundown', async c => {
   const att = await attachmentsFor(t, 'post', rows.map(r => r.id), '');
   const text = rows.map(r => `[${String(r.created_at).slice(0, 16).replace('T', ' ')}] ${r.author}: ${r.body || '(no words)'}${att[r.id]?.length ? ` [attached: ${att[r.id].map(a => `${a.kind} "${a.name}"`).join(', ')}]` : ''}`).join('\n').slice(-12000);
   // Asked for as a list of lines through a tool, so it cannot stop mid-sentence or come back with list dashes and
-  // stars for the screen to show raw (desktop-app finding, 2026-12-06).
+  // stars for the screen to show raw.
   const r = await claude(c.env, newMeter(), 'sr-haiku', { max_tokens: 900,
     system: 'You catch a busy teammate up on a team conversation. Use ONLY the messages given; never add a fact, name, time or number that is not in them. Plain words, no emoji, no headings, no markdown, no list dashes or stars. Up to 6 short, complete lines: what was decided, what is still open, who owes what, and any files or records that were attached (by name). If nothing was decided, say so. Never guess whether someone is a man or a woman: use the person\'s name, or "they". Never write he, she, him, her, his or hers unless a message itself uses that word for the person.',
     tools: [{ name: 'rundown', description: 'The catch-up, one complete sentence per line', input_schema: { type: 'object', properties: { lines: { type: 'array', items: { type: 'string' } } }, required: ['lines'] } }],
@@ -247,7 +247,7 @@ space.get('/posts/:id/photo', async c => {
 /** Can this person open the record at all? (Field: jobs/tickets they're crewed on, any vehicle. Sales: customers, jobs.) */
 export async function mayOpen(c: Context<Ctx>, entity: string, id: string) {
   const t = T(c); if (entity === 'record' || entity === 'view') return !!(await ownTalk(c, entity, id));   // first: a private list stays private from schedulers and office too
-  // A manager opens what office opens (0000126 added the role; comments had been left out, so job comments said Not found).
+  // A manager opens what office opens.
   if (['owner', 'dispatcher', 'office', 'manager'].includes(t.role)) return true;
   // Staff notes on a site or location (gate codes, road, hazards) are for everyone who drives there.
   if (['site', 'yard'].includes(entity)) return isCrew(t.role) || t.role === 'sales';

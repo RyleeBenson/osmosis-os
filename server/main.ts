@@ -11,7 +11,7 @@ import { PRODUCT } from '../worker/src/brand';
 import { openSample } from './sample';
 
 // Last line of defence: one stray error (a dropped database socket, a library emitting 'error' with no listener) must
-// not end the process and every request in flight on this replica (audit 2026-12-11, section 13). Log it and keep
+// not end the process and every request in flight on this replica. Log it and keep
 // serving; the pool replaces dead connections on its own.
 process.on('uncaughtException', e => console.error('uncaught exception (kept serving):', e?.stack ?? e));
 process.on('unhandledRejection', e => console.error('unhandled rejection (kept serving):', (e as Error)?.stack ?? e));
@@ -58,7 +58,7 @@ function secure(res: Response, unread = false) {
   return new Response(unread && res.body ? lastWord(res.body) : res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
 
-// ---- scheduled jobs (UTC), same as wrangler.jsonc ----
+// ---- scheduled jobs (UTC) ----
 // Today they run here, so the app must stay at one replica. Once each runs as its own Azure Container Apps job
 // (server/jobs.ts), set RUN_CRONS=0 on the web app and scale it to two or more replicas.
 function startJobs() {
@@ -80,7 +80,7 @@ async function start() {
   const port = Number(process.env.PORT ?? 8080);
   const server = serve({ port, fetch: (req: Request, { incoming }: any) => {
     // Behind Azure's ingress: the only address to trust is the one it appended (rightmost X-Forwarded-For). Whatever the
-    // client sent as cf-connecting-ip or x-sr-client-ip is dropped (audit 2026-12-11: one header bypassed the sign-in limit).
+    // client sent as cf-connecting-ip or x-sr-client-ip is dropped (one header bypassed the sign-in limit).
     const h = new Headers(req.headers);
     h.delete('cf-connecting-ip'); h.delete(CLIENT_IP_HEADER);
     const ip = ingressIp(req.headers.get('x-forwarded-for'));

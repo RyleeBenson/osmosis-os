@@ -1,4 +1,4 @@
-// Sample top-up for the private large-project workspace (SSI demo, 2026-12-08): divisions and cost centres, bids in
+// Sample top-up for the private large-project workspace: divisions and cost centres, bids in
 // every state (the awarded one behind P-1001), change orders, suppliers and purchase orders with a rental still out past
 // its date and billable consumables not billed yet. Made-up names and figures only. Loads once, after the project and
 // roster samples, and only into a private workspace (same rule as project-sample.ts).

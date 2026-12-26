@@ -238,7 +238,7 @@ export default function Stock() {
     <>
       <div className="bhead"><h1>Equipment and stock</h1><span className="sp" />
         {can(meta, 'tickets.write') && <Link to="/scan" className="btn sm noprint">Scan parts</Link>}
-        <div className="seg noprint" style={{ overflowX: 'auto', maxWidth: '100%' }}>{[['equipment', 'Equipment'], ['stock', 'Parts and supplies'], ['labels', 'Labels'], ...((meta?.settings as any)?.landing ? [] : [['next', 'Coming next']])].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+        <div className="seg noprint" style={{ overflowX: 'auto', maxWidth: '100%' }}>{[['equipment', 'Equipment'], ['stock', 'Parts and supplies'], ['labels', 'Labels']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
       </div>
       <p className="mute small noprint" style={{ marginTop: -4 }}>Every vehicle, tool, bin and lockbox gets a QR label (with an NFC tag for the phone app later). Scanning it with the phone camera opens its page here: take it for a job, return it, report a problem, or use parts on a job.</p>
       {!a || !s ? <Skeleton rows={8} /> : tab === 'equipment' ? (
@@ -273,32 +273,9 @@ export default function Stock() {
           <div className="sheet-h" style={{ borderTop: '1px solid var(--rule-2)' }}><h2 style={{ fontSize: 14 }}>Recent movements</h2></div>
           <table className="log"><tbody>{s.moves.slice(0, 15).map((m: any) => <tr key={m.id}><td className="small mute" style={{ width: 110 }}>{m.local.slice(5, 16).replace('T', ' ')}</td><td className="small">{m.kind === 'use' ? `${m.qty} used on ${[m.unit_no, m.job_number].filter(Boolean).join(', ') || 'a job'}${m.undone_at ? ' (put back)' : ''}` : m.kind === 'count' ? `Counted at ${m.to ?? m.from} (${m.qty >= 0 ? '+' : ''}${m.qty})` : m.kind === 'receive' ? `${m.qty} received to ${m.to}` : `${m.qty} moved ${m.from} → ${m.to}`} · {m.item}</td><td className="small mute">{m.actor}</td></tr>)}</tbody></table>
         </div>
-      ) : tab === 'next' ? <ComingNext /> : <Labels assets={a.assets} items={s.items} canEdit={s.canEdit} onChange={load} />}
+      ) : <Labels assets={a.assets} items={s.items} canEdit={s.canEdit} onChange={load} />}
       {move && <MoveModal item={move.item} kind={move.kind} places={s.places} canEdit={s.canEdit} onClose={() => setMove(null)} onDone={() => { setMove(null); load(); }} />}
       {adding && <AddModal what={adding} places={s?.places ?? []} onClose={() => setAdding('')} onDone={() => { setAdding(''); load(); }} />}
-    </>
-  );
-}
-/** Pieces Service Road builds to order. Shown so the demo is honest about what's next; nothing here is live yet. */
-const UPCOMING = [
-  { slug: 'truck-data', name: 'Vehicle data', ic: 'GPS', what: 'Your Geotab, Samsara or Motive feed connected to the board, the shop and Finance.', pts: ['Service due from real engine hours; overdue units blocked on the board', 'Fault codes posted to the shop channel with the unit’s history', 'Idle hours priced per vehicle in profit by vehicle'] },
-  { slug: 'crew-phone-app', name: 'Staff phone app', ic: 'GEO', what: 'A native app for teams, on top of the same screens.', pts: ['Start day drafted when someone arrives at the location, during the shift only', 'Tap NFC tags on any phone, including iPhone', 'Photos and work orders saved with no signal, sent later'] },
-  { slug: 'yard-cameras', name: 'Location and shop cameras', ic: 'CAM', what: 'A camera at the gate or shop door logs units in and out.', pts: ['Reads the unit number painted on the vehicle; logs vehicles, not people', 'Snapshot attached to the vehicle and the job', 'Asks a person to confirm when it isn’t sure'] },
-  { slug: 'crew-points-and-merch', name: 'Staff points and merch', ic: 'PTS', what: 'Points for records done right, spent on company gear.', pts: ['Points for safety checks before work, photos and same-day work orders', 'A branded store; the office approves every order', 'Redeemed points go on the payroll export as a taxable benefit'] },
-];
-function ComingNext() {
-  return (
-    <>
-      <p className="mute small" style={{ marginTop: 0 }}>These are built to order for your company. Nothing on this tab is running yet. Ask Service Road about any of them.</p>
-      <div className="grid g2" style={{ alignItems: 'start' }}>
-        {UPCOMING.map(n => (
-          <div key={n.slug} className="sheet">
-            <div className="sheet-h"><div className="row" style={{ gap: 10 }}><span className="pill" style={{ fontFamily: 'var(--mono, ui-monospace)' }}>{n.ic}</span><h2>{n.name}</h2></div><span className="pill">Coming next</span></div>
-            <div className="sheet-b"><p style={{ margin: '0 0 8px' }}>{n.what}</p><ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }} className="small">{n.pts.map(p => <li key={p}>{p}</li>)}</ul>
-              <p style={{ margin: '12px 0 0' }}><a className="btn ghost sm" href={`https://serviceroad.ca/solutions/${n.slug}/`} target="_blank" rel="noopener">How it works and pricing</a></p></div>
-          </div>
-        ))}
-      </div>
     </>
   );
 }

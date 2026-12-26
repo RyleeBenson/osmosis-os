@@ -61,7 +61,7 @@ function goingOut(l: Awaited<ReturnType<typeof loadoutFor>>) {
 }
 function offerText(l: Awaited<ReturnType<typeof loadoutFor>>) {
   const b = l.booking;
-  return `Service Road: ${b.number ?? 'Job'} ${day(b.start_at)} ${hm(b.start_at)}${b.lsd ? ` at ${b.lsd}` : ''}${b.customer ? ` (${b.customer})` : ''}. Going out: ${goingOut(l)}. Reply YES to accept, or reply with changes. Reply STOP to stop texts.`;
+  return `${b.number ?? 'Job'} ${day(b.start_at)} ${hm(b.start_at)}${b.lsd ? ` at ${b.lsd}` : ''}${b.customer ? ` (${b.customer})` : ''}. Going out: ${goingOut(l)}. Reply YES to accept, or reply with changes. Reply STOP to stop texts.`;
 }
 function confirmText(l: Awaited<ReturnType<typeof loadoutFor>>) {
   const b = l.booking;
@@ -206,7 +206,7 @@ loadout.post('/booking/:id/offer', async c => {
     else await t.db.prepare('INSERT INTO dispatch_offers (id,booking_id,person_id,status,sent_at,created_at) VALUES (?,?,?,?,?,?)').bind(nid('of'), id, p.person_id, 'sent', now, now).run();
     const r = p.phone ? await sendSms(c.env, { companyId: t.company.id, to: p.phone, body: text, actor: t.actor, context: { kind: 'gear', booking_id: id, person_id: p.person_id, job_id: l.booking.job_id } }) : { status: 'no phone' };
     const u = await c.env.DB.prepare('SELECT user_id FROM memberships WHERE company_id=? AND person_id=?').bind(t.company.id, p.person_id).first<any>();
-    if (u) await pushToUser(c.env, u.user_id, { title: `${l.booking.number ?? 'New job'}: accept?`, body: text.replace(/^Service Road: /, '').replace(/ Reply STOP.*$/, ''), url: '/sheets' }).catch(() => 0);
+    if (u) await pushToUser(c.env, u.user_id, { title: `${l.booking.number ?? 'New job'}: accept?`, body: text.replace(/ Reply STOP.*$/, ''), url: '/sheets' }).catch(() => 0);
     sent.push({ name: p.name, status: r.status });
   }
   await logEvent(t.db, { kind: 'dispatch', actor: t.actor, title: `Load list sent to ${l.crew.map(p => p.name).join(', ')} for ${l.booking.number ?? 'the job'}`, body: `Going out: ${goingOut(l)}`, links: [['job', l.booking.job_id], ['unit', l.booking.unit_id]] });
@@ -237,7 +237,7 @@ loadout.post('/booking/:id/changes', async c => {
   return c.json({ ...r, loadout: await view(t, id) });
 });
 
-/** Office takes back a team Accept made by mistake (iOS proof, 2026-12-07): the offer goes back to "sent". If no one
+/** Office takes back a team Accept made by mistake: the offer goes back to "sent". If no one
  * else on the booking has accepted, what the accept moved goes back too: equipment checked back in, parts moved back
  * to where they came from, the extra vehicles' bookings removed, the load list back to planned. Refused once the load
  * is confirmed: take the confirmation back first. Leaves a line on the job's timeline. */
@@ -323,7 +323,7 @@ onSmsReply('gear', async (env, r) => {
 });
 
 /** Demo: usual kit for a few staff and load lists on the next couple of days' bookings, some already accepted. */
-/** Past sample loads, so "Suggest" has history to read (desktop-app finding, 2026-12-06: the sample only loaded the
+/** Past sample loads, so "Suggest" has history to read (the sample only loaded the
  *  next few bookings, and suggestions read loads that already went out). Each vehicle type gets its usual kit on its
  *  recent past bookings, marked returned. Its own guard, so companies that already have the sample get it too. */
 export async function seedSampleLoadHistory(t: Tenant) {

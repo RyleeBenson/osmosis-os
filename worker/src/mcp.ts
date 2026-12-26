@@ -265,7 +265,7 @@ async function build(c: C, g: Grant, st: Awaited<ReturnType<typeof standing>>, h
     moneyIs(meta); policy = await ask('/api/ops/ai-policy/me'); if (!policy.enabled) why = `An owner has turned AI off for this person at ${st.company}.`;
   } catch (e) { why = (e as Error).message; }
   const on = !why, level = st.level as Access, today: string = meta?.today ?? '', words = on ? LEVEL_WORDS[level].label : 'Off';
-  const s = new McpServer({ name: PRODUCT, version: '1.0.0', title: PRODUCT, websiteUrl: 'https://serviceroad.ca' }, {
+  const s = new McpServer({ name: PRODUCT, version: '1.0.0', title: PRODUCT }, {
     // The tool list is built fresh per request, so we never emit tool-change notifications.
     // Leaving this unset causes the SDK to advertise listChanged: true and clients hang waiting on subscriptions/listen.
     capabilities: { tools: { listChanged: false } }, instructions: on
@@ -300,7 +300,7 @@ async function build(c: C, g: Grant, st: Awaited<ReturnType<typeof standing>>, h
 /** Called once from index.ts, before the page router and the "Not found" for /api. */
 export function useOwnAi(a: Hono<any>) {
   app = a;
-  const resource = (c: C) => c.json({ resource: mcpUrl(c.env), authorization_servers: [home(c.env)], scopes_supported: ['workspace', 'offline_access'], bearer_methods_supported: ['header'], resource_name: PRODUCT, resource_documentation: 'https://serviceroad.ca/help' });
+  const resource = (c: C) => c.json({ resource: mcpUrl(c.env), authorization_servers: [home(c.env)], scopes_supported: ['workspace', 'offline_access'], bearer_methods_supported: ['header'], resource_name: PRODUCT, resource_documentation: `${home(c.env)}/help` });
   a.get('/.well-known/oauth-protected-resource', resource); a.get('/.well-known/oauth-protected-resource/mcp', resource);
   const issuer = (c: C) => c.json({ issuer: home(c.env), authorization_endpoint: `${home(c.env)}/oauth/authorize`, token_endpoint: `${home(c.env)}/oauth/token`, response_types_supported: ['code'], response_modes_supported: ['query'], grant_types_supported: ['authorization_code', 'refresh_token'],
     token_endpoint_auth_methods_supported: ['none'], code_challenge_methods_supported: ['S256'], scopes_supported: ['workspace', 'offline_access'], client_id_metadata_document_supported: true, authorization_response_iss_parameter_supported: true });

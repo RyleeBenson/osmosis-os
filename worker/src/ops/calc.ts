@@ -48,7 +48,7 @@ const SAMPLES: { id: string; title: string; description: string; spec: CalcSpec 
 async function seedSampleCalculators(env: Env, t: Tenant) {
   if (await env.DB.prepare('SELECT 1 FROM calculators WHERE company_id=? AND sample=1 LIMIT 1').bind(t.company.id).first()) return;
   const now = nowIso();
-  await env.DB.batch((SAMPLES).map(s => env.DB.prepare(`INSERT OR IGNORE INTO calculators (id,company_id,title,description,request,spec,status,review_note,requested_by,requested_by_id,reviewed_by,reviewed_at,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,'approved','','Sample','','Service Road',?,1,?,?)`)
+  await env.DB.batch((SAMPLES).map(s => env.DB.prepare(`INSERT OR IGNORE INTO calculators (id,company_id,title,description,request,spec,status,review_note,requested_by,requested_by_id,reviewed_by,reviewed_at,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,'approved','','Sample','','',?,1,?,?)`)
     .bind(`calc-${t.company.id}-${s.id}`.slice(0, 60), t.company.id, s.title, s.description, 'Sample calculator', JSON.stringify(checkSpec(s.spec)), now, now, now)));
 }
 

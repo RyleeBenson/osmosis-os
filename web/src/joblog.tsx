@@ -1,4 +1,4 @@
-// The job log and the handoff (Mac app review finding 12e). A team taps what just happened and it is saved with the
+// The job log and the handoff. A team taps what just happened and it is saved with the
 // time, who logged it and any photos or files. The handoff reads the log back as one page for the next shift and the
 // owner. Same API for the phone app: /api/ops/joblog/*.
 import { useEffect, useRef, useState } from 'react';
@@ -96,7 +96,7 @@ function Line({ time, children, by }: { time: string; children: React.ReactNode;
 }
 
 /** The handoff: one page for the next shift and the owner, built from the job's records. Prints on one or two sheets. */
-// AI help on site (finding 12d): for when the office does not pick up. The answer comes only from this job and the
+// AI help on site: for when the office does not pick up. The answer comes only from this job and the
 // company's records, with the sources named. Nothing is saved or sent until the team taps one of the two buttons.
 function SiteHelp({ jobId, onLogged }: { jobId: string; onLogged: () => void }) {
   const [q, setQ] = useState(''); const [busy, setBusy] = useState(''); const [a, setA] = useState<any>(null); const [asked, setAsked] = useState(''); const [sent, setSent] = useState(false); const [saved, setSaved] = useState(false);

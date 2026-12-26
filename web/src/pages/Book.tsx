@@ -1,4 +1,4 @@
-// A company's public booking page: /book/<slug> (later <slug>.book.serviceroad.ca). No sign-in.
+// A company's public booking page: /book/<slug>. No sign-in.
 // Customers see what the company rents or sells, the prices and whether it's free on their dates, and send a REQUEST.
 // A person at the company confirms it before anything is promised. Nothing is charged here.
 import { setMoney } from '../ops';

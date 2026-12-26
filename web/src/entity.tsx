@@ -75,7 +75,7 @@ export function KV({ rows }: { rows: [string, ReactNode][] }) {
 export function Expiry({ date, today, warnDays = 30, compact = false }: { date: string | null; today: string; warnDays?: number; compact?: boolean }) {
   if (!date) return <span className="faint">—</span>;
   const days = Math.round((Date.parse(date + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86400_000);
-  // Compact (wide tables, review finding 12h): "Sep 2028" when it is far off, "Dec 14 · 9 d" when it is close; the full date is on hover.
+  // Compact (wide tables): "Sep 2028" when it is far off, "Dec 14 · 9 d" when it is close; the full date is on hover.
   const fmt = (o: Intl.DateTimeFormatOptions) => new Date(date + 'T12:00:00Z').toLocaleDateString('en-CA', { ...o, timeZone: 'UTC' });
   const short = compact ? fmt({ month: 'short', day: 'numeric', ...(days < -300 ? { year: 'numeric' } : {}) }) : date;
   if (days < 0) return <span className="pill red" title={date}>Expired {short}</span>;

@@ -1,4 +1,4 @@
-// Rostering at scale (large-project companies, private SSI demo 2026-12-08). One engine answers "who is where, on
+// Rostering at scale (large-project companies). One engine answers "who is where, on
 // which shift, for the next weeks" from the records already in the app: people assigned to projects directly
 // (project_crew, with rotations and mob/demob days) and teams on board bookings (staff + bookings, by job and project).
 // It flags what a planner must see before the day comes:

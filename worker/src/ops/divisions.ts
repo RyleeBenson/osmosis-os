@@ -1,4 +1,4 @@
-// Divisions and cost centres (large-project companies, private SSI demo 2026-12-08). A division is a business unit
+// Divisions and cost centres (large-project companies). A division is a business unit
 // (Vacuum and vapour, Mechanical and valve). Its cost centre and location are the department and location codes the
 // accounting system uses, so every project, purchase order and export line carries them. People and units can belong
 // to a division; a manager linked to a person in a division works inside that division only (tenant.ts divisionScope).

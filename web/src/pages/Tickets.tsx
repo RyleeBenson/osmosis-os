@@ -289,7 +289,7 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
               <div className="field"><label>PO</label>{editable ? <input className="input" value={f.po} onChange={e => setF({ ...f, po: e.target.value })} placeholder={d.requires_po ? 'Required by this customer' : ''} /> : <div>{f.po || '—'}</div>}</div>
               <div className="field"><label>{ow('AFE', 'Reference')}</label>{editable ? <input className="input" value={f.afe} onChange={e => setF({ ...f, afe: e.target.value })} /> : <div>{f.afe || '—'}</div>}</div>
               <div className="field"><label>Cost code</label>{editable ? <input className="input" value={f.cost_code} onChange={e => setF({ ...f, cost_code: e.target.value })} /> : <div>{f.cost_code || '—'}</div>}</div>
-              <div className="field wide"><label>Work done</label>{editable ? <textarea className="input" rows={3} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} placeholder="What was done, volumes hauled, anything unusual" /> : <div className="small" style={{ whiteSpace: 'pre-wrap' }}>{f.description || '—'}</div>}</div>
+              <div className="field wide"><label>Work done</label>{editable ? <textarea className="input" rows={3} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} placeholder="What was done, quantities, anything unusual" /> : <div className="small" style={{ whiteSpace: 'pre-wrap' }}>{f.description || '—'}</div>}</div>
             </div>
           </div>
           <div className="sheet">
@@ -330,7 +330,7 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
           <div className="sheet">
             <div className="sheet-h"><h2>Photos</h2>{editable && <label className="btn ghost sm noprint">{busy === 'photo' ? 'Adding…' : 'Add photo'}<input type="file" accept="image/*" capture="environment" hidden onChange={e => { const fl = e.target.files?.[0]; if (fl) addPhoto(fl); e.target.value = ''; }} /></label>}</div>
             <div className="sheet-b">
-              {(offline ? photos.length : d.photos.length) === 0 ? <div className="small mute">Site before and after, tank levels, disposal receipts.</div> : (
+              {(offline ? photos.length : d.photos.length) === 0 ? <div className="small mute">Before and after, readings, receipts.</div> : (
                 <div className="tphotos">{offline ? photos.map((p, i) => <img key={i} src={p} alt="" />) : d.photos.map((p: any) => <a key={p.id} href={`/api/ops/tickets/${d.id}/photos/${p.id}`} target="_blank" rel="noreferrer"><img src={`/api/ops/tickets/${d.id}/photos/${p.id}`} alt={p.caption || 'Work order photo'} loading="lazy" /></a>)}</div>
               )}
             </div>
@@ -404,7 +404,7 @@ export function Invoices() {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [msel, setMsel] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  // Stricter comb (2026-12-07): the invoice list had no way to find one. Search, status and sort.
+  // Search, status and sort.
   const [iq, setIq] = useState(''); const [ist, setIst] = useState(''); const [isort, setIsort] = useState('new');
   const load = () => api('/api/ops/invoices').then(x => { setD(x); setSel(new Set(x.ready.map((r: any) => r.id))); setMsel(new Set((x.masters ?? []).filter((r: any) => !r.held).map((r: any) => r.id))); }).catch(e => toastErr(e.message));
   useEffect(() => { load(); }, []);
@@ -538,7 +538,7 @@ export function InvoicePage({ id }: { id: string }) {
 // ---------------- price book ----------------
 export function PriceBook() {
   const { meta } = useMeta();
-  // The standard list is oilfield rates: offered only to companies that picked oilfield (product call, 2026-12-19).
+  // The standard list is oilfield rates: offered only to companies that picked oilfield.
   const oilfield = !!meta && vw().oil;
   const [d, setD] = useState<any>(null);
   const [cust, setCust] = useState('');
@@ -590,18 +590,18 @@ export function PriceBook() {
             <div className="grid g2"><div className="field"><label>{edit.id && edit.dated?.length ? `Rate before any dated change (${sym().trim()})` : `Rate (${sym().trim()})`}</label><input className="input" inputMode="decimal" value={edit.id ? edit.base_rate ?? edit.rate : edit.rate} disabled={!!edit.rate_from} onChange={e => setEdit({ ...edit, rate: e.target.value, base_rate: e.target.value })} />{edit.rate_from && <div className="tiny mute">Changed on {edit.rate_from}. Add a dated rate below instead.</div>}</div><div className="field"><label>Per</label><select className="select" value={edit.uom} onChange={e => setEdit({ ...edit, uom: e.target.value })}>{d.uoms.map((u: string) => <option key={u}>{u}</option>)}</select></div></div>
             {edit.id && billing && <div className="field" role="group" aria-label="Rate changes">
               <label>Rate changes by date</label>
-              <div className="tiny mute" style={{ marginBottom: 6 }}>New work orders dated on or after the date start at the new rate. Work orders before it keep the old one, so an MSA renewal or a January increase never rewrites last month.</div>
+              <div className="tiny mute" style={{ marginBottom: 6 }}>New work orders dated on or after the date start at the new rate. Work orders before it keep the old one, so a contract renewal or a January increase never rewrites last month.</div>
               {(edit.dated ?? []).length === 0 ? <div className="small mute">No dated changes. Every work order uses {$(Number(edit.base_rate ?? edit.rate))}/{edit.uom}.</div> : <table className="log dense"><tbody>
                 <tr><td className="small mute">Before {edit.dated[0].effective_from}</td><td className="n">{$(Number(edit.base_rate ?? edit.rate))}</td><td /></tr>
                 {edit.dated.map((x: any) => <tr key={x.id}><td className="small">From {x.effective_from}{x.note && <div className="tiny mute" style={{ whiteSpace: 'normal' }}>{x.note}</div>}<div className="tiny mute">{x.created_by}</div></td><td className="n">{$(x.rate)}</td><td className="n">{x.past ? <span className="tiny mute">In force</span> : <button className="btn ghost sm" onClick={() => takeBack(x.id)}>Take back</button>}</td></tr>)}
               </tbody></table>}
               {nr ? <div className="stack" style={{ gap: 8, marginTop: 8 }}>
                 <div className="grid g2"><label className="small stack">New rate ({sym().trim()})<input className="input" inputMode="decimal" value={nr.rate} onChange={e => setNr({ ...nr, rate: e.target.value })} /></label><label className="small stack">Starts on<input className="input" type="date" value={nr.effective_from} onChange={e => setNr({ ...nr, effective_from: e.target.value })} /></label></div>
-                <label className="small stack">Why (optional)<input className="input" value={nr.note} placeholder="2027 rate increase, MSA renewal" onChange={e => setNr({ ...nr, note: e.target.value })} /></label>
+                <label className="small stack">Why (optional)<input className="input" value={nr.note} placeholder="January increase, contract renewal" onChange={e => setNr({ ...nr, note: e.target.value })} /></label>
                 <div className="row" style={{ gap: 8 }}><button className="btn sm" onClick={addDated} disabled={!nr.rate || !nr.effective_from}>Add rate change</button><button className="btn ghost sm" onClick={() => setNr(null)}>Cancel</button></div>
               </div> : <button className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setNr({ rate: '', effective_from: '', note: '' })}>+ Rate change from a date</button>}
             </div>}
-            {['equipment', 'standby'].includes(edit.kind) && <div className="field"><label>Truck type it applies to</label><select className="select" value={edit.unit_type} onChange={e => setEdit({ ...edit, unit_type: e.target.value })}><option value="">Any</option>{meta.types.map(t => <option key={t.code} value={t.code}>{t.label}</option>)}</select><div className="tiny mute">Tickets for this truck type start with this line.</div></div>}
+            {['equipment', 'standby'].includes(edit.kind) && <div className="field"><label>Vehicle type it applies to</label><select className="select" value={edit.unit_type} onChange={e => setEdit({ ...edit, unit_type: e.target.value })}><option value="">Any</option>{meta.types.map(t => <option key={t.code} value={t.code}>{t.label}</option>)}</select><div className="tiny mute">Tickets for this truck type start with this line.</div></div>}
           </div>
           <div className="panel-f"><span className="sp" /><button className="btn ghost" onClick={() => setEdit(null)}>Cancel</button><button className="btn" onClick={save}>Save</button></div>
         </div>

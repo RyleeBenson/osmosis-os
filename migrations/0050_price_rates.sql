@@ -1,4 +1,4 @@
--- Rates with effective dates (private SSI demo, 2026-12-08). A price item's rate can change from a date: tickets dated
+-- Rates with effective dates. A price item's rate can change from a date: tickets dated
 -- that day or later start at the new rate, earlier ones keep the old one. The item's own rate is the rate before any
 -- change. Changes in force are kept; one not yet in force can be taken back.
 CREATE TABLE IF NOT EXISTS price_rates (

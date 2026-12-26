@@ -86,7 +86,7 @@ export class PgD1 {
       ...(opts.schema ? { options: `-c search_path=${opts.schema}` } : {}),
     });
     // An idle client whose connection dies (server restart, maintenance, a terminated backend) emits 'error' on the
-    // pool. Without a listener Node treats it as uncaught and the whole process exits (audit 2026-12-11, section 13).
+    // pool. Without a listener Node treats it as uncaught and the whole process exits.
     // The pool already drops that client; log it and keep serving.
     this.pool.on('error', e => console.error(`database connection lost (idle${opts.schema ? ', ' + opts.schema : ''}): ${e.message}`));
   }

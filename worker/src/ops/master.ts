@@ -1,4 +1,4 @@
-// Master work orders (large-project companies, private SSI demo 2026-12-07). One per project, day and shift.
+// Master work orders (large-project companies). One per project, day and shift.
 // It rolls up what was actually on the project that shift and checks it against the plan:
 //   People   timesheets (hours on the project's jobs, or the whole sheet for people assigned to the project directly)
 //            against staff on the shift's bookings and the project staff, and the project's needs by role.

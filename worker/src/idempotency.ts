@@ -1,4 +1,4 @@
-// Retries never repeat a write (audit 2026-12-11, sections 5 and 13). The web app sends an Idempotency-Key with every
+// Retries never repeat a write. The web app sends an Idempotency-Key with every
 // change; a network or ingress retry of that request carries the same key. The first request runs and its answer is
 // kept for a day; a repeat gets that same answer (header idempotent-replayed: true) instead of running again. While
 // the first is still running, a repeat is told to wait (409) rather than racing it. A server error (5xx) frees the key,

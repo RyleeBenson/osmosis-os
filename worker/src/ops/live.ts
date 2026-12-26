@@ -1,4 +1,4 @@
-// Live location of people on shift (DECISIONS 2026-12-04 "Live location"; Canadian privacy law was the starting point).
+// Live location of people on shift.
 // - A person turns sharing on for the day on My day, after a plain notice of what is collected, who sees it and why.
 // - Their phone sends a point only while they are on shift (Start day tapped, End day not yet) with sharing on.
 //   Sharing lapses at End day and at midnight; nothing is taken in the background by the server, and the web app can

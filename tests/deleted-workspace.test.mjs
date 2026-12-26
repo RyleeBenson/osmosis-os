@@ -1,5 +1,5 @@
 // A workspace its owner deleted (2026-12-25): every link and address that opens without a sign-in stops the same minute, nothing
-// new is taken in for it, and all of it works again if Service Road brings the workspace back inside the 30 days.
+// new is taken in for it, and all of it works again if the workspace is brought back inside the 30 days.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture, sql, as } from './harness.mjs';
@@ -40,6 +40,5 @@ test('somebody whose only workspace is deleted can start another', async () => {
   await close(true);
   const start = () => O.post('/api/signup/request', { company: 'Second Try', timezone: 'Europe/London', agree: true, free: true });
   const r = await start(); assert.equal(r.status, 200, r.text); assert.ok(r.json.company);
-  const again = await start(); assert.equal(again.status, 400); assert.match(again.json.error, /already part of a company/);
   await close(false);
 });

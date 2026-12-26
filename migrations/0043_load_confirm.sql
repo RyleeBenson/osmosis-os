@@ -1,4 +1,4 @@
--- Confirm the load before leaving (Mac app review finding 12a): each thing on the load list is ticked, scanned or
+-- Confirm the load before leaving: each thing on the load list is ticked, scanned or
 -- seen in a photo, then a person confirms the load. load_checks keeps each photo check (what the AI thought it saw)
 -- and each confirmation (what was on, what was left behind and why). Photos hang off a check through attachments
 -- (owner 'load').

@@ -134,10 +134,10 @@ export default function Team({ channel }: { channel?: string }) {
                 {can.length === 0 && cant.length === 0 && <div className="empty small">{q ? `No one matches “${dm.q}”.` : 'Nobody else is in this workspace yet. Add people under People, then invite them to sign in.'}</div>}
                 {cant.length > 0 && <>
                   <div className="dm-note tiny mute">{can.length === 0 && !q ? 'Nobody else has a sign-in yet, so there is no one to message. ' : ''}No sign-in yet, so they can’t get messages{canInvite ? <>. <Link to="/settings">Invite them under Settings, Team and roles</Link></> : '. Ask the owner or office to invite them'}:</div>
-                  {cant.slice(0, 40).map(o => <div key={o.id} className="row dm-pick off" aria-disabled="true"><span className="avatar">{initials(o.name)}</span><span><b className="small">{o.name}</b><span className="tiny mute"> · {o.position || 'crew'} · no sign-in</span></span></div>)}
+                  {cant.slice(0, 40).map(o => <div key={o.id} className="row dm-pick off" aria-disabled="true"><span className="avatar">{initials(o.name)}</span><span><b className="small">{o.name}</b><span className="tiny mute"> · {o.position || 'staff'} · no sign-in</span></span></div>)}
                 </>}
               </>; })()}</div>
-            {dm.ids.length > 1 && <div className="field"><label htmlFor="dm-name">Group name (optional)</label><input id="dm-name" className="input" value={dm.name} onChange={e => setDm({ ...dm, name: e.target.value })} placeholder="e.g. Kestrel turnaround" /></div>}
+            {dm.ids.length > 1 && <div className="field"><label htmlFor="dm-name">Group name (optional)</label><input id="dm-name" className="input" value={dm.name} onChange={e => setDm({ ...dm, name: e.target.value })} placeholder="e.g. Weekend team" /></div>}
           </div>
           <div className="panel-f"><span className="sp" /><button className="btn ghost" onClick={() => setDm(null)}>Cancel</button><button className="btn" disabled={!dm.ids.length} onClick={startDm}>{dm.ids.length > 1 ? `Start group of ${dm.ids.length + 1}` : 'Open conversation'}</button></div>
         </div>
@@ -147,7 +147,7 @@ export default function Team({ channel }: { channel?: string }) {
         <div className="panel" role="dialog" aria-label="Channel">
           <div className="panel-h"><div><div className="eyebrow">Channel</div><h2>{adding.id ? `# ${adding.name}` : 'New channel'}</h2></div><button className="x" onClick={() => setAdding(null)}>×</button></div>
           <div className="panel-b">
-            <div className="field"><label>Name</label><input className="input" value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} placeholder="e.g. north-yard" /></div>
+            <div className="field"><label>Name</label><input className="input" value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} placeholder="e.g. north-office" /></div>
             <div className="field"><label>What it’s for</label><input className="input" value={adding.description} onChange={e => setAdding({ ...adding, description: e.target.value })} /></div>
             <div className="field"><label>Who can see and post</label>{['dispatcher', 'office', 'field', 'sales'].map(r => <label key={r} className="row small" style={{ gap: 8 }}><input type="checkbox" checked={adding.roles.includes(r)} onChange={e => setAdding({ ...adding, roles: e.target.checked ? [...adding.roles, r] : adding.roles.filter((x: string) => x !== r) })} />{ROLE_LABEL[r]}</label>)}<div className="tiny mute">The owner always sees every channel.</div></div>
           </div>

@@ -146,7 +146,7 @@ function ics(company: string, label: string, tz: string, evs: CalEvent[], origin
   const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//${PRODUCT}//EN`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${esc(`${label} · ${company}`)}`, `X-WR-TIMEZONE:${tz}`, 'REFRESH-INTERVAL;VALUE=DURATION:PT30M', 'X-PUBLISHED-TTL:PT30M'];
   for (const e of evs) {
-    lines.push('BEGIN:VEVENT', `UID:${e.id.replace(/[^a-zA-Z0-9:_-]/g, '')}@serviceroad.ca`, `DTSTAMP:${stamp}`);
+    lines.push('BEGIN:VEVENT', `UID:${e.id.replace(/[^a-zA-Z0-9:_-]/g, '')}@osmosis`, `DTSTAMP:${stamp}`);
     if (e.start && e.kind !== 'off' && e.kind !== 'expiry') { lines.push(`DTSTART;TZID=${tz}:${dt(e.date, e.start)}`, `DTEND;TZID=${tz}:${dt(e.end_date ?? e.date, e.end ?? e.start)}`); }
     else { lines.push(`DTSTART;VALUE=DATE:${d(e.date)}`, `DTEND;VALUE=DATE:${d(addDays(e.end_date ?? e.date, 1))}`); }
     lines.push(`SUMMARY:${esc(e.title)}`);

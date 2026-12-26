@@ -1,8 +1,8 @@
-// Rentals and the company booking page (STRATEGY.md 9a, NEXT.md 4a).
+// Rentals and the company booking page.
 //
 // What a company rents or sells is a list of rental_items, each pointing at a fleet unit, a labelled piece of
 // equipment (assets) or a stock item (items), with prices per day, week, month or a one-time fee, and a sale price.
-// Customers ask on the company's booking page (/book/<slug>, later <slug>.book.serviceroad.ca). Every booking comes in
+// Customers ask on the company's booking page (/book/<slug>). Every booking comes in
 // as a REQUEST; a person at the company confirms it before anything is promised or charged. A confirmed rental of a
 // fleet unit holds the unit on the board as a booking of kind 'rental', so the board's own checks (down vehicles, inspection,
 // service, other bookings) apply to it. Down units (pending, repair_on_site, in_shop, out_of_service) are never
@@ -49,10 +49,9 @@ const HOLDS = ['confirmed', 'out'];
 const RESERVED = new Set(['www', 'app', 'api', 'book', 'admin', 'demo', 'solutions', 'mail', 'help', 'support', 'status', 'serviceroad', 'try', 'explore']);
 export const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
-export const BOOK_HOST = 'book.serviceroad.ca';
 export const bookingUrl = (env: Env, slug: string) => `${String(env.APP_URL ?? '').replace(/\/$/, '')}/book/${slug}`;
 
-// ---------------- the booking address (slug) and the Cloudflare hook ----------------
+// ---------------- the booking address (slug) ----------------
 
 /** A free, URL-safe booking address for a new company: its name, then -2, -3… if taken or reserved. */
 export async function uniqueSlug(env: Env, name: string) {
@@ -63,18 +62,6 @@ export async function uniqueSlug(env: Env, name: string) {
     if (!(await env.DB.prepare('SELECT 1 AS ok FROM companies WHERE slug=?').bind(s).first<any>())) return s;
   }
   return `${base.slice(0, 30)}-${crypto.randomUUID().slice(0, 6)}`;
-}
-
-/**
- * Attach <slug>.book.serviceroad.ca to the booking page as a Cloudflare Workers Custom Domain.
- *
- * TODO(website lead): make the Cloudflare call here. PUT /accounts/{account_id}/workers/domains with
- * { hostname: `${slug}.${BOOK_HOST}`, service: <booking worker>, zone_id: <serviceroad.ca> }, using a token scoped to
- * Workers Routes + DNS on that one zone, read from Key Vault, never printed.
- * Until then this does nothing on the network: the page works at APP_URL/book/<slug>, and the result says so.
- */
-export async function attachBookingDomain(_env: Env, slug: string): Promise<{ hostname: string; attached: false; note: string }> {
-  return { hostname: `${slug}.${BOOK_HOST}`, attached: false, note: 'Not attached yet: the Cloudflare step is not built (rentals.ts attachBookingDomain).' };
 }
 
 // ---------------- prices ----------------
@@ -281,7 +268,7 @@ rentals.get('/', async c => {
   }));
   const nFiles = new Map<string, number>((await t.db.prepare(`SELECT owner_id, COUNT(*) n FROM attachments WHERE owner='rental' GROUP BY owner_id`).all<any>()).results.map(r => [r.owner_id, Number(r.n)]));
   const shaped = rows.map(r => ({ ...shape(r, t, guest, today), files: nFiles.get(r.id) ?? 0 }));
-  const page = { slug: co?.slug ?? '', on: !!t.settings.booking, url: co?.slug ? bookingUrl(c.env, co.slug) : '', hostname: co?.slug ? `${co.slug}.${BOOK_HOST}` : '' };
+  const page = { slug: co?.slug ?? '', on: !!t.settings.booking, url: co?.slug ? bookingUrl(c.env, co.slug) : '' };
   return c.json({
     today, guest, items: shownItems, rentals: shaped, customers, page,
     counts: { waiting: shaped.filter(r => r.status === 'requested').length, out: shaped.filter(r => r.status === 'out').length, dueToday: shaped.filter(r => r.due_today).length, overdue: shaped.filter(r => r.overdue).length },
@@ -509,7 +496,7 @@ rentals.post('/:id/cancel', async c => {
 rentals.get('/page', async c => {
   const t = need(c, 'admin');
   const co = await c.env.DB.prepare('SELECT slug FROM companies WHERE id=?').bind(t.company.id).first<any>();
-  return c.json({ slug: co?.slug ?? '', on: !!t.settings.booking, url: co?.slug ? bookingUrl(c.env, co.slug) : '', hostname: co?.slug ? `${co.slug}.${BOOK_HOST}` : '' });
+  return c.json({ slug: co?.slug ?? '', on: !!t.settings.booking, url: co?.slug ? bookingUrl(c.env, co.slug) : '' });
 });
 rentals.put('/page', async c => {
   const t = need(c, 'admin');
@@ -523,13 +510,12 @@ rentals.put('/page', async c => {
     if (await c.env.DB.prepare('SELECT 1 AS ok FROM companies WHERE slug=? AND id<>?').bind(want, t.company.id).first<any>()) throw fail(400, `"${want}" is taken. Pick another.`);
     await c.env.DB.prepare('UPDATE companies SET slug=? WHERE id=?').bind(want, t.company.id).run();
     slug = want;
-    await attachBookingDomain(c.env, slug);
   }
   if (typeof b.on === 'boolean') {
     let s: any = {}; try { s = JSON.parse(co?.settings || '{}'); } catch { /* keep */ }
     await c.env.DB.prepare('UPDATE companies SET settings=? WHERE id=?').bind(JSON.stringify({ ...s, booking: b.on }), t.company.id).run();
   }
-  return c.json({ slug, on: typeof b.on === 'boolean' ? b.on : !!t.settings.booking, url: bookingUrl(c.env, slug), hostname: `${slug}.${BOOK_HOST}` });
+  return c.json({ slug, on: typeof b.on === 'boolean' ? b.on : !!t.settings.booking, url: bookingUrl(c.env, slug) });
 });
 
 // ---------------- customer portal: their own rentals ----------------

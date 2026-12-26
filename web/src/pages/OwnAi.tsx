@@ -136,7 +136,7 @@ export function OwnAiSheet({ readOnly = '', settings }: { readOnly?: string; /**
             <div className="row wrap" style={{ gap: 8 }}><input className="input mono own-ai-addr" readOnly aria-label="Address to paste in your AI app" value={d.address} onFocus={e => e.target.select()} /><button className="btn sm" onClick={copy}>Copy address</button></div>
             <div className="own-ai-how">
               <div><b className="small">Claude</b><ol className="small own-ai-list"><li>Open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noreferrer">Connectors in Claude</a>.</li><li>Press Add, then Add custom connector. Paste the address and press Continue.</li><li>Keep the sign-in settings Claude picked and press Add.</li><li>Press Connect, then Allow on the {PRODUCT} page.</li></ol><p className="tiny mute">On a Claude Team or Enterprise plan, an Owner there adds it first. The Free plan allows one custom connector.</p></div>
-              {/* ChatGPT’s steps come back once it has worked with a real ChatGPT account (docs/OWN-AI-LIVE-CHECK.md). */}
+              {/* ChatGPT’s steps come back once it has worked with a real ChatGPT account. */}
             </div></div></details>
         {boss && <>
           <fieldset className="own-ai-roles" disabled={off}><legend className="small"><b>The most each role may allow</b></legend>

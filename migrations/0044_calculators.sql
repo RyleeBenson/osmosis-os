@@ -1,4 +1,4 @@
--- Calculators (Mac app review finding 12c): the owner describes one, the AI drafts it, Service Road approves it
+-- Calculators: the owner describes one, the AI drafts it, Service Road approves it
 -- before anyone can use it. A calculator is inputs and formulas (JSON), never code. Control database: one row per
 -- calculator, each belonging to one company.
 CREATE TABLE calculators (

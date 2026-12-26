@@ -1,4 +1,4 @@
--- The job log (Mac app review finding 12e): timed entries a crew logs on a job. Arrived, started charging, spoke to
+-- The job log: timed entries a crew logs on a job. Arrived, started charging, spoke to
 -- someone, a reading, the tally against the joint count, files sent, a note for the next crew. Photos and files hang
 -- off an entry through attachments (owner 'log').
 CREATE TABLE IF NOT EXISTS job_log (

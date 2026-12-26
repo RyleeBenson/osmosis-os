@@ -84,7 +84,7 @@ export default function Dashboards() {
   );
 }
 
-// The editor (brand spec C, review finding 1b): a panel beside the live dashboard. Drag a widget by its handle (or Alt+arrow on
+// The editor: a panel beside the live dashboard. Drag a widget by its handle (or Alt+arrow on
 // the handle), pick a size shape, set filters written as sentences, remove with undo, add from a gallery. Save only when changed.
 const KIND_LINE: Record<string, string> = {
   fleet_map: 'Where every vehicle is on the map', fleet: 'Every vehicle, what it is doing and its job', people: 'Everyone, on shift or off, and where they are booked',

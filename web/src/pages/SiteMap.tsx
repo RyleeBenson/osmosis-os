@@ -60,7 +60,7 @@ export default function SiteMap() {
   const [sel, setSel] = useState<{ kind: Kind; id: string } | null>(() => { const p = new URLSearchParams(location.search); const k = p.get('kind') as Kind | null, id = p.get('id'); return k && id ? { kind: k, id } : null; });
   const [place, setPlace] = useState<any>(null); const [err, setErr] = useState('');
   const { meta } = useMeta();
-  // Ask the map (2026-12-15): a layer the AI drew, from this screen's ask box, the Ask panel or a link (?draw=). Checked
+  // Ask the map: a layer the AI drew, from this screen's ask box, the Ask panel or a link (?draw=). Checked
   // before use; kept in the address so a reload keeps it; Clear takes it off. Nothing is stored.
   const [drawn, setDrawnState] = useState<Drawn | null>(() => readDrawn(new URLSearchParams(location.search).get('draw')));
   const [asking, setAsking] = useState(false);

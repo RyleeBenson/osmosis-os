@@ -1,4 +1,4 @@
-// Calculators (Mac app review finding 12c). A calculator is a description, never code: a few inputs and a few
+// Calculators. A calculator is a description, never code: a few inputs and a few
 // formulas. This file reads the formulas. It knows numbers, + - * / ^, brackets, comparisons and a short list of
 // functions. It cannot reach company data, the network or the page, so a calculator carries no data risk.
 // Used by the server (to check a calculator before it is saved) and by the screen (to work out the answer).

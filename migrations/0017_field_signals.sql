@@ -1,4 +1,4 @@
--- Field signals (docs/FIELD-SIGNALS-PLAN.md): files kept out of the main tables, observations from phones,
+-- Field signals: files kept out of the main tables, observations from phones,
 -- tags and (later) telematics and cameras, job photos, AI job summaries and day reports, tagged assets and inventory.
 
 -- Files: photos and other uploads. data holds a data URL until blob storage is configured (BLOB_SAS_URL);

@@ -62,7 +62,7 @@ export function suggestFor(role: string, settings: { industry?: string; presenta
 
 /** Minimal markdown: **bold**, bullets, paragraphs, web links, and [E1] citations as links. */
 export interface TextLink { text: string; to: string }
-/** Wrap every known name or number in a string in a link to its page (review finding 2). Longest names win. */
+/** Wrap every known name or number in a string in a link to its page. Longest names win. */
 export function linkify(s: string, links: TextLink[] | undefined, key: number | string = 'l'): ReactNode[] {
   if (!links?.length || !s) return [s];
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

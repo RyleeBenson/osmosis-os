@@ -23,8 +23,5 @@ If the customer didn't sign on site, use **Copy approval link** and send it to t
 ## 5. Invoice and export
 **Invoices**: approved work orders roll up into one invoice per customer per PO. **Export all CSV** brings them into QuickBooks, Sage or any accounting system. There's no live accounting sync yet: you import the CSV.
 
-## Let customers pay by card (optional)
-An owner can connect the company's own Stripe account in **Settings** → **Connections** → **Online payments**. Then open a sent invoice and click **Make pay link**. The money goes to your own Stripe account, OSMOSIS marks the invoice paid when Stripe confirms it, and refunds are made in your Stripe Dashboard. The fees (Stripe's own rates, plus Service Road's per-payment fee) are shown on that card before you connect, and on every payment.
-
 ## OSMO can help
 "Which approved work orders haven't been invoiced?" or "Make the invoice for Ridgeview's November work." OSMO prepares it; nothing is saved until you confirm.

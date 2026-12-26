@@ -1,5 +1,5 @@
-// Calculators (Mac app review finding 12c). The owner describes a calculator, the AI drafts it, the owner tries it and
-// adds it; no Service Road review since 2026-12-16. Every one a company makes is marked Experimental. A calculator is
+// Calculators. The owner describes a calculator, the AI drafts it, the owner tries it and
+// adds it. Every one a company makes is marked Experimental. A calculator is
 // inputs and formulas, worked out here on the screen; it never reads company data (worker/src/ops/calc.ts, calcEval.ts).
 import { useEffect, useMemo, useState } from 'react';
 import { AskBox, overLimit } from '../askbox';
@@ -37,7 +37,7 @@ function Run({ k, trying = false }: { k: Pick<Calc, 'id' | 'spec'> & Partial<Cal
         {outOfRange.length > 0 && <div className="tiny calc-warn" role="status">{outOfRange.map(i => `${i.label} is outside ${i.min ?? 'any'} to ${i.max ?? 'any'}${i.unit ? ` ${i.unit}` : ''}`).join('. ')}. Check the number.</div>}
       </div>
       {!trying && k.spec.notes && <div className="tiny mute calc-notes">{k.spec.notes}</div>}
-      <div className="tiny mute calc-notes">{trying ? 'Not added yet. ' : k.sample ? 'Sample calculator. ' : k.reviewed_by ? `Checked by ${k.reviewed_by}${k.reviewed_at ? ` on ${nice(k.reviewed_at)}` : ''}. ` : `Drafted by AI, added by ${k.requested_by || 'the owner'}${k.reviewed_at ? ` on ${nice(k.reviewed_at)}` : ''}. Service Road has not checked it. `}It only does the arithmetic. Check the result before you rely on it.</div>
+      <div className="tiny mute calc-notes">{trying ? 'Not added yet. ' : k.sample ? 'Sample calculator. ' : k.reviewed_by ? `Checked by ${k.reviewed_by}${k.reviewed_at ? ` on ${nice(k.reviewed_at)}` : ''}. ` : `Drafted by AI, added by ${k.requested_by || 'the owner'}${k.reviewed_at ? ` on ${nice(k.reviewed_at)}` : ''}. Nobody else has checked it. `}It only does the arithmetic. Check the result before you rely on it.</div>
     </div>);
 }
 

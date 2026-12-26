@@ -1,7 +1,7 @@
-// Documents and pictures on people, vehicles and equipment (Mac app review: files and photos everywhere).
+// Documents and pictures on people, vehicles and equipment (files and photos everywhere).
 // - A document has a type and an expiry date. Home warns before it lapses.
 // - Personal documents (licence, driver's abstract, personal insurance) are for the owner only, by decision
-//   (00-hq/DECISIONS.md "Personal documents"): the roles are set here on the server, never by the caller, and the
+//   the roles are set here on the server, never by the caller, and the
 //   file is refused to every other role. They are deleted after the company's keep period. Pay slips are not stored.
 // - A picture on a person, vehicle or piece of equipment is one file; lists and cards show it in place of initials.
 import { Hono, type Context } from 'hono';
@@ -182,7 +182,7 @@ export async function seedSampleDocs(t: Tenant) {
   const st: D1PreparedStatement[] = [];
   const row = (id: string, col: string, ref: string, title: string, type: string, expires: string, personal: boolean, note: string) => st.push(t.db.prepare(`INSERT INTO documents (id,title,kind,source,file_id,body,${col},roles,created_by,sample,created_at,doc_type,expires_on,retain_until,personal) VALUES (?,?,?,?,NULL,?,?,?,?,1,?,?,?,?,?)`)
     .bind(id, title, 'certificate', 'upload', note, ref, personal ? 'owner' : 'owner,dispatcher,office,field', 'Office', now, type, expires, personal ? addMonths(expires, DEFAULT_KEEP_MONTHS) : '', personal ? 1 : 0));
-  // Every sample vehicle carries its insurance card, and the first few a registration (desktop-app finding, 2026-12-06:
+  // Every sample vehicle carries its insurance card, and the first few a registration (
   // only the first four vehicles by unit number had any, so V-101 and V-105 showed none). Runs per vehicle, so companies
   // that loaded the sample before this get the missing ones on the next reset.
   const units = (await t.db.prepare(`SELECT u.id, u.unit_no FROM units u WHERE u.sample=1 AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.unit_id=u.id AND d.sample=1 AND d.doc_type='insurance') ORDER BY u.unit_no LIMIT 60`).all<any>()).results;

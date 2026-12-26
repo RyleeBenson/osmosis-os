@@ -160,7 +160,7 @@ export function AuditorPage({ token }: { token: string }) {
     <div className="au-sum"><div><b>{d.counts.total}</b><span>on file</span></div><div className={d.counts.expired ? 'bad' : ''}><b>{d.counts.expired}</b><span>expired</span></div><div className={d.counts.soon ? 'low' : ''}><b>{d.counts.soon}</b><span>due in 30 days</span></div></div>
     {n > 0 && <div className="seg tabs au-seg"><button className={bad ? '' : 'on'} aria-pressed={!bad} onClick={() => setBad(false)}>Everything</button><button className={bad ? 'on' : ''} aria-pressed={bad} onClick={() => setBad(true)}>Expired or due soon {n}</button></div>}
     <div className="sheet op-card"><Groups p={p} /></div>
-    <footer className="book-f tiny mute">Dates are as entered by {d.company}. They are not checked by Service Road. This link works until {day(d.until)}.</footer>
+    <footer className="book-f tiny mute">Dates are as entered by {d.company}. Nobody else has checked them. This link works until {day(d.until)}.</footer>
   </div></main>;
 }
 

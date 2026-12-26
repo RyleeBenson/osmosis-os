@@ -2,7 +2,7 @@
    One typeface (Inter), quiet neutrals, colour only where it means something.
    Spacing on a 4 px grid, three radii, one motion curve. Every surface that appears animates in. */
 /* v3 Carbon: Paper is the default theme, Night an option (<html data-theme="night">). Values from
-   31-brand/tokens/sr-tokens.css v3.1 via 31-brand/tokens/OPS-V3-MAP.md. The Ops variable names stay. Gold is the accent;
+   The Ops variable names stay. Gold is the accent;
    amber is only the warning signal; brand red is never a status. */
 :root, [data-theme="paper"] {
   /* colour */
@@ -894,7 +894,7 @@ tr.rv-err td { background: var(--red-bg); } tr.rv-done td { opacity: .55; }
 .post { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 8px 0; animation: rise var(--t) var(--ease) both; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 650; color: var(--ink); background: var(--well); border: 1px solid var(--rule); flex: none; }
 .avatar.thing { border-radius: 6px; }
-/* One avatar everywhere (brand spec D): people are circles, things are rounded squares, no colour per role. */
+/* One avatar everywhere: people are circles, things are rounded squares, no colour per role. */
 .av { display: inline-grid; place-items: center; flex: none; overflow: hidden; border-radius: 50%; background: var(--well); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); font-weight: 600; line-height: 1; position: relative; vertical-align: middle; }
 .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .av img + * { display: none; }
@@ -1164,7 +1164,7 @@ button.fx-row { cursor: pointer; }
   .fx-sheet { position: fixed; inset: 8vh 0 0 0; border-radius: 18px 18px 0 0; box-shadow: 0 -10px 40px rgba(0,0,0,.25); z-index: 200; }
 }
 
-/* ---------- dashboards (docs/history/TIERS-PLAN.md) ---------- */
+/* ---------- dashboards ---------- */
 .input.sm { height: 28px; font-size: 12.5px; width: auto; }
 .dash-share { margin: -6px 0 12px; }
 .dash-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; align-items: start; }
@@ -1345,21 +1345,21 @@ i.pin { display: inline-block; width: 13px; height: 13px; border-radius: 50% 50%
 @media (prefers-reduced-motion: reduce) { .fx-sheet { animation: none; } }
 .sm-map .fx-body a.fx-row .small { flex: 1; text-align: left; }
 
-/* Follow-up button never wraps (brand Spec A, review finding 6b): short label in a narrow card. */
+/* Follow-up button never wraps: short label in a narrow card. */
 .fu-row { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .fu-btn { white-space: nowrap; flex: none; }
 .fu-btn .fu-s { display: none; }
 @container (max-width: 250px) { .fu-btn .fu-l { display: none; } .fu-btn .fu-s { display: inline; } }
 
-/* Dashboard editor: live preview behind the panel, drag to reorder (review finding 1b). */
+/* Dashboard editor: live preview behind the panel, drag to reorder. */
 .panel-back.clear { background: transparent; }
 .dash-ed[draggable] { cursor: grab; }
 .dash-ed.dragging { opacity: .55; outline: 2px dashed var(--rule); }
 .dash-grip { color: var(--mute); letter-spacing: -2px; margin-right: 8px; user-select: none; }
-/* Names that open their page inside lists, rows and widgets: a quiet underline, full on hover (review findings 1a, 2). */
+/* Names that open their page inside lists, rows and widgets: a quiet underline, full on hover. */
 .hlink a, .log td a, .dash-list a { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-underline-offset: 3px; }
 .hlink a:hover, .log td a:hover, .dash-list a:hover { text-decoration-color: currentColor; }
-/* Collapsible sidebar (review finding 3): an icon rail, remembered per person. */
+/* Collapsible sidebar: an icon rail, remembered per person. */
 .brand { position: relative; }
 .side-toggle { margin-left: auto; flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: transparent; color: var(--mute); border-radius: var(--r-sm); cursor: pointer; transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
 .side-toggle:hover { background: var(--hover); color: var(--ink); }
@@ -1376,7 +1376,7 @@ i.pin { display: inline-block; width: 13px; height: 13px; border-radius: 50% 50%
 .side-min .sidebar-h { font-size: 0; padding: 0; margin: 10px 8px; height: 1px; background: var(--rule); }
 .side-min .side-sample { display: none; }
 @media (prefers-reduced-motion: reduce) { .app { transition: none; } }
-/* Follow-up quick picks (review finding 6c, brand Spec A). */
+/* Follow-up quick picks. */
 .fu-panel { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--rule-2); animation: fu-rise 200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes fu-rise { from { opacity: 0; transform: translateY(14px); } }
 .fu-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1391,11 +1391,11 @@ i.pin { display: inline-block; width: 13px; height: 13px; border-radius: 50% 50%
 .switch.on span { transform: translateX(14px); }
 @media (prefers-reduced-motion: reduce) { .fu-panel { animation: none; } .fu-chip, .switch, .switch span { transition: none; } }
 
-/* Follow-up chips: full words on desktop, short words on the phone (marketing, 2026-12-05) */
+/* Follow-up chips: full words on desktop, short words on the phone */
 .fu-chip .fu-short { display: none; }
 @media (max-width: 860px) { .fu-chip .fu-long { display: none; } .fu-chip .fu-short { display: inline; } }
 
-/* People table at laptop widths (review finding 12h: Name squeezed to 3-4 lines, last column cut off at 1437 px).
+/* People table at laptop widths (Name squeezed to 3-4 lines, last column cut off at 1437 px).
    Tighter cells, a name column that never wraps the name, and the name column stays put when the rest scrolls. */
 table.log.people-table th, table.log.people-table td { padding-left: 10px; padding-right: 10px; }
 table.log.people-table td:first-child, table.log.people-table th:first-child { position: sticky; left: 0; z-index: 2; background: var(--sheet); min-width: 190px; max-width: 230px; padding-left: 16px; box-shadow: inset -1px 0 0 var(--rule-2); }
@@ -1405,7 +1405,7 @@ table.log.people-table td:first-child .tiny { white-space: nowrap; overflow: hid
 table.log.people-table tr.click:hover td:first-child { background: var(--hover); }
 @media (max-width: 860px) { table.log.people-table td:first-child, table.log.people-table th:first-child { min-width: 150px; } }
 
-/* Dashboard editor (brand spec C, review finding 1b): a 380 px panel beside the live dashboard; under 1100 px it covers the
+/* Dashboard editor: a 380 px panel beside the live dashboard; under 1100 px it covers the
    screen with a Preview button; rows drag by a grip, sizes are three shapes, filters are sentence chips. */
 .dpanel { width: 380px; box-shadow: none; animation: none; }
 .dash.editing { padding-right: 372px; }
@@ -1484,7 +1484,7 @@ table.log.people-table tr.click:hover td:first-child { background: var(--hover);
 .mail-elsewhere { border-left: 2px solid var(--amber); padding-left: 10px; line-height: 1.5; }
 .mail-err { color: var(--red); line-height: 1.5; }
 
-/* Board map (R2, finding 4): layer toggles, labels on hover, sales stops */
+/* Board map: layer toggles, labels on hover, sales stops */
 .mapday .map-tools { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 6; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; }
 .mapday .map-tools .seg { pointer-events: auto; background: var(--sheet); box-shadow: var(--sh-2); }
 .truck-pin:not(.driving) span { opacity: 0; pointer-events: none; transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1); }
@@ -1520,7 +1520,7 @@ a.place-pic::after { content: 'Open on the site map'; position: absolute; right:
 .eq-sheet .sheet-h{flex-wrap:wrap;gap:8px}
 @media (max-width:520px){.eq-sheet .name-av .av{display:none}}
 
-/* One attach control (brand spec E) */
+/* One attach control */
 .composer{position:relative}
 .composer.dropping{outline:2px dashed var(--accent);outline-offset:-2px;border-radius:10px}
 .at-drop{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:color-mix(in srgb,var(--sheet) 88%,transparent);font-weight:600;border-radius:10px;pointer-events:none}
@@ -1576,7 +1576,7 @@ a.place-pic::after { content: 'Open on the site map'; position: absolute; right:
 .team-sum{margin:8px 16px 0;padding:10px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--paper)}
 .dm-list{display:flex;flex-direction:column;margin:8px 0;max-height:46vh;overflow:auto}
 .dm-pick{gap:10px;padding:8px 4px;border-bottom:1px solid var(--rule-2);cursor:pointer;align-items:center}
-/* ---------- job log and handoff (review finding 12e) ---------- */
+/* ---------- job log and handoff ---------- */
 .jl { border-bottom: 1px solid var(--rule-2); }
 .jl-kinds { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px; }
 .jl-form { position: relative; padding: 2px 16px 12px; display: grid; gap: 8px; }
@@ -1628,7 +1628,7 @@ a.place-pic::after { content: 'Open on the site map'; position: absolute; right:
   .ho-body { overflow: visible; padding: 0; }
   .ho-sec { break-inside: avoid; }
 }
-/* ---------- confirm the load, suggestions (review findings 12a, 12b) ---------- */
+/* ---------- confirm the load, suggestions ---------- */
 .lo-ck { width: 30px; padding-right: 0 !important; min-width: 0 !important; }
 .lo-ck input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; display: block; }
 table.log.dense td.lo-ck:first-child { min-width: 0; }
@@ -1646,7 +1646,7 @@ table.log.dense td.lo-ck + td { white-space: normal; min-width: 190px; }
 .lo-pick > div { min-width: 0; }
 @media (max-width: 560px) { .lo-check .input.sm { flex: 1; width: auto !important; min-width: 120px; } }
 
-/* Catch me up (finding 12f) and AI help on site (12d) */
+/* Catch me up and AI help on site (12d) */
 .cu { display: grid; gap: 14px; }
 .cu-bar { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
 .cu-f { display: grid; gap: 4px; font-size: 12px; color: var(--mute); min-width: 0; }
@@ -1712,7 +1712,7 @@ table.log.dense td.lo-ck + td { white-space: normal; min-width: 190px; }
 .edited-list ol{margin:6px 0 0;padding-left:18px;display:grid;gap:8px}
 .edited-list ul{margin:4px 0 0;padding-left:14px}
 
-/* Projects (private large-project demo, 2026-12-07): short-days strip, phone cards, two columns for needs and crew. */
+/* Projects: short-days strip, phone cards, two columns for needs and crew. */
 .proj-strip { display: flex; flex-wrap: wrap; gap: 3px; margin: 12px 0 6px; }
 .proj-strip button { width: 14px; height: 22px; padding: 0; border-radius: 3px; border: 1px solid var(--rule); background: var(--green-bg); cursor: pointer; transition: transform var(--t-fast) var(--ease); }
 .proj-strip button.short { background: var(--red-bg); border-color: var(--red-line); }
@@ -1825,7 +1825,7 @@ table.log.dense td.lo-ck + td { white-space: normal; min-width: 190px; }
 @media (max-width: 500px) { .stat .v { font-size: 22px; } .stat { min-width: 0; } }
 .inv-mh { flex-wrap: wrap; gap: 8px; }
 
-/* Estimates, purchasing and project controls (SSI demo, 2026-12-08) */
+/* Estimates, purchasing and project controls */
 .linkish { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .linkish:hover b, .linkish[aria-current="true"] b { color: var(--field); }
 table.log tr.grp td { background: var(--paper); font-size: 12.5px; }
@@ -1841,7 +1841,7 @@ table.log tfoot td { border-top: 1px solid var(--rule); font-variant-numeric: ta
 }
 .nowrap { white-space: nowrap; }
 
-/* Sage Intacct export (SSI demo, 2026-12-08) */
+/* Sage Intacct export */
 .ax-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 14px; align-items: start; }
 .ax-exc { background: var(--amber-bg); border: 1px solid var(--amber-line); border-radius: var(--r); padding: 10px 12px; color: var(--ink); }
 .ax-exc > b { color: var(--amber); }

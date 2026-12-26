@@ -18,7 +18,7 @@ Everything here is on **Connections** (bottom of the left menu, or **More** on a
 6. Under **Who can use it**, tick the roles. Owners always can. Each role starts at **Look only**; raise it if they should change things too, never past the tool's level. Everyone you tick sees what your sign-in to that tool can see.
 7. Turn it on.
 
-**Google** and **Microsoft** link by one sign-in. When you raise the level, they ask you to sign in again so they can show you what OSMOSIS will be allowed to do. Google may warn that it hasn't finished checking OSMOSIS: press **Advanced**, then **Go to Service Road Ops** (the name Google still shows for OSMOSIS), and tick every box. If Microsoft says an admin has to approve it, whoever runs your Microsoft 365 account approves it once.
+**Google** and **Microsoft** link by one sign-in, once whoever runs this server has registered it with them. When you raise the level, they ask you to sign in again so they can show you what OSMOSIS will be allowed to do. Google may warn that it hasn't checked the app: press **Advanced**, carry on, and tick every box. If Microsoft says an admin has to approve it, whoever runs your Microsoft 365 account approves it once.
 
 **GitHub**: **Look only** reads repositories, issues and pull requests. **Look and change** can also open and update issues, make branches, push files and open pull requests. **Full access** adds merging and deleting. The token you give GitHub sets the most it will let through.
 
@@ -44,9 +44,6 @@ A search only ever sends the short question, never your records.
 ## Bring a list over once
 **Connections** → **Import a list**: customers, vehicles and equipment, or people, from Excel, CSV, a Google Sheets link or pasted cells. See [Bring in your lists](05-bring-in-your-lists.md).
 
-## Also on Connections and in Settings
-- **Online payments**: connect your own Stripe account so customers can pay an invoice by card from a link. See [Work orders to invoices](12-tickets-to-invoices.md).
-- **Phone line**: connect a number from your own Twilio account. See [Your phone line](14-phone-line-and-calls.md).
 
 ## Need a connection nobody sells?
 Ask OSMO. If the service has an API or an MCP server, you can connect it yourself in one of the ways above. If it has neither, OSMO starts the closest thing that works today, like bringing its data in as an export.

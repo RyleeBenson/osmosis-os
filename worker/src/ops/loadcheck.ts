@@ -1,4 +1,4 @@
-// Confirm the load before leaving, and suggestions for what to send (Mac app review findings 12a and 12b).
+// Confirm the load before leaving, and suggestions for what to send.
 // - Each thing on the load list is ticked by hand, by typing or scanning its tag, or after a photo check.
 // - Photo check: the team photographs the load and the AI says which listed things it can see. It never ticks
 //   anything itself: a person does.

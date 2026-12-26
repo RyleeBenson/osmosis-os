@@ -3,12 +3,11 @@
 
 Everyone in your company gets two picks, and they're separate:
 - **Role**: what they can see, approve and do.
-- **AI tier**: what they cost a month, and which AI models they can ask. **Starter** $29, **Pro** $129, **Max** $399.
 
 Any role can be on any tier, and you can move people up or down whenever you like. Building tools starts on our strongest AI on every tier, and setup is the same on every tier. See [Which AI answers](07-ask.md). Only an owner adds people and changes roles and tiers.
 
 ## Add people
-1. Go to **Settings** → **Team and billing**, to the **Team** card.
+1. Go to **Settings** → **Team**, to the **Team** card.
 2. Type a name and email, then pick a role and an AI tier. OSMOSIS suggests a tier for the role; you can change it. The new monthly cost shows before anything is saved.
 3. **Another person** adds a line. **Paste a list** takes one person per line, name and email in any order, or rows copied out of a spreadsheet.
 4. Click **Add to the team**. Each person gets an email and signs in with a code.

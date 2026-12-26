@@ -1,4 +1,4 @@
-// Projects (large-project companies: turnarounds, shutdowns, maintenance programs; private SSI demo 2026-12-07).
+// Projects (large-project companies: turnarounds, shutdowns, maintenance programs).
 // A project holds many jobs over weeks. It keeps the budget as awarded (baseline) next to the current budget
 // (baseline plus approved changes), says what it needs per day and shift (people by role, units by type), and lists
 // people assigned to it directly (supervisors and hands who are not on a vehicle). Assigned units and staff come from

@@ -33,7 +33,7 @@ export async function access(env: Env, user: User, company = ''): Promise<Access
 }
 
 /** Service Road's own account (users.role='owner'). Never a guest, a public account or a test login; a test login
- *  counts only on a local copy, so QA can reach the staff screens there (audit 2026-12-11, section 2). */
+ *  counts only on a local copy, so QA can reach the staff screens there. */
 export function isPlatformOwner(user: { role?: string; kind?: string; is_test?: number | boolean; id?: string } | null | undefined, env: { APP_URL?: string }) {
   if (!user || user.role !== 'owner' || user.kind === 'public' || String(user.id ?? '').startsWith('guest-')) return false;
   return !user.is_test || String(env.APP_URL ?? '').startsWith('http://localhost');

@@ -1,4 +1,4 @@
-// Purchasing (large-project companies, private SSI demo 2026-12-08): suppliers, purchase orders and their lines tied to a
+// Purchasing (large-project companies): suppliers, purchase orders and their lines tied to a
 // project (or one job), what was received or used, rentals on and off rent, and cost recovery from the customer.
 //   PO        draft -> approved (over the company's limit, by someone other than the requester; owner may approve own)
 //             -> issued (sent to the supplier by a person) -> closed. Void any time before closed.

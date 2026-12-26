@@ -4,7 +4,7 @@
 //   Drive v3 files.list / files.export / files.get, Sheets v4 spreadsheets.values.get and spreadsheets.get, Calendar v3
 //   calendarList.list and events.list; Microsoft Graph v1.0 driveItem search, recent, sharedWithMe, workbook usedRange and
 //   worksheets, and calendarView.
-// Since 0000282: the owner picks Look only, Look and
+// The owner picks Look only, Look and
 // change or Full access, and the sign-in asks Google or Microsoft for the scopes of that level (`scopeAt`). The change parts below
 // were written from the same documents, read 2026-12-20: Drive v3 files.create / files.update / files.copy / files.delete /
 // permissions.create, Sheets v4 values.update / values.append / spreadsheets.create, Calendar v3 events.insert / patch / delete;
@@ -16,7 +16,7 @@ import { DRIVE_TOOLS, GOOGLE_TOOLS } from './google-tools.ts';
 
 export type SignIn = 'google' | 'microsoft';
 export interface SignInRecipe { name: string; host: string; base: string; /** Look only. */ scope: string; /** Look and change, and Full access. */ change: string; full: string; parts: RawPart[]; covers: string;
-  /** Signed in with the client Google marks as an AI agent: the same things, through Google's own servers for AI (docs/PLAN-google-drive-mcp-2026-12-22.md). */
+  /** Signed in with the client Google marks as an AI agent: the same things, through Google's own servers for AI. */
   agent?: { scope: string; change: string; full: string; parts: RawPart[] } }
 
 export const SIGNIN: Record<SignIn, SignInRecipe> = {

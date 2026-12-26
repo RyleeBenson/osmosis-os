@@ -21,20 +21,20 @@ const ALSO: Record<string, string> = {
   loan: 'rent out back', loaner: 'rent out back', borrowed: 'rent out back', lent: 'rent out back', rental: 'rentals', rented: 'rentals rent', hire: 'rent rentals',
   stock: 'inventory parts', parts: 'inventory parts', low: 'inventory minimums', reorder: 'parts inventory', cost: 'price cost', charge: 'price charge', rate: 'price charge', rates: 'price charge',
   worked: 'hours timesheets', hours: 'timesheets', overtime: 'timesheets', email: 'inbox email', emails: 'inbox email', message: 'inbox', called: 'calls', call: 'calls', phone: 'calls contacts', contact: 'contacts',
-  working: 'crew board people', works: 'crew board people', attention: 'attention risk', wrong: 'attention risk', policy: 'procedures records', procedure: 'procedures', document: 'documents records file', warranty: 'records documents',
+  working: 'sheets board people', works: 'sheets board people', attention: 'attention risk', wrong: 'attention risk', policy: 'procedures records', procedure: 'procedures', document: 'documents records file', warranty: 'records documents',
 };
 /** What to say about a lookup where a big model works it out from the description and a small one picked the wrong one (Monday's jobs, 2026-12-26: 3 of 13, from the list of jobs short of people). */
 const PLAINLY: Record<string, string> = {
   jobs: 'Every job on a day or between two dates (give from and to), or how many are open',
   open_jobs: 'ONLY the jobs still short of people or equipment, never the whole list',
-  unit: 'One truck by its number, such as ST-22: whether it is working, when it is back, its bookings and service',
-  crew_sheets: 'Who is already booked to work on a day, and on what',
-  availability: 'Who or what is still free: who can work on a day, which truck can go',
+  unit: 'One vehicle or piece of equipment by its number, such as ST-22: whether it is working, when it is back, its bookings and service',
+  day_sheets: 'Who is already booked to work on a day, and on what',
+  availability: 'Who or what is still free: who can work on a day, which vehicle can go',
   customers: 'Which customers we have',
   people: 'Who works here, their tickets and time off',
   contacts: 'Phone numbers and emails of people at customers',
   inventory: 'How many of a part or supply WE have in stock, and what is low',
-  finance_summary: 'Our revenue in a period, and how much each customer, service or truck brought in (what a customer spent with us)',
+  finance_summary: 'Our revenue in a period, and how much each customer, service or vehicle brought in (what a customer spent with us)',
   spend: 'What WE paid out: fuel, cards and bills. Never what a customer spent with us',
   rentals: 'What customers rented from us: who has it, what is out, late or due back, what is free',
   expiry_dates: 'Everything that expires: licences, tickets, inspections, insurance, services',
@@ -52,7 +52,7 @@ export const words = (t: string) => [...new Set((t.toLowerCase().match(/[\p{L}\p
 export const asksToMake = (q: string) => /^\W*(?:(?:please|can you|could you|i want you to|i need you to|osmo)\W+)*(?:build|make|create|design|set up|draw up|add)\b.{0,60}\b(?:dashboard|calculator|app|tool|web ?page|website|web ?site|form|widget|screen|view|automation|integration)s?\b/i.test(q);
 
 /**
- * Lookups a small model isn't given. The first two only prepare something. due_back is trucks in the shop, not rentals, and
+ * Lookups a small model isn't given. The first two only prepare something. due_back is vehicles in the shop, not rentals, and
  * the model went by its name: asked which rentals were due back, it named a boom truck (2026-12-26). rentals, equipment and
  * unit hold the same facts under names that say what they are.
  */

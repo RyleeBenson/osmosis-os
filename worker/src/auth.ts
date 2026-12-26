@@ -23,7 +23,7 @@ export async function requestCode(env: Env, rawEmail: string, ip = 'unknown') {
   if (!EMAIL_RE.test(email)) throw new Error('Enter a valid email address.');
   const now = Date.now(), hourAgo = now - 3600_000, dayAgo = now - 86400_000;
   const who = await emailKey(email);
-  // Two caps (audit 2026-12-11, section 7): per network, from the address Azure's ingress saw (clientip.ts), and per
+  // Two caps: per network, from the address Azure's ingress saw (clientip.ts), and per
   // email, so a caller who could rotate networks still can't flood one inbox or buy more guesses at one account.
   const n = (await env.DB.prepare('SELECT COUNT(*) n FROM code_requests WHERE ip=? AND at>?').bind(ip, hourAgo).first<{ n: number }>())!.n;
   if (n >= 8) { await platformAudit(env, 'code.refused', { subject: who, detail: 'network limit', ip }); throw new Error('Too many sign-in requests from this network. Try again in an hour.'); }
@@ -83,7 +83,7 @@ export async function currentUser(c: Context<{ Bindings: Env; Variables: any }>)
   const token = getCookie(c, 'sh_session');
   if (!token) return null;
   const h = await sha256(token), now = Date.now();
-  // Idle timeout (audit 2026-12-11, section 9): a session not used for IDLE_DAYS ends even inside its 30 days.
+  // Idle timeout: a session not used for IDLE_DAYS ends even inside its 30 days.
   // last_seen is written at most every 5 minutes so a busy page doesn't write on every request.
   const u = await c.env.DB.prepare('SELECT u.id,u.email,u.name,u.company,u.phone,u.role,u.is_test,u.kind,u.username,u.profile, s.last_seen AS s_seen FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND COALESCE(s.last_seen, ?) > ?')
     .bind(h, now, now, now - IDLE_DAYS * 86400_000).first<User & { s_seen?: number | null }>();

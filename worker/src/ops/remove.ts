@@ -1,4 +1,4 @@
-// Remove a vehicle, a person or a customer that was added by mistake (Mac app check on 0000095: "does the owner
+// Remove a vehicle, a person or a customer that was added by mistake ("does the owner
 // control it"). Owner only. A record with history stays: the answer says what depends on it and what to do instead.
 // What goes with the record is only what belongs to it alone (its contacts, work orders held, status history, timeline links).
 import { filesOf } from './attach';
@@ -140,7 +140,7 @@ remove.delete('/quotes/:id', async c => {
   return c.json({ ok: true });
 });
 
-// A pre-trip or post-trip inspection entered by mistake (iOS proof, 2026-12-07). Owner or office. Every edit keeps the
+// A pre-trip or post-trip inspection entered by mistake. Owner or office. Every edit keeps the
 // earlier version: the row and its attachment rows are copied into record_versions and the photo
 // files are kept, so the removed inspection can still be seen. The vehicle's status is left as it is: if a failed inspection took it out of service, put it back by hand.
 // Edit an inspection. Owner or office: the items ticked, notes and odometer.

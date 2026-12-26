@@ -84,7 +84,7 @@ prices.post('/standard', async c => {
   const t = need(c, 'billing');
   const n = (await t.db.prepare(`SELECT COUNT(*) n FROM price_items WHERE customer_id=''`).first<{ n: number }>())?.n ?? 0;
   if (Number(n) > 0) throw new Error('Your price book already has items. Add or change them one at a time.');
-  // Oilfield rates only for a company that picked oilfield (product call, 2026-12-19); not said gets no standard list.
+  // Oilfield rates only for a company that picked oilfield; not said gets no standard list.
   const ind = kindOf(t.settings as any);
   if (!['oilfield', 'service'].includes(ind)) throw new Error('There is no standard list for your kind of work. Add your own items instead.');
   const list = ind === 'service' ? SVC_PRICES : ENERGY_PRICES;
@@ -160,7 +160,7 @@ async function retotal(db: D1Database, id: string) {
 }
 /** Is this person on the team of the work order's booking (or job)? Office roles always are. */
 /** A team member's own work orders, matched by person id, never by display name (every demo staff login is called
- *  "Field staff", so a name match showed one team every team's work orders; studio, 2026-12-13). Theirs means: they are
+ *  "Field staff", so a name match showed one team every team's work orders). Theirs means: they are
  *  on the work order's staff list, or on the team of the booking it was written from, or, for a work order with no booking,
  *  booked on that job with that vehicle. The list, the counts and every single-ticket route use this same rule. */
 const onCrewJson = (crew: unknown, pid: string) => { try { const a = typeof crew === 'string' ? JSON.parse(crew || '[]') : crew; return Array.isArray(a) && a.some((x: any) => x?.person_id === pid); } catch { return false; } };

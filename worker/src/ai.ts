@@ -30,18 +30,16 @@ export const isGpt = (m: string) => m === 'sr-sol' || m === 'sr-astra' || m === 
 export const BACKUP: Record<AiModel, AiModel> = { 'sr-opus': 'sr-astra', 'sr-astra': 'sr-opus', 'sr-sol': 'sr-sonnet', 'sr-sonnet': 'sr-sol', 'sr-haiku': 'sr-luna', 'sr-luna': 'sr-haiku' };
 
 /**
- * Same model, more room. Azure counts a Claude deployment's allowance per subscription across every region (sr-opus has the
- * 157,000 a minute Azure gives this subscription, checked 2026-12-20), but the US data zone has an allowance of its own:
- * sr-opus-dz (52,000) and sr-haiku-dz (45,000) on sr-solutions-ai. A request the global one turns away for being full goes there
- * at once, before any wait and before the other company's model (Astra costs twice Opus). Pay per use, nothing monthly.
+ * Same model, more room. Azure counts a deployment's allowance per subscription across every region, but the US data zone has an
+ * allowance of its own (the -dz deployments). A request the global one turns away for being full goes there at once, before any
+ * wait and before the other company's model.
  * AI_OVERFLOW=off turns it off without a release, e.g. if a data zone deployment is removed.
  */
 export const OVERFLOW: Partial<Record<AiModel, string>> = { 'sr-opus': 'sr-opus-dz', 'sr-haiku': 'sr-haiku-dz', 'sr-astra': 'sr-astra-dz', 'sr-sol': 'sr-sol-dz', 'sr-luna': 'sr-luna-dz' };
 
 /**
  * The OpenAI model before the one that leads, with an allowance of its own: gpt-6.2-astra behind Astra, gpt-6.1-sol behind Sol.
- * Asked when the first (and its data zone copy) is full or down, before Claude: Azure's credits pay for OpenAI models, while Claude
- * is billed to us as real money. A request Azure's filter stopped skips it, since the same filter reads it there.
+ * Asked when the first (and its data zone copy) is full or down, before Claude. A request Azure's filter stopped skips it, since the same filter reads it there.
  * Luna has none: Haiku behind it costs a few dollars a month. AI_OLDER=off skips it without a release.
  */
 export const OLDER: Partial<Record<AiModel, string>> = { 'sr-astra': 'sr-astra-62', 'sr-sol': 'sr-sol-61' };

@@ -64,7 +64,7 @@ accounts.delete('/contacts/:id', async c => {
 });
 
 // ---------------- tasks ----------------
-// Follow-up times and repeats (review finding 6c). Times are the company's local wall clock, kept as text.
+// Follow-up times and repeats. Times are the company's local wall clock, kept as text.
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const REPEATS = ['12h', '24h', '1d', '7d', '14d'];
 /** Local wall-clock 'YYYY-MM-DDTHH:MM' in a time zone. */
@@ -259,12 +259,12 @@ accounts.get('/health/:id', async c => {
   const [h] = await healthAll(t, c.req.param('id')); if (!h) throw Object.assign(new Error('Customer not found'), { status: 404 });
   await seedSampleMail(t).catch(e => console.error('sample mail', e));
   const acts = (await t.db.prepare(`SELECT a.id, a.kind, a.at, a.summary, a.outcome, a."by", a.auto, a.message_id, ct.name contact FROM sales_activities a LEFT JOIN contacts ct ON ct.id=a.contact_id WHERE a.customer_id=? ORDER BY a.at DESC LIMIT 30`).bind(h.customer_id).all<any>()).results;
-  // Test logins are named 'Sam (test sales)'; show the person's name only (marketing, 2026-12-05).
+  // Test logins are named 'Sam (test sales)'; show the person's name only.
   for (const x of acts) if (x.by) x.by = String(x.by).replace(/\s*\(test [^)]*\)$/, '');
   return c.json({ health: h, activities: acts });
 });
 
-/** One activity entry, opened (Mac app review finding 7). An entry filed from an email carries the email itself.
+/** One activity entry, opened. An entry filed from an email carries the email itself.
  *  A real email shows in full to the roles that can open the Inbox; sales sees who, when, the subject and the
  *  summary. Sample emails are made-up and show in full to anyone who can open the entry. */
 accounts.get('/activities/:id', async c => {

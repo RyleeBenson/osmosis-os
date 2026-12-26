@@ -139,7 +139,7 @@ async function resolve(t: Tenant, ctx: any, x: any, text = '') {
     const start = startType(ctx.types);
     const strange = (f.units ?? []).filter((u: any) => !typeNamed(ctx.types, u.type)).map((u: any) => String(u.type ?? '').slice(0, 30)).filter(Boolean);
     if (strange.length && start) warn.push(`It mentions ${strange.join(', ')}, which isn't one of your unit types. Check the units needed before creating the job.`);
-    // Only a unit type the company has brings its count. "Six gauges" is cargo, not six vans (found filming on live, 2026-12-16).
+    // Only a unit type the company has brings its count. "Six gauges" is cargo, not six vans.
     const units = (f.units ?? []).filter((u: any) => typeNamed(ctx.types, u.type)).map((u: any) => ({ type: typeNamed(ctx.types, u.type)!.code, qty: Math.max(1, Math.min(200, Math.round(num(u.qty) || 1))) }));
     // The AI sometimes drops a unit the customer named, so look for the company's own unit names in the words. Not "pickup":
     // that is usually the errand, not the vehicle. Still nothing: it starts on the usual unit, and says that is a guess.
@@ -255,7 +255,7 @@ capture.get('/open/:id', async c => {
 
 capture.post('/:id/done', async c => {
   const t = need(c, 'ops.read'); const { result, discard } = await c.req.json<{ result?: string; discard?: boolean }>();
-  // Only the person who captured it, or the office roles that file captures, may close it (audit 2026-12-11 section 2).
+  // Only the person who captured it, or the office roles that file captures, may close it.
   const cap = await t.db.prepare('SELECT created_by FROM captures WHERE id=?').bind(c.req.param('id')).first<{ created_by: string }>();
   if (!cap) return c.json({ error: 'Capture not found' }, 404);
   if (cap.created_by !== t.actor && !['owner', 'office', 'dispatcher'].includes(t.role)) return c.json({ error: 'Only the person who captured this, or the office, can close it.' }, 403);

@@ -1,4 +1,4 @@
-// A company's own sign-in page, /w/<slug> (private workspaces such as the large-project demo, 2026-12-07). It shows
+// A company's own sign-in page, /w/<slug>. It shows
 // only the company's name: no sign-up fields, no demo, no links out. The server answers only for companies whose
 // settings turn the page on (settings.landing). Signing in here opens that company, not whichever one comes first.
 import { useEffect, useState } from 'react';

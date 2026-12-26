@@ -123,7 +123,7 @@ export function PeekLayer() {
               {card.logbook.latest.slice(0, 3).map((e, i) => <div key={i} className="peek-ev"><span>{new Date(e.at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}</span>{e.title}</div>)}
             </div>}
           </div>
-          <div className="peek-f"><button className="btn sm" onClick={() => open(card.link)}>Open {card.entity === 'unit' ? 'truck' : card.entity}</button>{sheet && <button className="btn sm ghost" onClick={hide}>Close</button>}</div>
+          <div className="peek-f"><button className="btn sm" onClick={() => open(card.link)}>Open {card.entity === 'unit' ? 'vehicle' : card.entity}</button>{sheet && <button className="btn sm ghost" onClick={hide}>Close</button>}</div>
         </div>}
       </div>
     </>

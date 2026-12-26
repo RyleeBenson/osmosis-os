@@ -41,7 +41,7 @@ const nowIso = () => new Date().toISOString();
 const str = oneLine;
 const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 10)}`;
 const shareable = (): Role[] => ROLES.filter(r => r !== 'customer');   // read when asked: tenant.ts may still be loading when this file is
-// v2 (marketing 2026-12-13): names the AI and where it runs, which record counts, what a request costs.
+// v2: names the AI and where it runs, which record counts, what a request costs.
 // A company that accepted an older notice keeps its views drawn; drafting a new view (the step that sends
 // words to the AI) waits until an owner accepts the current notice.
 export const TERMS_VERSION = 'v2-2026-12-13';
@@ -196,7 +196,7 @@ const experimentalOn = (t: Tenant) => !!settingsOf(t)?.on;
 const acceptedCurrent = (t: Tenant) => settingsOf(t)?.terms === TERMS_VERSION;
 /** Whether this role may do it here (role and Areas you use), without throwing. */
 const can = (action: string, t: Tenant) => { try { need({ get: () => t } as any, action); return true; } catch { return false; } };
-export const noGuest = (c: any) => { if (isGuest(c.get('user'))) throw fail('This is a read-only demo of a made-up company, so nothing is saved. Book a walkthrough to try it on your own workspace: serviceroad.ca', 403); };
+export const noGuest = (c: any) => { if (isGuest(c.get('user'))) throw fail('This is a read-only demo of a made-up company, so nothing is saved.', 403); };
 
 // ---------------- the overview ----------------
 custom.get('/', async c => {
@@ -609,7 +609,7 @@ custom.get('/requests', async c => {
 
 // ---------------- Ask Ops if it can do it, and the drafts (AI drafts; a person makes it) ----------------
 /** What the product does today, for the capability answer. Route, name, what it does, and the area that can switch it off.
- *  Keep in step with the menu (screens.ts) and with what is live (docs/CHANGELOG.md). Any business reads this: no trade's words. */
+ *  Keep in step with the menu (screens.ts). Any business reads this: no trade's words. */
 export const CORE: [string, string, string, string?][] = [
   ['/home', 'Home and morning brief', 'what needs a decision today, with a personal brief that can be emailed each morning'],
   ['/build', 'Build', `custom tools with their own screens, forms, math and charts, and finished videos and ads in the company's own look: the owner says what they need, reads a plan, ${PRODUCT} builds and tests it, the owner publishes it to the people they pick`],

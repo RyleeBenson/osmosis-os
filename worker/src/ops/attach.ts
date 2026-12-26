@@ -1,4 +1,4 @@
-// The one attach control (Mac app review finding 8a, brand spec E): anything you write to someone can carry
+// The one attach control: anything you write to someone can carry
 // photos, files (PDF) and links to a job, work order or day report. Files go through the same store as every other
 // photo. A record link is a link, not a copy: it opens the live record, which checks the reader's own access.
 import { crewTicketFilter } from './tickets';

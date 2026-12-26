@@ -42,10 +42,8 @@ const dayLong = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en
 const time = (hhmm?: string) => { if (!hhmm) return ''; const [h, m] = hhmm.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'a.m.' : 'p.m.'}`; };
 export const mapsLink = (lat: number | null, lon: number | null) => lat != null && lon != null ? `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(5)},${lon.toFixed(5)}` : undefined;
 
-/** Where links in this company's brief go: the demo company lives at demo.serviceroad.ca. */
-export function baseFor(env: Env, settings: Partial<CompanySettings>) {
-  return settings.presentation && /^https:\/\/(solutions|app)\./.test(env.APP_URL) ? 'https://demo.serviceroad.ca' : env.APP_URL.replace(/\/$/, '');
-}
+/** Where links in this company's brief go. */
+export function baseFor(env: Env, _settings?: Partial<CompanySettings>) { return env.APP_URL.replace(/\/$/, ''); }
 
 // ---------- the brief ----------
 interface Who { id: string; name: string; email: string }
@@ -225,8 +223,7 @@ ${stats}${sections}
 </td></tr></table></td></tr>
 <tr><td style="background:${C.card};border:1px solid ${C.line};border-radius:0 0 14px 14px;padding:20px 24px;font-size:12px;line-height:1.6;color:${C.mute}">
 <b style="color:${C.ink}">Where this comes from.</b> ${sources} Counts were read at ${new Date(b.generatedAt).toLocaleTimeString('en-CA', { timeZone: b.zone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}. The full brief rebuilds them live.<br><br>
-You get this as ${esc(b.roleLabel.toLowerCase())} at ${esc(b.company)}. <a href="${esc(full)}#email" style="color:${C.accent}">Change or stop the morning email</a> &nbsp;·&nbsp; <a href="${esc(b.base)}" style="color:${C.accent}">Open ${PRODUCT}</a><br>
-Service Road</td></tr>
+You get this as ${esc(b.roleLabel.toLowerCase())} at ${esc(b.company)}. <a href="${esc(full)}#email" style="color:${C.accent}">Change or stop the morning email</a> &nbsp;·&nbsp; <a href="${esc(b.base)}" style="color:${C.accent}">Open ${PRODUCT}</a></td></tr>
 </table></td></tr></table></body></html>`;
   return { subject: briefSubject(b), html, text: briefText(b) };
 }
@@ -241,7 +238,7 @@ export function briefText(b: Brief) {
     if (s.items.length > EMAIL_LIMIT) L.push(`  See all ${s.items.length}: ${b.base}/brief#${s.id}`);
     L.push('');
   }
-  L.push(`Change or stop the morning email: ${b.base}/brief#email`, 'Service Road');
+  L.push(`Change or stop the morning email: ${b.base}/brief#email`);
   return L.join('\n');
 }
 

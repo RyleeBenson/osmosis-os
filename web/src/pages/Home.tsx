@@ -205,7 +205,7 @@ function Card({ title, tone, empty, children }: { title: string; tone?: string; 
 }
 
 const rentalTo = (r: any) => `/rentals?open=${encodeURIComponent(r.number)}`;
-// A name inside a clickable row opens its own page, not the row's (review finding 2).
+// A name inside a clickable row opens its own page, not the row's.
 const L = ({ to, children }: { to: string; children: ReactNode }) => <span className="hlink" onClick={e => e.stopPropagation()}><Link to={to}>{children}</Link></span>;
 
 /** Before payroll and the accounting export: what the checks found and what blocks the Sage Intacct files.

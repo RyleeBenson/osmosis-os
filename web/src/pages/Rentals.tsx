@@ -253,10 +253,10 @@ function PageSettings({ page, reload }: { page: any; reload: () => void }) {
     <div className="sheet-b stack">
       <p className="small" style={{ margin: 0 }}>Customers see what you list here with your prices and whether it is free on their dates, and send a request. Every request waits for a person on the Bookings tab. Nothing is charged online yet.</p>
       <div className="field"><label>Address</label>
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><input className="input" style={{ maxWidth: 240 }} value={slug} onChange={e => setSlug(e.target.value.toLowerCase())} aria-label="Booking page address" /><span className="small mute">.book.serviceroad.ca</span>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><span className="small mute">/book/</span><input className="input" style={{ maxWidth: 240 }} value={slug} onChange={e => setSlug(e.target.value.toLowerCase())} aria-label="Booking page address" />
           <button className="btn ghost sm" disabled={busy || slug === page.slug} onClick={() => save({ slug })}>Change</button></div>
       </div>
-      {page.slug && <p className="small" style={{ margin: 0 }}>Works now at <a href={page.url} target="_blank" rel="noreferrer">{page.url.replace(/^https?:\/\//, '')}</a>. <span className="mute">{page.hostname} is not connected yet.</span></p>}
+      {page.slug && <p className="small" style={{ margin: 0 }}>It is at <a href={page.url} target="_blank" rel="noreferrer">{page.url.replace(/^https?:\/\//, '')}</a>.</p>}
       <div className="row" style={{ gap: 8 }}>{page.on ? <button className="btn ghost sm" disabled={busy} onClick={() => save({ on: false })}>Turn the page off</button> : <button className="btn sm" disabled={busy} onClick={() => save({ on: true })}>Turn the page on</button>}</div>
     </div>
   </div>;
@@ -265,7 +265,7 @@ function PageSettings({ page, reload }: { page: any; reload: () => void }) {
 /** Home and the board: rentals due back, overdue and waiting. */
 export function RentalsCard({ r, links }: { r: any; links?: TextLink[] }) {
   if (!r || (!r.waiting && !r.overdue.length && !r.dueToday.length && !r.out)) return null;
-  // Each line opens that rental, not the list (review finding 2).
+  // Each line opens that rental, not the list.
   const line = (x: any) => <li key={x.number}><Link to={`/rentals?open=${encodeURIComponent(x.number)}`}><span className="mono tiny">{x.number}</span> {x.item}</Link> · {linkify(x.who, links, x.number)}{x.kind === 'buy' ? ' (to buy)' : ` · ${fmtDay(x.from)} to ${fmtDay(x.to)}`}</li>;
   return <div className="sheet">
     <div className="sheet-h"><h2>Rentals</h2><span style={{ flex: 1 }} /><Link to="/rentals" className="btn ghost sm">Open</Link></div>

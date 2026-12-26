@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS mail_accounts (
   id TEXT PRIMARY KEY,
   company_id TEXT NOT NULL,
   provider TEXT NOT NULL,            -- m365 | google | forward
-  address TEXT NOT NULL DEFAULT '',  -- the mailbox (for forward: the private address, token@in.serviceroad.ca)
+  address TEXT NOT NULL DEFAULT '',  -- the mailbox (for forward: the private address, token@MAIL_INBOUND_DOMAIN)
   token TEXT NOT NULL DEFAULT '',    -- forward: the private token in the address; m365/google: encrypted refresh token
   cursor TEXT NOT NULL DEFAULT '',   -- Graph deltaLink or Gmail historyId
   status TEXT NOT NULL DEFAULT 'live', -- live | error | off

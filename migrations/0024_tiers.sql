@@ -1,4 +1,4 @@
--- Access tiers for the public facility and market tool (docs/TIERS-PLAN.md), Team mode and dashboards.
+-- Access tiers, Team mode and dashboards.
 -- Control-plane tables (read and written through the DB binding); like every migration it also runs on the
 -- company databases, where these tables stay empty.
 

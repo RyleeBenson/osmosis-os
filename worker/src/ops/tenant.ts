@@ -202,7 +202,7 @@ const CAN: Record<string, Role[]> = {
   'rentals': ['owner', 'dispatcher', 'office', 'sales', 'field', 'supervisor', 'manager'],
   'rentals.write': ['owner', 'dispatcher', 'office'],
   'rentals.confirm': ['owner', 'dispatcher', 'office'],
-  // Live location (DECISIONS 2026-12-04): anyone who clocks in may share their own position while on shift, if they
+  // Live location: anyone who clocks in may share their own position while on shift, if they
   // turn it on; only the roles that run the work see it. Office, sales and customers never see positions.
   'live.share': ['owner', 'dispatcher', 'office', 'field', 'supervisor', 'sales', 'manager'],
   'live.view': ['owner', 'dispatcher'],

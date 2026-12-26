@@ -11,7 +11,7 @@ import type { Context } from 'hono';
 import { setCookie } from 'hono/cookie';
 import type { Env, User } from './env';
 import { sha256, currentUser } from './auth';
-import { ipOf, isClientHost, DEMO_TRY_URL } from './guest';
+import { ipOf } from './guest';
 import { hasRoom } from './limits';
 import { removeCompanyNow } from './ops/leave';
 import { sandboxScope, SANDBOX_NO_SEND, isSandbox, SANDBOX_USD, SANDBOX_TURNS } from './sandbox-scope';
@@ -44,7 +44,7 @@ export async function sandboxGuard(c: Ctx, next: () => Promise<void>) {
   const path = c.req.path, write = !['GET', 'HEAD'].includes(c.req.method);
   if (write && BLOCK_WRITE.some(re => re.test(path))) return c.json({ error: SANDBOX_NO_SEND, sandbox: true }, 403);
   if (AI.some(re => re.test(path)) && !await hasRoom(c.env, `ai:${ipOf(c)}`, 20, 3600_000))
-    return c.json({ error: 'The demo has answered a lot of questions from your network this hour. Try again later, or book a walkthrough and ask us directly.' }, 429);
+    return c.json({ error: 'The demo has answered a lot of questions from your network this hour. Try again later.' }, 429);
   return sandboxScope.run({ sandbox: true }, next);
 }
 
@@ -53,7 +53,6 @@ const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map(x 
 /** POST /api/try/sandbox { company? }: make a practice company with a guest owner, sign the visitor in, open /setup. */
 export async function startSandbox(c: Ctx) {
   const env = c.env;
-  if (isClientHost(c)) return c.json({ error: `The demo is at ${DEMO_TRY_URL}` }, 404);
   if (!env.provisionSchema) return c.json({ error: 'The practice workspace isn’t available here.' }, 404);
   const b = await c.req.json<{ company?: string; zone?: string }>().catch(() => ({} as { company?: string; zone?: string }));
   const name = String(b.company ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'My company';

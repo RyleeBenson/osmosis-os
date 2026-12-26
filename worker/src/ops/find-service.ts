@@ -225,7 +225,7 @@ export async function findMcp(env: Env, name: string, home: string): Promise<str
   const said = name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), k = await knownMcp(name);
   if (k) { const { KNOWN_OUTSIDE } = await import('./outside'); return KNOWN_OUTSIDE[k].url; }
   if (!home || !said) return '';
-  // A stand-in registry only for a server on this Mac (demo/mcp-websearch-qa.mjs); live always asks the official one.
+  // A stand-in registry only for a test server; live always asks the official one.
   const test = /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(String((env as any).APP_URL ?? '')) ? (env as any).MCP_REGISTRY_TEST as string | undefined : undefined;
   // By the service's own namespace first (com.notion for notion.com: only notion.com's owner can publish there), then by name.
   for (const q of [site(home).split('.').reverse().join('.'), said.split(' ')[0]]) {

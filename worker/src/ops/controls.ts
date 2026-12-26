@@ -1,4 +1,4 @@
-// Project controls across the company (private SSI demo 2026-12-08): every project's contract, budget as awarded and
+// Project controls across the company: every project's contract, budget as awarded and
 // now, spent, committed, forecast at completion, margin, earned and billed, by division. The numbers are projects.ts
 // money() for each project, so the portfolio and the project page always agree. Owner, office and managers
 // (a manager sees their own division).

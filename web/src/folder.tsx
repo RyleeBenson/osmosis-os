@@ -27,7 +27,7 @@ export function fromInput(files: FileList | null): Folder | null {
 
 // The Mac and Windows app (desktop 0.1.12 and later) walk the folder natively: the system folder chooser, then a list of
 // names and sizes. Nothing is read until Read, and then one ticked file at a time, only inside that folder, never a
-// password file (12-desktop-app src-tauri/src/computer.rs, crates/sr-agent scan.rs). Older apps and browsers use the
+// password file. Older apps and browsers use the
 // folder input above.
 const desktop = () => (window as any).__SR_DESKTOP__?.computer === true && !!(window as any).__TAURI_INTERNALS__;
 /** True inside the app that can set up from this computer. */
@@ -129,7 +129,7 @@ export function FolderReview({ folder, busy, onRead, onCancel }: { folder: Folde
           })}
         </div>)}
       </div>}
-      {big && <span className="tiny">That is a big folder: about {mins < 60 ? plural(mins, 'minute') : `${Math.round(mins / 6) / 10} hours`} to read every file. Keep working while it reads. It is part of your plan, with no setup fee. Untick anything you don't need read.</span>}
+      {big && <span className="tiny">That is a big folder: about {mins < 60 ? plural(mins, 'minute') : `${Math.round(mins / 6) / 10} hours`} to read every file. Keep working while it reads. Untick anything you don't need read.</span>}
       <div className="row" style={{ gap: 8 }}>
         <button type="button" className="btn sm" disabled={busy || !picked.length} onClick={() => onRead({ ...folder, found })}>Read {plural(picked.length, 'file')}</button>
         <button type="button" className="btn sm ghost" disabled={busy} onClick={onCancel}>Cancel</button>

@@ -15,7 +15,7 @@ import { paced } from './limits';
 import { companyHere } from './company-ai';
 import { countryOf } from './country';
 
-/** Crypto exchanges quote tokens named after a share, at their own price: seen on live 2026-12-17, so never a source for one. */
+/** Crypto exchanges quote tokens named after a share, at their own price, so never a source for one. */
 const NOT_SHARES = ['kraken.com', 'coinbase.com', 'binance.com', 'bybit.com', 'crypto.com', 'coinmarketcap.com', 'coingecko.com', 'okx.com', 'gate.io', 'gate.com', 'kucoin.com', 'bitget.com', 'mexc.com'];
 const SEARCH = (uses: number, without: string[] = [], sites: string[] = []) => ({ ...(sites.length ? { allowed_domains: sites } : without.length ? { blocked_domains: without } : {}), type: 'web_search_20250305', name: 'web_search', max_uses: uses });
 /** Where the company is, so "near us" and local prices mean its own place. Nothing is said when its zone names no country. */

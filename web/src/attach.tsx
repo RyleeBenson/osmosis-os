@@ -1,4 +1,4 @@
-// The one attach control (brand spec E, Mac app review finding 8a). The same button sits in every box where you
+// The one attach control. The same button sits in every box where you
 // write to someone: a photo, a file, or a link to a job, work order or day report. Drop a file on the box or paste a
 // picture and it attaches too. Attachments ride with the message when it is sent.
 import { useEffect, useRef, useState } from 'react';

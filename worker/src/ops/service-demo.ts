@@ -1,5 +1,5 @@
 // The public demo company: the made-up Fairmeasure Instruments, an instrument calibration, repair, sales and rental company with two shops.
-// demo.serviceroad.ca/try opens it (settings.guestDemo; demo.ts guestCompany).
+// /try opens it (settings.guestDemo; demo.ts guestCompany).
 // Run once on the server: `node dist/jobs.mjs service-demo` (SERVICE_DEMO_RELOAD=1 reloads its sample).
 import { ZONE_DEFAULT } from '../zones';
 import { moneyIs } from './currency-scope';
@@ -104,7 +104,7 @@ async function seedOwnLists(env: Env, companyId: string) {
   const token = hex(32), hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))].map(b => b.toString(16).padStart(2, '0')).join('');
   await env.DB.prepare('INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,?)').bind(hash, SERVICE_DEMO_OWNER, Date.now() + 15 * 60_000).run();
   const call = async (path: string, method = 'GET', json?: unknown) => {
-    const r = await app.fetch(new Request(`https://demo.serviceroad.ca${path}`, { method, headers: { cookie: `sh_session=${token}`, 'x-company': companyId, 'content-type': 'application/json' }, body: json ? JSON.stringify(json) : undefined }), env as any, { waitUntil() {}, passThroughOnException() {} } as any);
+    const r = await app.fetch(new Request(`http://localhost${path}`, { method, headers: { cookie: `sh_session=${token}`, 'x-company': companyId, 'content-type': 'application/json' }, body: json ? JSON.stringify(json) : undefined }), env as any, { waitUntil() {}, passThroughOnException() {} } as any);
     const b: any = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${b.error ?? ''}`);
     return b;

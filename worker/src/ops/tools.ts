@@ -234,7 +234,7 @@ tools.post('/:id/ask', async c => {
   if (!r.done.ask) {
     await sendRequest(c, 'connection', `Connect ${r.name}`, { asked: `Keep ${r.name} (${TOOL_KINDS[r.kind].toLowerCase()}) in sync with ${PRODUCT}`, problem: r.use });
     await markTool(t, r.id, 'ask', '');
-    await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `Told Service Road a live ${r.name} connection is wanted`, body: '', links: [] });
+    await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `Noted that a live ${r.name} connection is wanted`, body: '', links: [] });
   }
   return list(c, t);
 });

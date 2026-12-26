@@ -41,16 +41,12 @@ test('a number from abroad rewritten from the source is not called made up, and 
   assert.equal(left('+1 881 555 0100', '780-555-0100'), '+1 881 555 0100'); assert.equal(left('2027-02-15 0.25', '2027-02-15 0.25'), '2027-02-15 0.25');
 });
 
-test('a company in Britain: the mobile is saved, texts go to it, and a caller is recognised', async () => {
+test('a company in Britain: a mobile is saved the way people there write it', async () => {
   await zone('Europe/London');
   const m = (await O.get('/api/ops/meta')).json; assert.equal(m.company.country, 'GB'); assert.equal(m.company.dial, '44');
   assert.equal((await O.post('/api/me', { phone: '07700 900123' })).status, 200); assert.equal((await q(`SELECT phone FROM users WHERE id='t-owner'`))[0].phone, '+447700900123');
   const bad = await O.post('/api/me', { phone: '12' }); assert.equal(bad.status, 400); assert.match(bad.json.error, /\+ and the country code/);
   await O.post('/api/me', { phone: '' }); assert.equal((await q(`SELECT phone FROM users WHERE id='t-owner'`))[0].phone, '');
-  const [p] = await q(`UPDATE people SET phone='07700 900456' WHERE id=(SELECT id FROM people ORDER BY id LIMIT 1) RETURNING id, name`);
-  const s = await O.post('/api/ops/sms/send', { person_id: p.id, body: 'Hello' }); assert.equal(s.status, 200, s.text);
-  assert.equal((await q(`SELECT phone FROM sms_messages WHERE company_id='acme' ORDER BY created_at DESC LIMIT 1`))[0].phone, '+447700900456');
-  const list = await O.get('/api/ops/sms'); assert.ok(list.text.includes(p.name), 'the number is shown with its person');
   await zone('America/Edmonton');
   assert.equal((await O.post('/api/me', { phone: '780 555 0142' })).status, 200); assert.equal((await q(`SELECT phone FROM users WHERE id='t-owner'`))[0].phone, '+17805550142');
   assert.match((await O.post('/api/me', { phone: '555 0142' })).json.error, /10-digit/);

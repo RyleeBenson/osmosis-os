@@ -19,7 +19,6 @@ Each answer shows when its figures are as of, and links to the records it came f
 - **A calculator**: "Work out the margin on a service visit." (owner)
 - **An alert**: "Tell me when a loaner is overdue."
 - **A page for people outside the company**: "Give customers a page to ask for a quote."
-- **A whole tool**: "A calibration log. Techs pick the instrument and the customer, put in the reading before and after, and mark pass or fail." (owner) See [Build your own tools](09-build-your-own-tools.md).
 
 It drafts, and you check before anything is made. If it can't do all of what you asked, it starts the closest thing that works and tells you what's left out.
 
@@ -45,4 +44,4 @@ Building tools and films starts on Astra on every tier. Pick a smaller model the
 Setup works the same on every tier. Lighter AIs read your files, and OSMOSIS checks the phone numbers, emails and prices they wrote down against the file. Photos and PDFs are read twice and the two readings are compared. A file that doesn't match goes to a stronger AI. You still check everything before it's added.
 
 ## If an answer looks wrong
-Open the records it links to. If the records are wrong, fix them, and the next answer follows. If the records are right and the answer isn't, [ask at serviceroad.ca](https://serviceroad.ca/#contact) with the question you asked.
+Open the records it links to. If the records are wrong, fix them, and the next answer follows. If the records are right and the answer isn't, [report it on GitHub](https://github.com/RyleeBenson/osmosis-os/issues) with the question you asked, leaving out anything about your customers.

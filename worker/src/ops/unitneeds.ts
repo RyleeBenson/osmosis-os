@@ -1,5 +1,5 @@
 // What vehicles a job, quote or request asks for: only ever the company's own unit types. A company built by setup may have
-// no "vac" at all, and a job saved with one could never be filled (studio, 2026-12-15).
+// no "vac" at all, and a job saved with one could never be filled.
 import { TYPES_BY_INDUSTRY } from './sample';
 
 export type UnitNeed = { type: string; qty: number };

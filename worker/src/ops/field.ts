@@ -569,7 +569,7 @@ export async function seedSampleField(t: Tenant, env: Env) {
   }
   return { assets: A.length + units.length + tools.length, items: items.length, clocked: people.length };
 }
-/** One sample pre-trip with its four photos, so the Inspections view can be seen with thumbnails (desktop-app finding,
+/** One sample pre-trip with its four photos, so the Inspections view can be seen with thumbnails (
  *  2026-12-06). On the first sample vehicle. The pictures are the sample job photos, not real vehicle sides. */
 export async function seedSamplePretrip(t: Tenant, env: Env) {
   const db = t.db; const ID = 'in-sample-1';

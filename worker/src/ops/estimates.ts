@@ -1,4 +1,4 @@
-// Estimates and bids (large-project companies, private SSI demo 2026-12-08). Built from costs, for a simple service
+// Estimates and bids (large-project companies). Built from costs, for a simple service
 // quote or a major tender: burdened labour with straight time, overtime and double time per shift, equipment at cost
 // rates, rentals, subcontractors, consumables, travel, accommodation, fuel, mobilization and supervision, then company
 // overhead, contingency and margin. Each line has a cost and a price (a bill rate per unit, or cost plus markup).

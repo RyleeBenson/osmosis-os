@@ -18,7 +18,7 @@ export function Link({ to, className, children, onClick, 'aria-label': label }: 
   return <a href={to} className={className} aria-label={label} data-peek={peek} onClick={e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); if (peek && (window as any).__peekTap?.(e, peek, to)) return; onClick?.(); go(to); }}>{children}</a>;
 }
 
-/** A name inside a clickable row or card: opens its own page (and peek card), not the row's (review findings 1a, 2). */
+/** A name inside a clickable row or card: opens its own page (and peek card), not the row's. */
 export function NameLink({ to, children }: { to: string; children: ReactNode }) {
   return <span className="hlink" onClick={e => e.stopPropagation()}><Link to={to}>{children}</Link></span>;
 }

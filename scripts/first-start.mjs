@@ -2,7 +2,7 @@
 //   BASE=http://localhost:8080 node scripts/first-start.mjs
 // Waits for it to come up, opens the first screen in a real browser, looks around the sample company as its owner, then
 // signs in as the first person with the code from the server's log (LOG=path) and saves something.
-// This is the check that would have caught the start-up crash of December 2026: a build can pass and still not start.
+// A build can pass and still not start, so this opens it.
 import fs from 'node:fs';
 import { chromium } from 'playwright';
 

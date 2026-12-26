@@ -101,7 +101,7 @@ function FieldActions({ x, today, onDone, onPretrip, onBreakdown }: { x: any; to
   const { go } = useRoute();
   const done = ['complete', 'ticketed', 'invoiced'].includes(x.job_status);
   async function set(status: string) {
-    const note = status === 'complete' ? prompt('Anything the office should know? (volumes, issues; optional)') ?? '' : '';
+    const note = status === 'complete' ? prompt('Anything the office should know? (issues, anything left to do; optional)') ?? '' : '';
     setBusy(status);
     try { await api(`/api/ops/jobs/${x.job_id}/field-status`, { method: 'POST', json: { status, note } }); toast(status === 'complete' ? 'Marked done. The office has been told.' : status === 'on_site' ? 'On site. The office has been told.' : 'On your way.'); onDone(); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); }
   }
@@ -140,7 +140,7 @@ export function Breakdown({ unit, onClose, onDone }: { unit: { id: string; unit_
       <div className="panel" role="dialog" aria-label="Report a breakdown">
         <div className="panel-h"><div><div className="eyebrow">Report a breakdown</div><h2>{unit.unit_no}</h2><div className="tiny mute">This takes the vehicle out of service and tells the office, with the jobs it can’t do. If anyone is hurt, call 911 first.</div></div><button className="x" aria-label="Close" onClick={onClose}>×</button></div>
         <div className="panel-b">
-          <div className="field"><label>What happened</label><textarea className="input" rows={3} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Vac pump seized, won’t build vacuum" /></div>
+          <div className="field"><label>What happened</label><textarea className="input" rows={3} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Pump seized, no pressure" /></div>
           <div className="field"><label>Photo</label>
             <label className="btn ghost" style={{ alignSelf: 'flex-start' }}>{photo ? 'Retake photo' : 'Take photo'}<input type="file" accept="image/*" capture="environment" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) setPhoto(await shrink(f)); }} /></label>
             {photo && <img src={photo} alt="" style={{ width: '100%', borderRadius: 8, marginTop: 6 }} />}</div>

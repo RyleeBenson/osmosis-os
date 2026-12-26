@@ -378,7 +378,7 @@ export function checkSpec(raw: any, given: Ctx): ViewSpec {
       for (const f of (props.filter ?? []) as FilterItem[]) if ((f.min !== undefined || f.max !== undefined) && !['number', 'money'].includes(typeOf(f.field) ?? '')) bad(`${e.type} filters ${f.field} by size, but it is not a number or money field.`);
       if (e.type === 'FilterBar' && props.dateField && typeOf(props.dateField) !== 'date') bad('A filter bar\'s date picker needs a date field.');
       // A filter's value is compared with what is stored ('yes'/'no' for yes/no, the option for a pick list). Models write
-      // true, "Yes", "Done", "Not done" or "Done = Yes", and every one of those matched nothing (ad shoot, 2026-12-14).
+      // true, "Yes", "Done", "Not done" or "Done = Yes", and every one of those matched nothing.
       for (const f of (props.filter ?? []) as FilterItem[]) if (f.is !== undefined) f.is = asStored(f.is, fields.find(x => x.key === f.field));
       if (props.also) {
         const af = ctx.fieldsOf(props.also.source)!, ahas = (f: string) => af.some(x => x.key === f);

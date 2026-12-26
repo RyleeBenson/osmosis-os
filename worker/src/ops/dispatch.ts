@@ -1,4 +1,4 @@
-// Office extras (private SSI demo, 2026-12-08), from their platform plan:
+// Office extras, from their platform plan:
 //   - On call: who answers after hours, by day, shown on the board and the calendar.
 //   - Copy a week: repeat a week's jobs a week later, with their vehicles and staff, checked against the board's rules.
 //   - Work order states on jobs: "Awaiting work order" when the work is done and no work order has come in, and

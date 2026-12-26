@@ -1,5 +1,5 @@
-// One way to show a location anywhere in Ops (Location map standard, R2 deploy 3): the place opens the site map at that
-// spot with its panel, and directions open Apple Maps or Google Maps starting at the nearest location (desktop-app ask).
+// One way to show a location anywhere in Ops: the place opens the site map at that
+// spot with its panel, and directions open Apple Maps or Google Maps starting at the nearest location.
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from './api';
 import { Link } from './ui';

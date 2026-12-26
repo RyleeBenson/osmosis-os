@@ -36,7 +36,7 @@ export function useCost(changes: Change[]) {
 export function CostWords({ cost, err, joins }: { cost: Cost | null; err?: string; joins?: boolean }) {
   if (err) return <span className="err" style={{ margin: 0 }}>{err}</span>;
   if (!cost) return <span className="mute">Working out the monthly cost…</span>;
-  if (!cost.billed) return <span>Service Road doesn’t bill this workspace here, so no bill changes.</span>;
+  if (!cost.billed) return <span>Nobody is billed for this workspace here, so no bill changes.</span>;
   if (!cost.diff && !cost.part) return <span>Your bill stays at <b>{money(cost.next.total)} a month</b>{inCad()}.</span>;
   const half = cost.half_until ? ' at your half-price rate' : '', on = cost.next_bill ? `, ${day(cost.next_bill)}` : '';
   const people = (b: Bill) => b.seats.reduce((n, s) => n + s.n, 0), left = people(cost.next) < people(cost.now);

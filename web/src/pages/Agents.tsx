@@ -27,7 +27,7 @@ export function Agents() {
   return (
     <div className="agents">
       <div className="head"><div><h1>Team agents</h1><p>One AI agent for each team, set up the way that team works. Anyone on the team can ask it. Its lead can also have it prepare changes, and nothing is saved until the lead presses Confirm.</p></div></div>
-      {!d.on ? <div className="sheet"><div className="sheet-b small">Team agents aren't turned on for this sign-in. Ask an owner, or Service Road if you are one.</div></div>
+      {!d.on ? <div className="sheet"><div className="sheet-b small">Team agents aren't turned on for this sign-in. Ask an owner, or whoever runs this server.</div></div>
         : !d.teams.length ? <div className="sheet"><div className="sheet-b small">You're not on a team yet. {can(meta, 'admin') && !meta?.viewing ? <>Set teams in <Link to="/settings">Settings, Team</Link>.</> : 'An owner sets teams in Settings, Team.'}</div></div>
         : <div className="agent-list">{d.teams.map(t => <TeamAgent key={t.team} t={t} d={d} reload={load} />)}</div>}
     </div>

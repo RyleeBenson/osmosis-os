@@ -1,4 +1,4 @@
-// "Catch me up" (Mac app review finding 12f): what one person did, or what the whole company did, over a chosen
+// "Catch me up": what one person did, or what the whole company did, over a chosen
 // period. The page is counted straight from the records (shifts, bookings, the job log, work orders, safety forms,
 // photos, load checks), so every line is true without the AI. The AI rundown is optional, reads only those lines,
 // and saves nothing. Owner, office and schedulers see the company and anyone; everyone else sees only themselves.

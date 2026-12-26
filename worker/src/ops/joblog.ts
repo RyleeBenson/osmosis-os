@@ -1,4 +1,4 @@
-// The job log (Mac app review finding 12e): the job documents itself. A team taps what just happened and it is
+// The job log: the job documents itself. A team taps what just happened and it is
 // saved with the time, who logged it and any photos or files: arrived, billable time started, spoke to someone, a
 // reading, the tally against the joint count, files sent, and a note for the next shift. Entries show in the job's
 // story with everything else, and the handoff reads them back as one page for the next shift and the owner.
@@ -84,7 +84,7 @@ joblog.post('/jobs/:id', async c => {
     x.tally = num(b.tally); x.count = num(b.count);
     if (x.tally == null || x.count == null || (x.tally as number) < 0 || (x.count as number) < 0) throw fail('Enter the tally and the joint count as numbers.');
   }
-  // The phone's own id for the entry (audit 2026-12-11, section 10): a retry after a lost reply returns the first save.
+  // The phone's own id for the entry: a retry after a lost reply returns the first save.
   const clientId = /^[A-Za-z0-9_-]{8,80}$/.test(String(b.client_id ?? '')) ? String(b.client_id) : null;
   if (clientId) {
     const had = await t.db.prepare('SELECT id, job_id FROM job_log WHERE client_id=?').bind(clientId).first<any>();
@@ -222,7 +222,7 @@ export async function seedSampleJobLog(t: Tenant) {
 }
 export async function clearSampleJobLog(db: D1Database) { await db.prepare('DELETE FROM job_log WHERE sample=1').run(); }
 
-// ---------------- AI help on site (Mac app review finding 12d) ----------------
+// ---------------- AI help on site ----------------
 // A team member on the job asks a question when the office does not pick up. The AI reads this job only (scope, notes,
 // site access, the safety checks, the job log, the load list) and the company records that person may see, and
 // answers from those with the sources named. It saves and sends nothing. The team can then save the answer to the job
@@ -230,7 +230,7 @@ export async function clearSampleJobLog(db: D1Database) { await db.prepare('DELE
 async function helpContext(t: Tenant, j: any, q: string) {
   const { searchRecords } = await import('./records');
   // Comments on the job and on its site: where teams and the office actually write the gate code and who to ask for
-  // (desktop-app finding, 2026-12-06). Only the ones this role may read.
+  // Only the ones this role may read.
   const seen = (v: string) => { try { const r = JSON.parse(v || '[]'); return Array.isArray(r) && r.includes(t.role); } catch { return false; } };
   const notes = (await t.db.prepare(`SELECT entity, author, body, visibility, created_at FROM comments WHERE deleted=0 AND body<>'' AND ((entity='job' AND entity_id=?) OR (entity='site' AND entity_id=?)) ORDER BY created_at DESC LIMIT 40`).bind(j.id, j.site_id ?? '').all<any>().then(r => r.results).catch(() => [] as any[])).filter(n => seen(n.visibility)).reverse();
   const [log, forms, load, recs] = await Promise.all([

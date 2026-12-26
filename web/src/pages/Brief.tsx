@@ -16,7 +16,7 @@ interface Area { name: string; licences: number; spuds: number; operators: strin
 
 const PILL: Record<Tone, string> = { urgent: 'red', warn: 'amber', good: 'green', info: 'blue' };
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-// Satellite view at the spot (desktop-app maps this link to Apple Maps satellite on Mac).
+// Satellite view at the spot (the desktop app maps this link to Apple Maps satellite on Mac).
 
 /** Links in the brief are full addresses (the email needs them). Inside the app, open our own pages in place. */
 function Go({ href, className, children }: { href: string; className?: string; children: ReactNode }) {

@@ -14,7 +14,7 @@ import { catchUpCalls, purgeRecordings } from './callnotes';
 import type { Env, User } from './env';
 import { requestCode, verifyCode, currentUser, signOut, signOutEverywhere } from './auth';
 import { tidyLimits } from './limits';
-import { startGuest, guestGuard, isGuest, allow, ipOf, isClientHost, DEMO_TRY_URL } from './guest';
+import { startGuest, guestGuard, isGuest, allow, ipOf } from './guest';
 import { frameResponse } from './ops/builder/frame';
 import { useApp as useBuilderApp } from './ops/builder/routes';
 import { freshenAll } from './ops/builder/linked';
@@ -73,8 +73,8 @@ app.use('/api/*', async (c, next) => {
   c.header('x-content-type-options', 'nosniff');
 });
 
-// Writes only from Ops's own pages (audit 2026-12-11, section 7): a browser on another site, including another
-// *.serviceroad.ca site that counts as the same site for SameSite=Lax cookies, can't post with someone's sign-in.
+// Writes only from Ops's own pages: a browser on another site, including another
+// site on the same domain that counts as the same site for SameSite=Lax cookies, can't post with someone's sign-in.
 // The phone app and server-to-server hooks send no Origin and no Sec-Fetch-Site, so they pass as before.
 app.use('/api/*', async (c, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) return next();
@@ -89,7 +89,7 @@ app.use('/api/*', async (c, next) => {
   return next();
 });
 
-// A database failure never shows its SQL or driver message to the browser (audit 2026-12-11, section 13).
+// A database failure never shows its SQL or driver message to the browser.
 const err = (c: any, e: unknown, status = 400) => {
   const x = e as any;
   if (x?.db) { console.error('route failed', c.req.method, c.req.path, x?.message); return c.json({ error: x.status === 503 ? 'Lost the connection to the database partway. Refresh and try again.' : 'Something went wrong on our side. Try again.' }, x.status ?? 500); }
@@ -101,7 +101,8 @@ const err = (c: any, e: unknown, status = 400) => {
 const passOn = async (c: any, next: () => Promise<void>) => {
   let app: URL; try { app = new URL(c.env.APP_URL); } catch { return next(); }
   const here = (c.req.header('host') || '').trim().toLowerCase();
-  if (here === app.host.toLowerCase() || !isClientHost(c) || await currentUser(c)) return next();
+  let back = ''; try { back = new URL(String(c.env.PUBLIC_URL)).host.toLowerCase(); } catch { /* not set */ }
+  if (here === app.host.toLowerCase() || here !== back || await currentUser(c)) return next();
   return c.redirect(`${app.origin}${new URL(c.req.url).pathname}${new URL(c.req.url).search}`, 302);
 };
 app.get('/api/mail/oauth/:provider', passOn);
@@ -138,7 +139,7 @@ app.get('/api/health/jobs', async c => {
     return { name, lastRun: r?.last ?? null, lastOk: r?.last_ok ?? null, waiting, overdue: !waiting && (!lastOk || now - lastOk > staleMin * 60_000), failing: !!r?.last && r.last !== r.last_ok };
   });
   const ok = jobs.every(j => !j.overdue && !j.failing);
-  // The public answer is the status code and ok; which job and when is for Service Road staff (audit 2026-12-11, section 7).
+  // The public answer is the status code and ok; which job and when is for whoever runs the server.
   const u = await currentUser(c).catch(() => null);
   return c.json(u && isPlatformOwner(u, c.env) ? { ok, jobs } : { ok }, ok ? 200 : 503);
 });
@@ -277,7 +278,7 @@ app.post('/api/notify/test', async c => {
   const u = (c.get('user') as User);
   const sent = await pushToUser(c.env, u.id, { title: `Test from ${PRODUCT}`, body: 'Notifications work on this device.', url: '/' });
   let emailed = false;
-  try { await sendEmail(c.env, [u.email], `Test from ${PRODUCT}`, shell('Test', `<p>Email delivery works. Sent from Azure Communication Services on mail.serviceroad.ca.</p>`), 'Email delivery works.'); emailed = true; } catch (e) { return err(c, e, 502); }
+  try { await sendEmail(c.env, [u.email], `Test from ${PRODUCT}`, shell('Test', `<p>Email delivery works.</p>`), 'Email delivery works.'); emailed = true; } catch (e) { return err(c, e, 502); }
   return c.json({ pushed: sent, emailed });
 });
 
@@ -300,8 +301,6 @@ useOwnAi(app);
 app.all('/api/*', c => c.json({ error: 'Not found' }, 404));
 
 // SPA: everything else is the React app.
-// The app's own addresses: /try goes to the public demo's domain.
-app.get('/try', async c => isClientHost(c) ? c.redirect(DEMO_TRY_URL, 302) : await c.env.ASSETS.fetch(c.req.raw));
 app.get('*', c => c.env.ASSETS.fetch(c.req.raw));
 
 // ---------- scheduled ----------

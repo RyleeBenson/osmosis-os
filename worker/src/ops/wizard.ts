@@ -68,7 +68,7 @@ const json = <T>(s: unknown, d: T): T => { try { return s ? JSON.parse(String(s)
 /** Everything in setup is on our best model, whatever tier the owner is on: the talking, reading files and the
  *  website, and drafting each part. The answer is only used when it is whole. */
 const setupAnswer = (env: Env, meter: Meter, p: Parameters<typeof toolAnswer>[3], size: AiModel = BUILD_MODEL) => toolAnswer(env, meter, size, { ...p, effort: 'low' });
-/** Who does what in setup (2026-12-22, measured: docs/history/SETUP-COST-2026-12-22.md). Files: the small model, checked in code, and
+/** Who does what in setup. Files: the small model, checked in code, and
  *  only the ones that fail go up (fileread.ts). The website and the drafts: the middle one, a draft that fails its check goes to
  *  the large. The conversation, and what it asks about files that disagree: the large. Nobody picks this during setup. */
 const SMALL: AiModel = 'sr-haiku', MIDDLE: AiModel = 'sr-sonnet';
@@ -227,7 +227,7 @@ function checkBudget(s: State, t: Tenant, build = false) {
   const turns = s.messages.filter(m => m.role === 'assistant').length;
   // A practice workspace from the demo (sandbox.ts) gets a much smaller run: enough to set up a company, not to farm.
   if (isSandbox(t.settings)) {
-    if (turns >= SANDBOX_TURNS || (s.usage?.usd ?? 0) >= SANDBOX_USD) throw fail('This practice run has reached its limit. Everything it found is still here: press Build my company to draft it and check it. To set up your real company, book a walkthrough at serviceroad.ca.', 429);
+    if (turns >= SANDBOX_TURNS || (s.usage?.usd ?? 0) >= SANDBOX_USD) throw fail('This practice run has reached its limit. Everything it found is still here: press Build my company to draft it and check it.', 429);
     return;
   }
   if (turns >= MAX_TURNS) throw fail('This setup conversation has reached its limit. Everything it found is still here: press Build my company to draft it and check it, or finish the rest from the Set up your company list on Home.', 429);
@@ -295,7 +295,7 @@ function sectionsFor(t0: Tenant, st?: State | null): Section[] {
 
 /** Oilfield words are for oilfield companies: the owner picked that kind of work, or says so in this conversation. */
 const oilHere = (t: Tenant, s: State | null) => isOilfield(t.settings) || (!kindOf(t.settings) && /oil ?field|oil (and|&) gas|well ?sites?|\bLSDs?\b|service rig|fracking|\bfrac\b/i.test(`${s ? typed(s) : ''}\n${Object.values(s?.notes ?? {}).join('\n')}`));
-/** Setup words before the kind of work is saved: the owner's own description decides (studio, 2026-12-19: a fresh heating
+/** Setup words before the kind of work is saved: the owner's own description decides (a fresh heating
  *  sign-up saw location, inspection and air brake on the Check panel because no kind was saved yet). A picked kind always wins. */
 const GUESS: [string, RegExp][] = [['hvac', /furnace|hvac|heating|cooling|air ?condition|boiler|ventilation|heat pump|\bducts?\b|refrigeration/i],
   ['trades', /plumb|electrician|electrical|\btrades?\b|handyman|carpent/i], ['construction', /construct|excavat|concrete|framing|renovat|roofing/i],
@@ -795,7 +795,7 @@ function outsideList(s: State, key: string, list: Row[]) {
   for (const d of s.docs) if (d.facts?.[key] && !d.site && d.facts[key].split('\n').some(l => flat(l).trim().length > 2 && !names.has(flat(l).trim()))) out.push(`From ${d.name}:\n${d.facts[key]}`);
   return out.join('\n').slice(0, 60_000);
 }
-/** The record already there under its own or a shorter name (Jordan for Jordan Fehr, Lakeview Dairy for Lakeview Dairy Farms). */
+/** The record already there under its own or a shorter name (Jordan for Jordan Fields, Lakeview Dairy for Lakeview Dairy Farms). */
 function onList(key: string, rows: Row[], r: Row) {
   const id = key === 'units' ? 'unit_no' : 'name', words = (v: unknown) => String(v ?? '').toLowerCase().replace(/\b(inc|ltd|limited|corp|llc|co)\b\.?/g, ' ').split(/[^a-z0-9]+/).filter(Boolean), a = words(r[id]);
   return rows.filter(x => { const b = words(x[id]); if (!a.length || !b.length) return false; if (key === 'units') return a.join('') === b.join(''); const [p, q] = a.length <= b.length ? [a, b] : [b, a]; return p.every((w, i) => q[i] === w); });
@@ -994,7 +994,7 @@ ${related || '(none)'}`;
   }
   if (sec.key === 'units' || sec.key === 'people') rows = rows.map((r: any) => r.yard ? { ...r, yard: matchYard(r.yard, [...w.yards, ...pend.places]) ?? r.yard } : r);
   if (sec.key === 'units') {
-    // The types step can miss a kind (2026-12-15: a vac truck beside two hydrovacs came out with no type). The unit's own
+    // The types step can miss a kind. The unit's own
     // kind settles it, and a kind nobody drafted goes back with the units so the review adds it under Unit types.
     rows = rows.map(({ kind, ...r }: any) => {
       // No type and no kind said anywhere: the make and model decide (a Ford Transit is a Van), never a blank type.
@@ -1009,7 +1009,7 @@ ${related || '(none)'}`;
   }
   // A location is a location, whatever the model says: it never comes back as a piece of equipment.
   if (sec.key === 'equipment') rows = rows.filter((r: any) => ![...w.yards.map((y: any) => y.name), ...pend.yards].some(y => same(y, r.name)));
-  // A model can draft the same thing twice (one weight on two receipts; live 0000279 on GPT): Finish setup refuses the
+  // A model can draft the same thing twice (one weight on two receipts): Finish setup refuses the
   // second as already in Ops, so the review shows each name once, the first with its details.
   if (['equipment', 'inventory', 'people', 'customers', 'rentals', 'yards', 'units', 'prices'].includes(sec.key)) {
     const keyOf = (r: any) => String((sec.key === 'units' ? r.unit_no : sec.key === 'prices' ? r.code : r.name) ?? '').trim();
@@ -1046,7 +1046,7 @@ async function call(c: Context<Ctx>, method: string, path: string, body?: unknow
   if (!root) throw fail('The server is not ready to add records yet.', 503);
   const h = new Headers(c.req.raw.headers);
   // Not the Idempotency-Key: the outer request already claimed it under its own path, so passing it on made every inner
-  // write a 422 "already used for a different request" (every browser Save to Ops since 0000137; scripts send no key).
+  // write a 422 "already used for a different request".
   // The outer key already makes a retried Save run once.
   for (const k of ['content-length', 'content-type', 'x-view-as', 'accept-encoding', 'idempotency-key']) h.delete(k);
   h.set('content-type', 'application/json'); h.set('x-company', c.get('tenant').company.id);   // into this company, named or not

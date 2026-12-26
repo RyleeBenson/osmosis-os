@@ -1,4 +1,4 @@
-// Payroll checks (private SSI demo, 2026-12-08): what the office looks at before a pay period goes to payroll.
+// Payroll checks: what the office looks at before a pay period goes to payroll.
 //   - Paid vs billed: a person's paid hours against the hours billed for them on work orders that day.
 //   - Missing timesheets: on the board or the project roster that day (not resting, not booked off), no timesheet.
 //   - Duplicates: two timesheets for the same person and day.

@@ -4,7 +4,7 @@
 //  - Google / Gmail: the owner signs in with Google (gmail.readonly). The Google app is In production but unverified
 //    (since 2026-12-07): until Google's restricted-scope review and yearly security assessment are done, people see a
 //    warning page and at most 100 new users can ever connect.
-//  - Forwarding: any email system forwards info@ or office@ to a private address on in.serviceroad.ca. Cloudflare
+//  - Forwarding: any email system forwards info@ or office@ to a private address on MAIL_INBOUND_DOMAIN. Cloudflare
 //    Email Routing hands each message to the ops-mail-in Worker, which posts it here with MAIL_INBOUND_KEY.
 // New mail lands in the company's messages table, is sorted by the AI (sortInbox) and filed (routeInbox). The AI only
 // sorts and summarises; a person answers. Tokens are encrypted with MAIL_TOKEN_KEY before they are stored.
@@ -32,7 +32,7 @@ const agreed = async (c: { req: { json: <T>() => Promise<T> } }) => {
   return b;
 };
 const enc = new TextEncoder(), dec = new TextDecoder();
-const base = (env: Env) => (env.PUBLIC_URL || 'https://solutions.serviceroad.ca').replace(/\/$/, '');
+const base = (env: Env) => (env.PUBLIC_URL || env.APP_URL).replace(/\/$/, '');
 export const fail = (m: string, status = 400) => Object.assign(new Error(m), { status });
 
 // ---------- providers ----------
