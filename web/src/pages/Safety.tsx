@@ -7,7 +7,7 @@ import { api, openCompany, waitingHere } from '../api';
 import { RecordFiles } from '../attach';
 import { placeTo } from '../place';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, dayLabel, isCrew, vw, cap } from '../ops';
+import { useMeta, can, dayLabel, isCrew, vw, cap, roleWord } from '../ops';
 import { SignaturePad } from './Tickets';
 
 const TONE: Record<string, string> = { submitted: 'amber', reviewed: 'green', open: 'red', investigating: 'amber', closed: 'green' };
@@ -207,7 +207,7 @@ function CrewSign({ crew, setCrew }: { crew: any[]; setCrew: (c: any[]) => void 
     <div className="stack" style={{ gap: 8 }}>
       {crew.map((c, i) => (
         <div key={i} className={`crew-sig ${c.signature ? 'done' : ''}`}>
-          <div className="row"><b>{c.name}</b><span className="tiny mute">{c.role ?? ''}</span><span className="sp" />{c.signature ? <><img src={c.signature} alt="" className="sig-mini" /><button className="linkbtn tiny" onClick={() => { setCrew(crew.map((x, j) => j === i ? { ...x, signature: '' } : x)); setOpen(i); }}>Redo</button></> : open !== i && <button className="btn ghost sm" onClick={() => setOpen(i)}>Sign</button>}</div>
+          <div className="row"><b>{c.name}</b><span className="tiny mute">{roleWord(c.role ?? '')}</span><span className="sp" />{c.signature ? <><img src={c.signature} alt="" className="sig-mini" /><button className="linkbtn tiny" onClick={() => { setCrew(crew.map((x, j) => j === i ? { ...x, signature: '' } : x)); setOpen(i); }}>Redo</button></> : open !== i && <button className="btn ghost sm" onClick={() => setOpen(i)}>Sign</button>}</div>
           {open === i && !c.signature && <><div className="tiny mute" style={{ margin: '6px 0' }}>{c.name}: by signing you confirm you took part, understand the hazards and controls, and can stop work if it’s unsafe.</div><SignaturePad onChange={d => { if (d) { setCrew(crew.map((x, j) => j === i ? { ...x, signature: d, signed_at: new Date().toISOString() } : x)); const nx = crew.findIndex((x, j) => j > i && !x.signature); setOpen(nx === -1 ? null : nx); } }} /></>}
         </div>
       ))}

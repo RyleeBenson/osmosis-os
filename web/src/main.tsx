@@ -17,7 +17,7 @@ import { api, getViewAs, setViewAs, pinCompany, rememberCompany, type User } fro
 import LostCompany from './pages/LostCompany';
 import { Router, SessionCtx, useRoute, useSession, Link, Icon, Toaster } from './ui';
 import { AllowAi, ConfirmAi } from './pages/OwnAi';
-import { MetaCtx, type Meta, isCrew, setKind, setTax, setMoney, setPlace, say } from './ops';
+import { MetaCtx, type Meta, isCrew, setKind, setTax, setMoney, setPlace, say, roleOne } from './ops';
 import SignIn from './pages/SignIn';
 import TryDemo from './pages/TryDemo';
 import WorkspaceSignIn from './pages/WorkspaceSignIn';
@@ -300,7 +300,7 @@ function Shell() {
     <MetaCtx.Provider value={{ meta, reload: loadMeta }}>
       <div className={`app ${sideMin ? 'side-min' : ''}`}>
         {meta?.viewing && <ViewingBar meta={meta} />}
-        {!meta?.viewing && user?.is_test && !meta?.settings.presentation ? <div className="viewbar test">Test account · {meta?.role}: real access rules. <button onClick={async () => { await api('/api/auth/signout', { method: 'POST' }); location.href = '/'; }}>Sign out</button></div> : null}
+        {!meta?.viewing && user?.is_test && !meta?.settings.presentation ? <div className="viewbar test">Test account · {roleOne(meta?.role ?? '')}: real access rules. <button onClick={async () => { await api('/api/auth/signout', { method: 'POST' }); location.href = '/'; }}>Sign out</button></div> : null}
         {user?.id.startsWith('guest-') ? <div className="viewbar guest">A made-up company, read-only. <a href="/try">Switch role</a> <a href="/" onClick={async e => { e.preventDefault(); await api('/api/auth/signout', { method: 'POST' }).catch(() => {}); location.href = '/'; }}>Sign in</a></div> : null}
         {!meta?.viewing && <SandboxBar meta={meta} />}
         <aside className="side" ref={sideRef}>

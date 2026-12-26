@@ -8,6 +8,7 @@ import { localToday } from './sample';
 import { checkBooking } from './rules';
 import { logEvent } from './timeline';
 import { PRODUCT } from '../brand.ts';
+import { crewRole } from './words';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -133,7 +134,7 @@ icsFeed.get('/:file', async c => {
   } else if (feed.kind === 'person') {
     // A person's own bookings with their real times, plus their time off and work order expiries.
     const rows = (await db.prepare(`SELECT b.*, j.number, j.title, c.name customer, s.lsd, s.name site_name, s.lat, s.lon, u.unit_no, cr.role FROM crew cr JOIN bookings b ON b.id=cr.booking_id JOIN units u ON u.id=b.unit_id LEFT JOIN jobs j ON j.id=b.job_id LEFT JOIN customers c ON c.id=j.customer_id LEFT JOIN sites s ON s.id=j.site_id WHERE cr.person_id=? AND b.start_at >= ? AND b.start_at <= ?`).bind(feed.ref_id, from + 'T00:00', to + 'T23:59').all<any>()).results;
-    events = rows.map(b => ({ id: `bk:${b.id}`, kind: 'job', date: b.start_at.slice(0, 10), end_date: b.end_at.slice(0, 10), start: b.start_at.slice(11), end: b.end_at.slice(11), title: `${b.unit_no} · ${b.number ?? ''} ${b.customer ?? ''}`.trim(), sub: [b.title, b.lsd && `${b.lsd} ${b.site_name ?? ''}`, b.lat != null && `https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lon}`, `You: ${b.role}`].filter(Boolean).join('\n') } as CalEvent));
+    events = rows.map(b => ({ id: `bk:${b.id}`, kind: 'job', date: b.start_at.slice(0, 10), end_date: b.end_at.slice(0, 10), start: b.start_at.slice(11), end: b.end_at.slice(11), title: `${b.unit_no} · ${b.number ?? ''} ${b.customer ?? ''}`.trim(), sub: [b.title, b.lsd && `${b.lsd} ${b.site_name ?? ''}`, b.lat != null && `https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lon}`, `You: ${crewRole(b.role)}`].filter(Boolean).join('\n') } as CalEvent));
     const other = await calendarEvents(db, from, to, { role: 'field', personId: feed.ref_id, customerId: null });
     events.push(...other.filter(e => e.kind !== 'job'));
   } else events = await calendarEvents(db, from, to, feed.kind === 'customer' ? { role: 'customer', personId: null, customerId: feed.ref_id } : { role: 'dispatcher', personId: null, customerId: null });

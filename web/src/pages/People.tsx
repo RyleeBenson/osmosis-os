@@ -3,7 +3,7 @@ import { EditedMark } from '../history';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, dayLabel, hm, daysFrom, inCanada, onTheRoad, vw, cap } from '../ops';
+import { useMeta, can, dayLabel, hm, daysFrom, inCanada, onTheRoad, vw, cap, roleWord } from '../ops';
 import { Timeline, KV, Expiry, SampleTag } from '../entity';
 import { Conversation } from '../conversation';
 import { Comments } from './Team';
@@ -114,7 +114,7 @@ export function PersonPage({ id }: { id: string }) {
               <table className="log"><tbody>{d.upcoming.map((b: any) => (
                 <tr key={b.id + b.role} className={b.job_id ? 'click' : ''} onClick={() => b.job_id && go(`/jobs/${b.job_id}`)}>
                   <td style={{ width: 150 }}><b>{dayLabel(b.start_at.slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' })}</b><div className="tiny mute">{hm(b.start_at)}–{hm(b.end_at)}</div></td>
-                  <td>{b.number} · {b.customer}<div className="tiny mute">{b.unit_no} · {b.role}{b.lsd ? ` · ${b.lsd}` : ''}</div></td>
+                  <td>{b.number} · {b.customer}<div className="tiny mute">{b.unit_no} · {roleWord(b.role)}{b.lsd ? ` · ${b.lsd}` : ''}</div></td>
                 </tr>))}</tbody></table>
             )}
           </div>

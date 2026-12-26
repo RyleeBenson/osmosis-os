@@ -26,6 +26,7 @@ import { isGst5, taxWords } from './tax';
 import { companyTax } from './companytax';
 import { companyDb } from '../db/companies';
 import { PRODUCT } from '../brand.ts';
+import { personRole } from './words';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const reports = new Hono<Ctx>();
@@ -444,7 +445,7 @@ reports.post('/schedules', async c => {
   const b = await c.req.json<any>();
   const type = String(b.type ?? '');
   if (!TYPES[type]) throw new Error('Pick a report.');
-  if (!allowedTypes(t.role).includes(type)) throw Object.assign(new Error(`Your role (${t.role}) can't schedule that report.`), { status: 403 });
+  if (!allowedTypes(t.role).includes(type)) throw Object.assign(new Error(`Your role (${personRole(t.role)}) can't schedule that report.`), { status: 403 });
   const cadence = ['daily', 'weekdays', 'weekly', 'period_end'].includes(b.cadence) ? b.cadence : TYPES[type].cadence;
   const at = /^\d{2}:\d{2}$/.test(b.at_time ?? '') ? b.at_time : TYPES[type].at;
   const dow = Number.isInteger(b.dow) && b.dow >= 0 && b.dow <= 6 ? b.dow : TYPES[type].dow ?? 1;
