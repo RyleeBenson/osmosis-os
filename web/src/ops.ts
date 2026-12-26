@@ -8,7 +8,7 @@ export interface Yard { id: string; name: string; address?: string; lat: number 
 export interface Meta {
   viewing: string | null; personId: string | null; customerId: string | null;
   /** Whose AI answers (company-ai.ts). free: a free account and its limits. */
-  ai?: { mode: 'ours' | 'own' | 'none'; problem: string; free?: { people: number; mb: number } };
+  ai?: { mode: 'ours' | 'own' | 'local' | 'none'; problem: string; free?: { people: number; mb: number } };
   company: { id: string; name: string; timezone: string; country?: string; dial?: string }; currency?: string; role: string; permissions: string[]; builder?: boolean; plan?: { kind: 'trial' | 'due' | 'locked'; days: number } | null; invites?: { id: string; name: string; role: string; invited_by: string }[];
   settings: { dayStart: number; dayEnd: number; warnHours: number; maxHours: number; expiryWarnDays: number; autoSheets: boolean; presentation?: boolean; industry?: string; details?: Record<string, string>; areasOff?: string[]; menu?: MenuPrefs; setupHidden?: boolean; hasLogo?: boolean; [k: string]: any };
   /** The tax they charge now. rate null: no one has said (web/src/tax.tsx asks). */

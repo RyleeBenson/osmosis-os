@@ -5,7 +5,7 @@ import { Avatar, Mark } from './mark';
 import { ComputerCard } from './computers';
 import { LiveCard, type LiveStart } from './livecard';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { noAi, NoAiPanel } from './aikey';
+import { localAi, noAi, NoAiPanel } from './aikey';
 import { PlanCard } from './pages/Builder';
 import { api, newKey } from './api';
 import { ModelPicker, useModel } from './modelpick';
@@ -100,7 +100,7 @@ export function md(text: string, cite?: (id: string) => ReactNode, links?: TextL
 interface Evidence { id: string; summary: string; link?: string; /** Web pages a lookup came from: opened in a new tab, never inside Ops. */ sources?: { title: string; url: string }[]; fetched_at?: string }
 const outside = (u?: string) => /^https?:\/\//.test(u ?? '');
 interface Card { headline: string; period?: string; figures?: { label: string; value: string; cite: string[]; checked: boolean }[]; table?: { title?: string; columns: string[]; rows: string[][]; more?: number; cite: string[] }; body?: string; caveat?: string; next_steps?: string[] }
-interface Turn { /** Pages opened on the web for this question, with pictures. */ looks?: Shot[]; /** Plan, Ask first or Auto-approve when it was sent; plan: the answer is a plan waiting to be approved. */ mode?: ChatMode; plan?: boolean; /** This question's id, for watching what goes out to linked tools and pressing Stop. */ run?: string; /** Web lookups held for a press: the company asks before Ask searches (web.ts webScope 'ask'). */ tried?: string[]; /** A browser to open and watch. */ lives?: LiveStart[]; held?: string[]; q: string; sent?: Added[]; a?: string; card?: Card | null; asOf?: { at: string; label: string } | null; evidence?: Evidence[]; steps?: string[]; err?: string; cost?: number; map?: any; proposals?: Proposal[]; alerts?: AlertReady[]; pages?: PageReady[]; drafts?: BuildAsk[]; connects?: ConnectTool[]; services?: FoundServices[]; builds?: { id: string; ask: string }[]; computers?: { id: string; ask: string }[]; changes?: Change[]; outs?: Out[]; checkins?: CheckedIn[]; team?: string; agent?: { name: string } }
+interface Turn { /** The model on their own computer that answered this one. */ local?: string; /** Pages opened on the web for this question, with pictures. */ looks?: Shot[]; /** Plan, Ask first or Auto-approve when it was sent; plan: the answer is a plan waiting to be approved. */ mode?: ChatMode; plan?: boolean; /** This question's id, for watching what goes out to linked tools and pressing Stop. */ run?: string; /** Web lookups held for a press: the company asks before Ask searches (web.ts webScope 'ask'). */ tried?: string[]; /** A browser to open and watch. */ lives?: LiveStart[]; held?: string[]; q: string; sent?: Added[]; a?: string; card?: Card | null; asOf?: { at: string; label: string } | null; evidence?: Evidence[]; steps?: string[]; err?: string; cost?: number; map?: any; proposals?: Proposal[]; alerts?: AlertReady[]; pages?: PageReady[]; drafts?: BuildAsk[]; connects?: ConnectTool[]; services?: FoundServices[]; builds?: { id: string; ask: string }[]; computers?: { id: string; ask: string }[]; changes?: Change[]; outs?: Out[]; checkins?: CheckedIn[]; team?: string; agent?: { name: string } }
 interface Me { on: boolean; label?: string; used?: number; cap?: number | null; resets?: string; agents?: { team: string; label: string; name: string; lead: boolean }[] }
 
 /** A table cell as written, with a [title](https://...) drawn as a link that opens in a new tab. Nothing else in it is read as markup. */
@@ -201,14 +201,14 @@ export function AskPanel() {
     setTurns(t => [...t, { q: question, sent: sent.length ? sent : undefined, team: team || undefined, run, mode }]);
     try {
       const r = await api('/api/ask', { method: 'POST', json: { question, history, run, mode, ...mp.send, ...(team ? { agent: team } : {}), ...(webOk ? { web_ok: true } : {}), ...more } });
-      setTurns(t => t.map((x, i) => i === t.length - 1 ? { ...x, plan: !!r.plan, held: r.web_held, tried: r.web_tried, a: r.answer, card: r.card, asOf: r.as_of, evidence: r.evidence, steps: r.steps, cost: r.cost, map: r.map, proposals: r.proposals, changes: r.changes, outs: r.outs, checkins: r.checkins, alerts: r.alerts, pages: r.pages, looks: r.looks, lives: r.lives, drafts: r.drafts?.map((b: any) => ({ ...b, id: newKey() })), connects: r.connects, services: r.services, builds: r.builds, computers: r.computers, agent: r.agent } : x));
+      setTurns(t => t.map((x, i) => i === t.length - 1 ? { ...x, plan: !!r.plan, held: r.web_held, tried: r.web_tried, a: r.answer, local: r.local, card: r.card, asOf: r.as_of, evidence: r.evidence, steps: r.steps, cost: r.cost, map: r.map, proposals: r.proposals, changes: r.changes, outs: r.outs, checkins: r.checkins, alerts: r.alerts, pages: r.pages, looks: r.looks, lives: r.lives, drafts: r.drafts?.map((b: any) => ({ ...b, id: newKey() })), connects: r.connects, services: r.services, builds: r.builds, computers: r.computers, agent: r.agent } : x));
       if (r.checkins?.length) dispatchEvent(new Event('sr-checkin'));
       if (r.seat) setMe(m => m ? { ...m, used: r.seat.used, cap: r.seat.cap } : m);
     } catch (e: any) { setTurns(t => t.map((x, i) => i === t.length - 1 ? { ...x, err: e.message } : x)); setQ(now => now || question); setAdded(now => now.length ? now : sent); }   // their words go back in the box, ready to send again
     finally { setBusy(false); }
   }
   if (!meta) return null;
-  const role = meta.role;
+  const role = meta.role, canAdd = role !== 'customer' && !localAi(meta);   // a model on their own computer reads questions only
   if (noAi(meta)) return open ? <><div className="panel-back" onClick={() => setOpen(false)} /><div className="panel ask-panel" role="dialog" aria-label={`Ask ${AGENT}`}><div className="panel-h"><h2>Ask {AGENT}</h2><button className="x" onClick={() => setOpen(false)} aria-label="Close">×</button></div><div className="panel-b"><NoAiPanel onGo={() => setOpen(false)} /></div></div></> : null;
   return (
     <>
@@ -217,7 +217,7 @@ export function AskPanel() {
       {open && <>
         <div className="panel-back" onClick={() => setOpen(false)} />
         <div className={`panel ask-panel ${turns.some(t => t.drafts?.length) ? 'wide' : ''}`} role="dialog" aria-label={`Ask ${AGENT}`}
-          onDragOver={e => { if (role !== 'customer' && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }} onDrop={e => { setOver(false); const l = [...e.dataTransfer.files]; if (role !== 'customer' && l.length) { e.preventDefault(); addFiles(l); } }}>
+          onDragOver={e => { if (canAdd && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }} onDrop={e => { setOver(false); const l = [...e.dataTransfer.files]; if (canAdd && l.length) { e.preventDefault(); addFiles(l); } }}>
           {over && <div className="at-drop">Drop to add to your question</div>}
           <div className="panel-h"><h2>Ask {AGENT}{meta.viewing ? ` as ${role}` : ''} <span className="mute" style={{ fontWeight: 450 }}>{role === 'customer' ? 'about your work' : meta.company.name}</span></h2><button className="x" onClick={() => setOpen(false)} aria-label="Close">×</button></div>
           <div className="panel-b">
@@ -249,9 +249,10 @@ export function AskPanel() {
                     {t.proposals && t.proposals.length > 0 && <div className="props">{t.proposals.map(p => <ProposalCard key={`${p.job_id}|${p.unit_id}`} p={p} go={to => { setOpen(false); go(to); }} />)}</div>}
                     {t.map && (() => { const d = readDrawn(JSON.stringify({ spec: t.map, headline: t.card?.headline?.replace(/\s*\[[^\]]*\]/g, ''), question: t.q })); return d ? <button className="btn sm ask-mapbtn" onClick={() => { setOpen(false); showOnSiteMap(d, go); }}>{Icon.map}Show on the site map</button> : null; })()}
                     {t.plan && i === turns.length - 1 && <div className="prop-block small stack plan-go" style={{ gap: 6 }} role="group" aria-label="Approve the plan"><span><b>Nothing has been changed.</b> Approve the plan and {AGENT} starts on it.</span><div className="row wrap" style={{ gap: 8 }}><button className="btn sm primary" disabled={busy} onClick={() => { cm.setMode('ask'); ask('Go ahead with the plan.', false, 'ask'); }}>Go ahead, confirm each change</button>{cm.mine.length > 0 && <button className="btn sm" disabled={busy} onClick={() => { cm.setMode('auto'); ask('Go ahead with the plan.', false, 'auto'); }}>Go ahead with auto-approve</button>}</div><span className="tiny mute">{cm.mine.length > 0 ? `Auto-approve covers ${cm.mine.map(x => x.tool).join(', ')}. ` : role === 'owner' && !meta.viewing && !user?.id.startsWith('guest-') ? <>To let steps in a linked tool go without Confirm, turn on auto-approve for it in <Link to="/connections" onClick={() => setOpen(false)}>Connections</Link>. </> : ''}Or write what to change in the plan.</span></div>}
+                    {t.local && <p className="tiny mute" style={{ margin: 0 }}>Answered by {t.local} on your own computer. It gets things wrong more often than the big AI models{t.evidence?.length ? ', so open the sources below before you act on it' : ''}.</p>}
                     {t.evidence && t.evidence.length > 0 && <div className="ask-src">{t.asOf && <span className="ask-asof">As of {t.asOf.label}</span>}<span>Sources:</span>{t.evidence.map(e => e.sources?.length ? <span key={e.id} className="ask-web"><span className="cite">{e.id.slice(1)}</span> {e.summary}: {e.sources.slice(0, 6).map((s, k) => <a key={k} href={s.url} target="_blank" rel="noopener noreferrer" title={s.url}>{s.title}</a>)}</span> : <a key={e.id} href={e.link ?? '#'} onClick={ev => { ev.preventDefault(); if (e.link) { setOpen(false); go(e.link); } }}><span className="cite">{e.id.slice(1)}</span> {e.summary}</a>)}</div>}
                   </div>
-                ) : <Thinking sent={t.sent} run={t.run} />}
+                ) : <Thinking sent={t.sent} run={t.run} slow={localAi(meta)} />}
               </div>
             ))}
             <div ref={end} />
@@ -266,13 +267,13 @@ export function AskPanel() {
           <TooLong text={q} />
           <div className="panel-f ask-f">
             <div className="ask-box">
-            {role !== 'customer' && <><input ref={camRef} type="file" accept={full ? undefined : 'image/*,.heic,.heif'} multiple hidden aria-hidden="true" onChange={e => { const l = [...(e.target.files ?? [])]; e.target.value = ''; addFiles(l); }} />
+            {canAdd && <><input ref={camRef} type="file" accept={full ? undefined : 'image/*,.heic,.heif'} multiple hidden aria-hidden="true" onChange={e => { const l = [...(e.target.files ?? [])]; e.target.value = ''; addFiles(l); }} />
             <button className="btn ghost ask-cam" aria-label={full ? 'Add photos, video, recordings or files' : 'Add photos or screenshots'} title={full ? 'Add photos, video, recordings or files' : 'Add photos or screenshots'} disabled={busy} onClick={() => camRef.current?.click()}>{Icon.plus}</button></>}
-            <AskBox quiet ref={input} rows={1} aria-label="Your question" placeholder={role === 'customer' ? 'e.g. Who is coming tomorrow?' : added.length ? 'What should I do with this?' : `Ask ${AGENT}, or say what to build…`} value={q} onText={setQ} onPaste={e => { const l = [...e.clipboardData.files]; if (role !== 'customer' && l.length) { e.preventDefault(); addFiles(l); } }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }} disabled={busy} />
+            <AskBox quiet ref={input} rows={1} aria-label="Your question" placeholder={role === 'customer' ? 'e.g. Who is coming tomorrow?' : added.length ? 'What should I do with this?' : localAi(meta) ? `Ask ${AGENT} about your records…` : `Ask ${AGENT}, or say what to build…`} value={q} onText={setQ} onPaste={e => { const l = [...e.clipboardData.files]; if (canAdd && l.length) { e.preventDefault(); addFiles(l); } }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }} disabled={busy} />
             <button className="btn ask-send" aria-label={`Ask ${AGENT}`} onClick={() => ask()} disabled={busy || waiting || (!q.trim() && !added.length) || overLimit(q)}>{busy ? <span className="spinner light" /> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" /></svg>}</button>
             </div>
           </div>
-          <div className="ask-foot">{role !== 'customer' && <ModePicker where="ask" mode={cm.mode} setMode={cm.setMode} mine={cm.mine} owner={role === 'owner' && !meta.viewing && !user?.id.startsWith('guest-')} disabled={busy} />}<ModelPicker m={mp} disabled={busy} /><span>{role === 'customer' ? 'Answers come only from your own records, and each fact links to its source.' : 'Answers come from your records, and the web when your records don’t have it. Each fact links to its source.'}</span></div>
+          <div className="ask-foot">{role !== 'customer' && !localAi(meta) && <ModePicker where="ask" mode={cm.mode} setMode={cm.setMode} mine={cm.mine} owner={role === 'owner' && !meta.viewing && !user?.id.startsWith('guest-')} disabled={busy} />}{!localAi(meta) && <ModelPicker m={mp} disabled={busy} />}<span>{role === 'customer' ? 'Answers come only from your own records, and each fact links to its source.' : localAi(meta) ? 'Answers come from your records only. This model gets things wrong more often, so open the records behind an answer.' : 'Answers come from your records, and the web when your records don’t have it. Each fact links to its source.'}</span></div>
         </div>
       </>}
     </>
@@ -293,11 +294,11 @@ function AddedChip({ x, remove }: { x: Added; remove?: () => void }) {
 }
 
 // Shown while the assistant works: three dots and a status line that moves through what it is reading.
-function Thinking({ sent, run }: { sent?: Added[]; run?: string }) {
+function Thinking({ sent, run, slow }: { sent?: Added[]; run?: string; /** a model on their own computer, which can take minutes */ slow?: boolean }) {
   const steps = sent?.length ? [sent.every(x => x.kind === 'pic') ? 'Reading your pictures' : 'Going through what you sent', 'Checking your records', 'Writing the answer'] : ['Reading your question', 'Checking your records', 'Putting it together', 'Writing the answer'];
   const [i, setI] = useState(0);
   useEffect(() => { const t = setInterval(() => setI(x => Math.min(x + 1, steps.length - 1)), 2200); return () => clearInterval(t); }, []);
-  return <><div className="ask-a mute small thinking"><span className="osmo-busy"><Mark size={20} busy /></span><span key={i} className="think-step">{steps[i]}…</span></div>{run && <Looking run={run} />}{run && <Going run={run} />}</>;
+  return <><div className="ask-a mute small thinking"><span className="osmo-busy"><Mark size={20} busy /></span><span key={i} className="think-step">{steps[i]}…</span></div>{slow && i === steps.length - 1 && <p className="tiny mute" style={{ margin: '4px 0 0' }}>{AGENT} is running on your own computer. Without a graphics card this can take a few minutes.</p>}{run && <Looking run={run} />}{run && <Going run={run} />}</>;
 }
 
 // While OSMO works through a job in a linked tool with auto-approve on, each step that went out shows here as it happens, with

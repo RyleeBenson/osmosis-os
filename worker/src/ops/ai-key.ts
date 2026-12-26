@@ -8,7 +8,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { Env, User } from '../env';
 import { need, type Tenant } from './tenant';
-import { aiState, isProvider, makerAt, MAKERS, modelAt, rowOf, SIZES, trouble, type Provider, type Size } from '../company-ai';
+import { aiState, isProvider, localAi, localProblem, makerAt, MAKERS, modelAt, rowOf, SIZES, trouble, type Provider, type Size } from '../company-ai';
 import { open, seal } from '../seal';
 import { gptCall } from '../gpt';
 import { hasRoom } from '../limits';
@@ -66,10 +66,10 @@ const record = async (env: Env, t: Tenant, u: User, what: PlatformEvent, title: 
 
 /** Everyone on the staff may know whose AI answers. Only an owner sees which key, and what it can use. */
 async function shown(c: Context<Ctx>) {
-  const t = c.get('tenant'), s = await aiState(c.env, t.company.id), mine = t.role === 'owner' && !t.viewing && !isGuest(c.get('user')) && !isSandbox(t.settings), can = mine && (keysOpen(c.env, t) || s.mode === 'own');
+  const t = c.get('tenant'), s = await aiState(c.env, t.company.id), mine = t.role === 'owner' && !t.viewing && !isGuest(c.get('user')) && !isSandbox(t.settings), can = mine && (keysOpen(c.env, t) || s.mode === 'own' || s.mode === 'local'), here = can ? localAi(c.env) : null;
   const r = can && s.mode === 'own' ? await rowOf(c.env, t.company.id) : null, sizes = (r?.sizes ?? '').split(',').filter(Boolean) as Size[];
   return c.json({
-    ...s, can, agent: AGENT, makers: Object.entries(MAKERS).map(([id, m]) => ({ id, name: m.name, site: m.site, models: SIZES.map(z => m.models[z].name) })),
+    ...s, can, agent: AGENT, ...(here ? s.mode === 'local' ? { model: here.model, where: here.url, problem: await localProblem(here) } : { back: here.model } : {}), makers: Object.entries(MAKERS).map(([id, m]) => ({ id, name: m.name, site: m.site, models: SIZES.map(z => m.models[z].name) })),
     ...(r && isProvider(r.provider) ? { end: r.key_end, by: r.added_by, at: r.added_at, checked: r.checked_at, uses: [...new Set(SIZES.map(z => modelAt({ provider: r.provider as Provider, sizes }, MAKERS[r.provider as Provider].models[z].ours).name))], missing: SIZES.filter(z => !sizes.includes(z)).map(z => MAKERS[r.provider as Provider].models[z].name) } : {}),
   });
 }
@@ -88,7 +88,8 @@ aiKey.put('/', async c => {
 });
 /** Try the key that is kept, after adding credit or changing what it may use. */
 aiKey.post('/check', async c => {
-  const { t } = owner(c), r = await rowOf(c.env, t.company.id); if (!r || !isProvider(r.provider) || !r.key_sealed) throw fail('There is no key to check.', 404); await paced(c.env, t);
+  const { t } = owner(c), r = await rowOf(c.env, t.company.id); if (!r?.key_sealed && localAi(c.env)) return shown(c);   // shown() asks that computer each time
+  if (!r || !isProvider(r.provider) || !r.key_sealed) throw fail('There is no key to check.', 404); await paced(c.env, t);
   const got = await tryKey(c.env, r.provider, await open(c.env, r.key_sealed)), ok = !got.says && got.sizes.length > 0, at = nowIso();
   // The key may have been replaced while this one was being tried: what was learned is about this one only.
   await c.env.DB.prepare(`UPDATE company_ai SET checked_at=?, problem=?, problem_at=?${ok ? ', sizes=?' : ''} WHERE company_id=? AND key_sealed=?`).bind(at, got.says, got.says ? at : '', ...(ok ? [got.sizes.join(',')] : []), t.company.id, r.key_sealed).run();

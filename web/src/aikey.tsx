@@ -8,10 +8,12 @@ import { AGENT, PRODUCT } from '../../worker/src/brand';
 
 /** A free account whose owner hasn't added a key: no AI at all, so nothing offers it. */
 export const noAi = (meta: Meta | null | undefined) => meta?.ai?.mode === 'none';
+/** The AI is a model on this server's own computer: it answers questions, and nothing starts it by itself. */
+export const localAi = (meta: Meta | null | undefined) => meta?.ai?.mode === 'local';
 const KEY_PAGE: Record<string, string> = { openai: 'https://platform.openai.com/api-keys', anthropic: 'https://platform.claude.com/settings/keys' };
 
 interface Maker { id: string; name: string; site: string; models: string[] }
-interface Data { mode: 'ours' | 'own' | 'none'; free: boolean; provider: string; problem: string; can: boolean; makers: Maker[]; end?: string; by?: string; at?: string; checked?: string; uses?: string[]; missing?: string[] }
+interface Data { mode: 'ours' | 'own' | 'local' | 'none'; free: boolean; provider: string; problem: string; can: boolean; makers: Maker[]; end?: string; by?: string; at?: string; checked?: string; uses?: string[]; missing?: string[]; model?: string; where?: string; /** the model on this server's computer that answers once the key is gone */ back?: string }
 
 export function AiKeyCard() {
   const { reload } = useMeta();
@@ -23,9 +25,9 @@ export function AiKeyCard() {
     try { const x = await fn(); setD(x); setKey(''); setOpen(false); setSure(false); if (done && !x.problem) toast(done); reload(); }
     catch (e: any) { what === 'save' ? setErr(e.message) : toastErr(e.message); } finally { setBusy(''); }
   };
-  const has = d.mode === 'own', now = d.makers.find(m => m.id === d.provider), m = d.makers.find(x => x.id === who), form = open || d.mode === 'none';
+  const has = d.mode === 'own', here = d.mode === 'local', now = d.makers.find(m => m.id === d.provider), m = d.makers.find(x => x.id === who), form = open || d.mode === 'none';
   return <div className="sheet" id="ai-key">
-    <div className="sheet-h"><h2>Your AI key</h2><span className="sp" /><span className={`pill ${d.problem ? 'red' : has ? 'green' : ''}`}>{d.problem ? 'Needs you' : has ? 'On' : 'Off'}</span></div>
+    <div className="sheet-h"><h2>{here ? 'Your AI' : 'Your AI key'}</h2><span className="sp" /><span className={`pill ${d.problem ? 'red' : has || here ? 'green' : ''}`}>{d.problem ? 'Needs you' : has || here ? 'On' : 'Off'}</span></div>
     <div className="sheet-b stack small">
       {has ? <>
         {d.problem && <p className="err" role="alert" style={{ margin: 0 }}>{d.problem}</p>}
@@ -34,6 +36,11 @@ export function AiKeyCard() {
         {!d.free && <p style={{ margin: 0 }}>Your plan has AI in it already. Remove the key to use that instead.</p>}
         {!d.free && <p className="mute" style={{ margin: 0 }}>Listening to recordings, writing up calls and the phone assistant still use Service Road’s speech service, which is in your plan.</p>}
         <p className="tiny mute" style={{ margin: 0 }}>Added by {d.by}, {when(d.at!)}{d.checked && d.checked !== d.at ? ` · last checked ${when(d.checked)}` : ''}</p>
+      </> : here ? <>
+        {d.problem && <p className="err" role="alert" style={{ margin: 0 }}>{d.problem}</p>}
+        <p style={{ margin: 0 }}>{AGENT} runs on <b>{d.model}</b> through Ollama at <span className="mono">{d.where}</span>. Questions and records stay between this server and that computer, and nobody bills you for them.</p>
+        <p style={{ margin: 0 }}><b>Experimental. What to expect:</b> it answers questions from your records. It is slower and wrong more often than the big AI models (in our test a small one got 12 of 20 questions right), so open the records behind an answer before you act on it.</p>
+        <p className="mute" style={{ margin: 0 }}>It can’t go online, read photos or files, set the company up, or make lists, calculators or changes. It stops when that computer is off. For those, add an OpenAI or Anthropic key and {AGENT} uses that instead.</p>
       </> : <p style={{ margin: 0 }}>{d.free ? `Your records, jobs, invoices and files all work without AI. Add a key from OpenAI or Anthropic and ${AGENT} can answer questions, read files and draft things for you.` : `${AGENT} runs on Service Road’s AI, which is in your plan. You can run it on your own OpenAI or Anthropic account instead.`}</p>}
       {form ? <form className="stack" style={{ gap: 12 }} onSubmit={e => { e.preventDefault(); if (!who) { setErr('Pick OpenAI or Anthropic.'); return; } run('save', () => api<Data>('/api/ops/ai-key', { method: 'PUT', json: { provider: who, key } }), `${AGENT} is on, with your key.`); }}>
         <div className="seg" role="radiogroup" aria-label="Whose AI" style={{ alignSelf: 'flex-start' }}>{d.makers.map(x => <button key={x.id} type="button" role="radio" aria-checked={who === x.id} className={who === x.id ? 'on' : ''} onClick={() => { setWho(x.id); setErr(''); }}>{x.name}</button>)}</div>
@@ -43,12 +50,12 @@ export function AiKeyCard() {
         <p className="tiny mute" style={{ margin: 0 }}>What {AGENT} reads to answer (records, files, questions) goes to {m?.name ?? 'the one you pick'} under your account and their terms. The key is encrypted, never shown again, and you can remove it any time.</p>
         <div className="row wrap" style={{ gap: 8 }}><button className="btn sm" disabled={!!busy || !key.trim()}>{busy === 'save' ? 'Trying the key…' : 'Add key'}</button>{open && <button type="button" className="btn ghost sm" onClick={() => { setOpen(false); setKey(''); setErr(''); }}>Cancel</button>}</div>
       </form> : <div className="row wrap" style={{ gap: 8 }}>
-        {has && <button className="btn sm" disabled={!!busy} onClick={() => run('check', () => api<Data>('/api/ops/ai-key/check', { method: 'POST' }), 'The key works.')}>{busy === 'check' ? 'Checking…' : 'Check again'}</button>}
+        {(has || here) && <button className="btn sm" disabled={!!busy} onClick={() => run('check', () => api<Data>('/api/ops/ai-key/check', { method: 'POST' }), here ? 'It is there and ready.' : 'The key works.')}>{busy === 'check' ? 'Checking…' : 'Check again'}</button>}
         <button className="btn ghost sm" disabled={!!busy} onClick={() => { setWho(d.provider); setOpen(true); setSure(false); }}>{has ? 'Replace key' : 'Use your own key'}</button>
         {has && !sure && <button className="btn ghost sm danger-t" disabled={!!busy} onClick={() => setSure(true)}>Remove key</button>}
       </div>}
       {sure && <div className="note-box stack small" style={{ gap: 8 }} role="group" aria-label="Remove the key">
-        <span><b>Remove the key?</b> {d.free ? `${AGENT} stops for everyone until you add another. Your records stay as they are.` : `${AGENT} goes back to Service Road’s AI, which is in your plan.`}</span>
+        <span><b>Remove the key?</b> {d.back ? `${AGENT} goes back to ${d.back} on your own computer.` : d.free ? `${AGENT} stops for everyone until you add another. Your records stay as they are.` : `${AGENT} goes back to Service Road’s AI, which is in your plan.`}</span>
         <div className="row" style={{ gap: 8 }}><button className="btn sm danger" disabled={!!busy} onClick={() => run('drop', () => api<Data>('/api/ops/ai-key', { method: 'DELETE' }), 'The key is removed.')}>Remove key</button><button className="btn ghost sm" onClick={() => setSure(false)}>Keep it</button></div>
       </div>}
     </div>

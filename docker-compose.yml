@@ -18,6 +18,10 @@ services:
       DATABASE_URL: postgres://osmosis:${POSTGRES_PASSWORD:-osmosis}@db:5432/osmosis
       APP_URL: ${APP_URL:-http://localhost:${PORT:-8080}}
       DATA_DIR: /data
+      # Where Ollama is when OLLAMA_MODEL is set: on this computer, outside Docker.
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - osmosis_data:/data
     healthcheck:

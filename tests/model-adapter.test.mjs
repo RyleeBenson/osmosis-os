@@ -80,7 +80,7 @@ test('toOllama handles system, base64 images, tool history, skips web_search, an
 test('toOllama rejects raw PDF documents cleanly', () => {
   assert.throws(() => M.toOllama('gemma4:12b', {
     messages: [{ role: 'user', content: [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERi0=' } }] }],
-  }), /PDF documents directly/);
+  }), /can’t read PDFs/);
 });
 
 test('fromOllama normalizes dict and JSON-string tool args and flags broken JSON', () => {
@@ -115,4 +115,23 @@ test('ollamaCall works end-to-end against /api/chat', async () => {
   mode = 'error';
   r = await M.ollamaCall(ollamaUrl, 'gemma4:e4b', { messages: [{ role: 'user', content: 'hi' }] });
   assert.equal(r.ok, false);
+});
+
+test('a set context is sent whole: never cut short by Ollama, never pushed out by a long reply', () => {
+  const r = M.toOllama('qwen3.5:4b', { max_tokens: 12_000, messages: [{ role: 'user', content: 'hi' }] }, { context: 16_384 });
+  assert.equal(r.options.num_ctx, 16_384);
+  assert.equal(r.options.num_predict, 4_096);
+  assert.equal(r.options.presence_penalty, 0);
+  assert.equal(r.truncate, false);
+  assert.equal(r.shift, false);
+});
+
+test('ollamaCall says what went wrong: nobody there, too slow, a PDF', async () => {
+  const ask = { messages: [{ role: 'user', content: 'hi' }] };
+  assert.equal((await M.ollamaCall('http://127.0.0.1:9', 'x', ask)).status, 0);
+  const slow = http.createServer(() => {}); await new Promise(r => slow.listen(0, '127.0.0.1', r));
+  assert.equal((await M.ollamaCall(`http://127.0.0.1:${slow.address().port}`, 'x', ask, { timeoutMs: 150 })).status, 408);
+  slow.closeAllConnections(); slow.close();
+  const pdf = await M.ollamaCall('http://127.0.0.1:9', 'x', { messages: [{ role: 'user', content: [{ type: 'document', source: { type: 'base64', data: 'AA' } }] }] });
+  assert.equal(pdf.status, 422); assert.match(pdf.text, /PDF/);
 });

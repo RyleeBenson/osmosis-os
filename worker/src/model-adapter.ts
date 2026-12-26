@@ -2,6 +2,8 @@
 // Everything inside OSMOSIS speaks one internal message shape (text, image, document, tool_use, tool_result).
 // This adapter translates requests and replies cleanly for each provider, normalizes thinking effort ('off' | 'low' |
 // 'medium' | 'high'), and marks which capabilities require a subscriber plan versus BYOK or local OSS mode.
+import http from 'node:http';
+import https from 'node:https';
 import { forClaude, fromGpt, toGpt, type GptReply } from './gpt';
 import type { Usage } from './ai';
 
@@ -38,7 +40,12 @@ export interface AdapterOptions {
   jsonMode?: boolean;
   /** Optional temperature passed to Ollama. */
   temperature?: number;
+  /** How many tokens the model may hold at once, its reply included. Ollama's own default is 4,096, far less than one question here needs. */
+  context?: number;
 }
+
+/** Room for one question with its lookups. More needs more memory on that computer (OLLAMA_CONTEXT). */
+export const CONTEXT = 32_768;
 
 export interface AdapterReply {
   content: any[];
@@ -133,7 +140,7 @@ export function toOllama(model: string, body: Record<string, any>, opts: Adapter
       } else if (b?.type === 'image' && b?.source?.type === 'base64' && b.source.data) {
         userImages.push(stripDataPrefix(b.source.data));
       } else if (b?.type === 'document') {
-        throw new Error('Local Ollama models cannot read raw PDF documents directly. Extract the text or render page images first.');
+        throw new Error('The AI on this computer can’t read PDFs. Copy the text in instead.');
       } else if (b?.type === 'tool_result') {
         flushUser();
         const inner = blocksOf(b.content);
@@ -169,8 +176,11 @@ export function toOllama(model: string, body: Record<string, any>, opts: Adapter
     }));
 
   const effectiveThink = opts.thinking ?? (body.thinking?.type === 'disabled' ? 'off' : body.output_config?.effort ? normalizeThinking(body.output_config.effort) : 'off');
-  const maxPredict = Number(body.max_tokens) || 0;
+  // A reply never gets more than a quarter of the room, so a long limit meant for a cloud model doesn't push out the question.
+  const maxPredict = Math.min(Number(body.max_tokens) || 0, opts.context ? Math.floor(opts.context / 4) : Infinity);
   const options: Record<string, unknown> = {
+    // Some models come set to avoid words they have already used. Here they have to copy names and amounts, so that is off.
+    ...(opts.context ? { num_ctx: opts.context, presence_penalty: 0, frequency_penalty: 0, repeat_penalty: 1 } : {}),
     ...(maxPredict > 0 ? { num_predict: maxPredict } : {}),
     ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
   };
@@ -183,6 +193,8 @@ export function toOllama(model: string, body: Record<string, any>, opts: Adapter
     ...(tools.length ? { tools } : {}),
     ...(opts.jsonMode ? { format: 'json' } : {}),
     ...(Object.keys(options).length ? { options } : {}),
+    // Left alone, Ollama drops the start of a question that is too long (the rules, the first lookups) and answers from the rest. Refused is better.
+    ...(opts.context ? { truncate: false, shift: false } : {}),
   };
 }
 
@@ -261,29 +273,31 @@ export function translateResponse(provider: ProviderKind, model: string, raw: an
   };
 }
 
-/** Call a local Ollama `/api/chat` server with a strict timeout and normalized reply. */
+/** A request with no limit on the wait for the first byte except ours: fetch gives up after five minutes, and a computer with no graphics card can take longer than that to read a question. */
+export function localRequest(url: string, body: unknown, timeoutMs: number): Promise<{ status: number; text: string }> {
+  return new Promise((done, fail) => {
+    const u = new URL(url), data = body === undefined ? '' : JSON.stringify(body);
+    const req = (u.protocol === 'https:' ? https : http).request(u, { method: data ? 'POST' : 'GET', signal: AbortSignal.timeout(timeoutMs), headers: data ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } : {} }, res => {
+      let text = ''; res.setEncoding('utf8'); res.on('data', d => { text += d; }); res.on('end', () => done({ status: res.statusCode ?? 502, text })); res.on('error', fail);
+    });
+    req.on('error', fail); req.end(data);
+  });
+}
+
+/** Call an Ollama `/api/chat` server on this computer. status 0: nothing answered at that address; 408: it ran out of time. */
 export async function ollamaCall(
   endpoint: string,
   model: string,
   body: Record<string, any>,
   opts: AdapterOptions & { timeoutMs?: number } = {},
 ): Promise<{ ok: true; reply: AdapterReply } | { ok: false; status: number; text: string }> {
-  const base = endpoint.replace(/\/+$/, '');
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 60_000);
+  let payload: Record<string, unknown>;
+  try { payload = toOllama(model, body, opts); } catch (e) { return { ok: false, status: 422, text: (e as Error).message }; }
   try {
-    const payload = toOllama(model, body, opts);
-    const r = await fetch(`${base}/api/chat`, {
-      method: 'POST',
-      signal: ctrl.signal,
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (!r.ok) return { ok: false, status: r.status, text: await r.text() };
-    return { ok: true, reply: fromOllama(model, await r.json()) };
+    const r = await localRequest(`${endpoint.replace(/\/+$/, '')}/api/chat`, payload, opts.timeoutMs ?? 15 * 60_000);
+    if (r.status !== 200) return { ok: false, status: r.status, text: r.text };
+    return { ok: true, reply: fromOllama(model, JSON.parse(r.text)) };
   } catch (e) {
-    return { ok: false, status: 503, text: (e as Error)?.message || 'Ollama did not answer.' };
-  } finally {
-    clearTimeout(timer);
+    return { ok: false, status: ['TimeoutError', 'AbortError'].includes((e as Error)?.name) ? 408 : 0, text: (e as Error)?.message || 'Ollama did not answer.' };
   }
 }
