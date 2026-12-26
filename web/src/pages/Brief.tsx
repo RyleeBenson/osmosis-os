@@ -5,18 +5,15 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../api';
 import { toast, Skeleton, Link, toastErr } from '../ui';
 import { useMeta, isCrew } from '../ops';
-import { placeTo } from '../place';
 import { PRODUCT } from '../../../worker/src/brand';
 
 type Tone = 'urgent' | 'warn' | 'good' | 'info';
 interface Item { title: string; detail?: string; meta?: string; href?: string; ext?: string; tone?: Tone; tag?: string }
 interface Section { id: string; title: string; lead: string; items: Item[]; total: number; more?: { label: string; href: string } }
 interface Stat { label: string; value: string; sub?: string; href: string; tone?: Tone }
-interface Area { name: string; licences: number; spuds: number; operators: string[]; lat: number | null; lon: number | null; km: number | null; yard: string | null; customers: string[] }
 
 const PILL: Record<Tone, string> = { urgent: 'red', warn: 'amber', good: 'green', info: 'blue' };
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-// Satellite view at the spot (the desktop app maps this link to Apple Maps satellite on Mac).
 
 /** Links in the brief are full addresses (the email needs them). Inside the app, open our own pages in place. */
 function Go({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
@@ -71,7 +68,6 @@ export default function Brief() {
   }
 
   const sections: Section[] = b.sections.filter((s: Section) => s.items.length || s.id === 'decide');
-  const areas: Area[] = b.areas ?? [];
   return (
     <div className="brief-page">
       <header className="brief-hero">
@@ -98,23 +94,6 @@ export default function Brief() {
           <div className="sheet-h"><h2>{s.title}</h2>{s.items.length > 0 && <span className="tiny mute">{s.items.length}</span>}</div>
           <div className="sheet-b">
             <p className="brief-lead">{s.lead}</p>
-            {s.id === 'drilling' && areas.length > 0 && (
-              <div className="brief-areas">
-                <div className="tiny mute brief-sub">Busiest areas</div>
-                <ul>
-                  {areas.map(a => (
-                    <li key={a.name}>
-                      <div><b>{a.name}</b> <span className="mute">· {[a.licences && plural(a.licences, 'licence'), a.spuds && plural(a.spuds, 'spud')].filter(Boolean).join(', ')}</span></div>
-                      <div className="small mute">
-                        {[a.km != null ? `${a.km} km from ${a.yard}` : '', a.operators.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}
-                        {a.customers.length > 0 && <> · <span className="brief-cust">{a.customers.join(', ')}</span></>}
-                      </div>
-                      {a.lat != null && a.lon != null && <Link className="small" to={placeTo('pt', `${a.lat.toFixed(5)},${a.lon.toFixed(5)}`, a.name)}>Site map</Link>}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
             {s.items.length > 0 && <ul className="brief-items">{s.items.map((it, i) => <ItemRow key={i} it={it} />)}</ul>}
             {s.more && <Go href={s.more.href} className="btn ghost sm">{s.more.label}</Go>}
           </div>
@@ -146,8 +125,7 @@ export default function Brief() {
             </>
           )}
           <p className="tiny mute brief-foot">
-            Built at {new Date(b.generatedAt).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} from {b.company}'s records in {PRODUCT}
-            {b.market ? ` and the AER licence and spud files (${b.market.from} to ${b.market.to})` : ''}. A person decides what to do with every item.
+            Built at {new Date(b.generatedAt).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} from {b.company}'s records in {PRODUCT}. A person decides what to do with every item.
           </p>
         </div>
       </section>

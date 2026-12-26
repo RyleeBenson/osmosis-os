@@ -21,7 +21,7 @@ const ROOM: [RegExp, number][] = [
   [/^\/api\/ask(\/|$)/, 40 * MB],                 // pictures and files with a question (askfiles.ts takes 24 MB). Demo guests reach this
 ];
 /** Signed in only, and refused before anything is read. Files and lists are big here, and each route has its own limit. */
-const INSIDE = /^\/api\/(ops|dash|fieldcap)(\/|$)/;
+const INSIDE = /^\/api\/(ops|dash)(\/|$)/;
 
 export const roomFor = (path: string) => INSIDE.test(path) ? Infinity : ROOM.find(([re]) => re.test(path))?.[1] ?? MOST;
 const words = (n: number) => n >= MB ? `${n / MB} MB` : `${n / KB} KB`;

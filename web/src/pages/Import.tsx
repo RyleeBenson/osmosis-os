@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Link, toastErr } from '../ui';
-import { useMeta, can, typeLabel, ow } from '../ops';
+import { useMeta, can, typeLabel } from '../ops';
 import { PRODUCT } from '../../../worker/src/brand';
 
 export type Kind = 'units' | 'people' | 'customers';
@@ -126,7 +126,7 @@ function Importer({ kinds = KINDS, start, tool, panel, onDone }: { kinds?: Kind[
               <div className="mute">A customer already in {PRODUCT} keeps what it has. Only blanks, new contacts and new sites are filled in.</div>
             </> : kind === 'units' ? <>
               <div><b>Needed:</b> unit number and type (e.g. "Pickup", "Service van", "Skid steer"). Types are matched to {meta.types.map(t => t.label).slice(0, 5).join(', ')}…; unknown types are created for you to set up.</div>
-              <div><b>Also read:</b> make, model, year, VIN, plate, location, status, registration and {ow('CVIP', 'inspection')} expiry, odometer, engine hours, next service, capacity, notes.</div>
+              <div><b>Also read:</b> make, model, year, VIN, plate, location, status, registration and inspection expiry, odometer, engine hours, next service, capacity, notes.</div>
               <div className="mute">Dates can be 2027-03-31, 03/31/2027 or Excel date numbers. A unit marked "shop" or "down" comes in as in the shop.</div>
             </> : <>
               <div><b>Needed:</b> name (or first + last).</div>

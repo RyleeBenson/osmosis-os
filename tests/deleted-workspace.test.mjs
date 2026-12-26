@@ -5,14 +5,14 @@ import assert from 'node:assert/strict';
 import { fixture, sql, as } from './harness.mjs';
 
 let F, O, anon, at = {}; const q = (s, v) => sql(F.url, s, v);
-const FC = 'acme.fieldcapkey0123456789';
+const FC = 'acme.importkey0123456789';
 before(async () => {
   F = await fixture('deleted', { FREE_ACCOUNTS: 'on' }); O = F.roles.owner; anon = as(F.server.base, 'nobody');
   const cust = (await q(`SELECT customer_id FROM memberships WHERE role='customer' AND customer_id IS NOT NULL LIMIT 1`))[0].customer_id;
-  const quote = (await O.post('/api/ops/quotes', { customer_id: cust, title: 'Tank clean', est_date: '2027-03-01', valid_until: '2099-01-01', lines: [{ code: 'A', label: 'Truck', kind: 'equipment', uom: 'hr', qty: 2, rate: 100 }] })).json.id;
+  const quote = (await O.post('/api/ops/quotes', { customer_id: cust, title: 'Spring clean', est_date: '2027-03-01', valid_until: '2099-01-01', lines: [{ code: 'A', label: 'Van', kind: 'equipment', uom: 'hr', qty: 2, rate: 100 }] })).json.id;
   at.quote = '/api/quote/' + (await O.post(`/api/ops/quotes/${quote}/send`, { link_only: true })).json.link.split('/q/')[1];
   const tk = (await O.post('/api/ops/tickets', { customer_id: cust, work_date: '2026-12-01', start_at: '2026-12-01T08:00', end_at: '2026-12-01T16:00', description: 'Work' })).json.id;
-  await O.put(`/api/ops/tickets/${tk}`, { lines: [{ code: 'A', label: 'Truck', kind: 'equipment', uom: 'hr', qty: 2, rate: 100 }] });
+  await O.put(`/api/ops/tickets/${tk}`, { lines: [{ code: 'A', label: 'Van', kind: 'equipment', uom: 'hr', qty: 2, rate: 100 }] });
   const sent = await O.post(`/api/ops/tickets/${tk}/submit`, { email: 'boss@customer.internal' }); assert.equal(sent.status, 200, sent.text);
   at.ticket = '/api/approve/' + (await q('SELECT approval_token t FROM field_tickets WHERE id=$1', [tk]))[0].t;
   const cal = await O.post('/api/ops/calendar/feeds', { kind: 'me' }); assert.equal(cal.status, 200, cal.text); at.calendar = new URL(cal.json.url).pathname;
@@ -20,11 +20,11 @@ before(async () => {
 });
 after(async () => { await F?.close(); });
 const close = on => q(`UPDATE companies SET settings=(${on ? `settings::jsonb || '{"closed":{"at":"2026-12-25T00:00:00Z","by":"owner"}}'::jsonb` : `settings::jsonb - 'closed'`})::text WHERE id='acme'`);
-const mail = () => anon.post(`/api/inbound/fieldcap/${FC}`, { subject: 'Tickets', text: 'none' });
+const mail = () => anon.post(`/api/inbound/work-orders/${FC}`, { subject: 'Tickets', text: 'none' });
 
 test('links that need no sign-in close with the workspace and open again if it is brought back', async () => {
   for (const [k, p] of Object.entries(at)) assert.equal((await anon.get(p)).status, 200, `${k} works before`);
-  assert.notEqual((await mail()).status, 404, 'the FieldCap address works before');
+  assert.notEqual((await mail()).status, 404, 'the work order address works before');
   const seal = (await anon.get(at.quote)).json.quote.seal;
   await close(true);
   for (const [k, p] of Object.entries(at)) { const r = await anon.get(p); assert.equal(r.status, 404, `${k} is closed`); assert.ok(!r.text.includes('Acme'), `${k} names nobody`); }

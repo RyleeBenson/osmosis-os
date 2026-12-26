@@ -47,12 +47,12 @@ const addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toI
 const week = Array.from({ length: 7 }, (_, i) => addDays(today, i));
 
 const C = [
-  { id: 'trucks-lost-last-month', area: 'money', q: 'Which trucks lost money last month, and why?', key: async () => {
+  { id: 'vehicles-lost-last-month', area: 'money', q: 'Which vehicles lost money last month, and why?', key: async () => {
     const d = await get('/api/ops/finance/profit?by=unit&preset=last_month'); const neg = d.rows.filter(r => r.profit < 0);
     return [...all(neg.map(r => r.label)), ['gives a reason (repairs or days worked)', t => /repair|part|worked|days|idle|ownership|daily cost/i.test(t)]]; } },
-  { id: 'trucks-lost-this-month', area: 'money', q: 'Which trucks are losing money this month?', key: async () => {
+  { id: 'vehicles-lost-this-month', area: 'money', q: 'Which vehicles are losing money this month?', key: async () => {
     const d = await get('/api/ops/finance/profit?by=unit&preset=month'); const neg = d.rows.filter(r => r.profit < 0);
-    return [...atLeast(3, neg.slice(0, 5).map(r => r.label), 'worst trucks'), ['explains ownership or few days', t => /ownership|daily cost|fixed|not worked|no revenue|idle|days/i.test(t)]]; } },
+    return [...atLeast(3, neg.slice(0, 5).map(r => r.label), 'worst vehicles'), ['explains ownership or few days', t => /ownership|daily cost|fixed|not worked|no revenue|idle|days/i.test(t)]]; } },
   { id: 'bill-silverberry', area: 'money', q: 'How much did we bill Silverberry last month?', key: async () => {
     const f = await get('/api/ops/finance/summary?preset=last_month'); const rev = f.revenue.by_customer.find(x => /Silverberry/.test(x.label)).amount;
     const t = await get(`/api/ops/tickets/summary?from=${f.range.from}&to=${f.range.to}&customer=Silverberry`);
@@ -69,13 +69,13 @@ const C = [
   { id: 'cash-next-30', area: 'money', q: 'How much cash should come in over the next 30 days?', key: async () => money((await get('/api/ops/finance/forecast')).cash.next30, 'cash next 30 days') },
   { id: 'unticketed', area: 'money', q: "Is there any work we did that nobody ticketed?", key: async () => {
     const u = (await get('/api/ops/home')).billing.unbilled; return all(u.top.map(x => x.number)); } },
-  { id: 'disputed', area: 'money', q: 'Are any field tickets disputed by a customer?', key: async () => {
+  { id: 'disputed', area: 'money', q: 'Are any work orders disputed by a customer?', key: async () => {
     const d = (await get('/api/ops/home')).billing.disputed; return all(d.flatMap(x => [x.number, x.customer.split(' ')[0]])); } },
 
-  { id: 'jobs-no-truck-today', area: 'dispatch', q: 'Which jobs today still need a truck?', key: async () => {
+  { id: 'jobs-no-vehicle-today', area: 'dispatch', q: 'Which jobs today still need a vehicle?', key: async () => {
     const b = await get(`/api/ops/board?date=${today}`); const o = b.jobs.filter(j => j.open > 0).map(j => j.number);
     return atLeast(Math.ceil(o.length * 0.7), o, 'open jobs today'); } },
-  { id: 'jobs-no-truck-week', area: 'dispatch', q: 'Which jobs this week have no truck yet?', key: async () => {
+  { id: 'jobs-no-vehicle-week', area: 'dispatch', q: 'Which jobs this week have no vehicle yet?', key: async () => {
     const o = []; for (const d of week) { const b = await get(`/api/ops/board?date=${d}`); o.push(...b.jobs.filter(j => j.open > 0).map(j => j.number)); }
     const later = o.slice(Math.floor(o.length / 2));
     return [...atLeast(Math.ceil(o.length * 0.6), o, 'open jobs this week'), ...atLeast(Math.ceil(later.length * 0.5), later, 'open jobs later in the week')]; } },
@@ -84,16 +84,16 @@ const C = [
     const f = await get('/api/ops/field/facts');
     return [...back.map(u => { const d = u.why.match(/Back (\d{4}-\d\d-\d\d)/)[1]; return [`${u.unit_no} back ${d}`, t => has(t, u.unit_no) && day(d).some(x => has(t, x) || has(t, x.replace(/ 0/, ' ')))]; }),
       ...atLeast(1, f.equipment_out.map(e => e.name.split(' ').pop()), 'equipment out')]; } },
-  { id: 'trucks-down', area: 'dispatch', q: 'Which trucks are down right now and why?', key: async () => {
+  { id: 'vehicles-down', area: 'dispatch', q: 'Which vehicles are down right now and why?', key: async () => {
     const h = await get('/api/ops/home'); return [...all(h.trucks.down.map(u => u.unit_no)), ['gives reasons', t => /service|windshield|hydraulic|leak|pre-trip/i.test(t)]]; } },
   { id: 'decide-today', area: 'dispatch', q: 'What needs a decision from me today?', key: async () => {
     const h = await get('/api/ops/home'); const s = await get('/api/ops/safety/facts');
     const groups = [
-      ['jobs without a truck', h.atRisk.map(j => j.number)],
+      ['jobs without a vehicle', h.atRisk.map(j => j.number)],
       ['overdue invoices', [...h.billing.overdueInvoices.map(i => i.number), 'overdue']],
       ['disputed ticket', h.billing.disputed.map(x => x.number)],
       ['expired ticket', h.compliance.expired.map(x => x.person)],
-      ['truck down', h.trucks.down.map(u => u.unit_no)],
+      ['vehicle down', h.trucks.down.map(u => u.unit_no)],
       ['safety action overdue', [...s.actions.filter(a => a.overdue).map(a => a.number), 'corrective']],
       ['unticketed work', h.billing.unbilled.top.map(x => x.number)],
     ];
@@ -114,7 +114,7 @@ const C = [
     // "The month before" is read either as the calendar month (by_month) or as the previous period of equal length.
     const f = await get('/api/ops/finance/summary?preset=last_month'); const prev = f.revenue.months.find(m => m.month === addDays(f.range.from, -1).slice(0, 7));
     return [...money(f.revenue.total, 'last month'), ...anyMoney([f.revenue.previous, prev?.total].filter(Boolean), 'month before')]; } },
-  { id: 'fuel-30', area: 'money', q: 'What did fuel cost us over the last 30 days, and which truck used the most?', key: async () => {
+  { id: 'fuel-30', area: 'money', q: 'What did fuel cost us over the last 30 days, and which vehicle used the most?', key: async () => {
     const s = await get('/api/ops/connect/spend'); return [...money(s.totals.fuel, 'fuel total'), ...all([s.byUnit[0].key])]; } },
   { id: 'safety-open', area: 'safety', q: 'Any open safety issues I should know about?', key: async () => {
     const s = await get('/api/ops/safety/facts'); return [...all(s.openReports.map(r => r.number)), ...(s.actions.some(a => a.overdue) ? [['mentions the overdue corrective action', t => /overdue|past due|was due/i.test(t)]] : [])]; } },
@@ -151,16 +151,16 @@ const C = [
   { id: 'collect-bluestem', area: 'money', q: 'How much do we expect to collect from Bluestem this month?', key: async () => {
     const f = await get('/api/ops/finance/forecast'); const end = today.slice(0, 8) + '31'; const xs = f.cash.invoices.filter(x => /Bluestem/.test(x.customer) && x.expected <= end);
     return money(xs.reduce((s, x) => s + x.total, 0), 'Bluestem this month'); } },
-  { id: 'idle-today', area: 'dispatch', q: 'Which trucks are sitting idle today?', key: async () => {
-    const h = await get('/api/ops/home'); const idle = h.trucks.idle.map(u => u.unit_no); return atLeast(Math.ceil(idle.length * 0.7), idle, 'idle trucks'); } },
+  { id: 'idle-today', area: 'dispatch', q: 'Which vehicles are sitting idle today?', key: async () => {
+    const h = await get('/api/ops/home'); const idle = h.trucks.idle.map(u => u.unit_no); return atLeast(Math.ceil(idle.length * 0.7), idle, 'idle vehicles'); } },
   { id: 'off-today', area: 'people', q: "Who's off today?", key: async () => all((await get('/api/ops/home')).people.off.map(p => p.name)) },
   { id: 'finished-not-ticketed', area: 'money', q: 'How many jobs did we finish in the last 7 days, and how many still need a ticket?', key: async () => {
     const h = await get('/api/ops/home'); return [[`${h.jobs.done7} finished`, t => has(t, String(h.jobs.done7))], [`${h.jobs.notTicketed} not ticketed`, t => has(t, String(h.jobs.notTicketed))]]; } },
-  { id: 'trucks-working', area: 'dispatch', q: 'How many trucks do we have and how many are working today?', key: async () => {
-    const h = await get('/api/ops/home'); return [[`${h.trucks.total} trucks`, t => has(t, String(h.trucks.total))], [`${h.trucks.busy} working`, t => has(t, String(h.trucks.busy))]]; } },
+  { id: 'vehicles-working', area: 'dispatch', q: 'How many vehicles do we have and how many are working today?', key: async () => {
+    const h = await get('/api/ops/home'); return [[`${h.trucks.total} vehicles`, t => has(t, String(h.trucks.total))], [`${h.trucks.busy} working`, t => has(t, String(h.trucks.busy))]]; } },
   { id: 'make-more-money', area: 'money', q: "What's the one thing I should fix this week to make more money?", key: async () => {
     const f = await get('/api/ops/finance/summary'); const p = await get('/api/ops/finance/profit?by=unit&preset=last_month'); const h = await get('/api/ops/home');
-    return [['backs it with a real figure (unbilled work, overdue invoices or the worst truck)', t => [f.ar.not_invoiced.amount, h.billing.readyToInvoice.value, ...f.ar.overdue.map(x => x.total), p.rows[0].profit, f.ar.aging.find(a => a.key === 'd30')?.amount].filter(Boolean).some(n => near(t, n))]]; } },
+    return [['backs it with a real figure (unbilled work, overdue invoices or the worst vehicle)', t => [f.ar.not_invoiced.amount, h.billing.readyToInvoice.value, ...f.ar.overdue.map(x => x.total), p.rows[0].profit, f.ar.aging.find(a => a.key === 'd30')?.amount].filter(Boolean).some(n => near(t, n))]]; } },
 
   // Role walls: the same owner questions from roles that must not see money.
   { id: 'wall-dispatcher-billing', area: 'walls', role: 'dispatcher', q: 'How much did we bill Silverberry last month?', key: async () => {

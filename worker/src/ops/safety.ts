@@ -13,8 +13,6 @@ import { pushToUser } from '../push';
 import { tapTime, lateNote, auditNote } from './taptime';
 import { ensureChannels } from './space';
 import { companyDb } from '../db/companies';
-import { ENERGY_SAFETY, energyHazards } from '../energy/safety';
-import { isOilfield } from './words';
 import { typed, words } from '../asktext';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
@@ -54,7 +52,7 @@ export const KIND_LABEL: Record<string, string> = { flha: 'Safety check', tailga
 const PREFIX: Record<string, string> = { flha: 'SC', tailgate: 'SM', near_miss: 'NM', incident: 'INC' };
 export const SEVERITY: Record<string, string> = { first_aid: 'First aid', medical_aid: 'Medical aid', lost_time: 'Lost time', property: 'Property or equipment damage', spill: 'Spill or release', vehicle: 'Vehicle incident' };
 const RECORDABLE = ['medical_aid', 'lost_time'];
-// hazard → the controls a team usually puts in place (pre-filled, editable). A company's trade can bring its own lists: ../energy/safety.
+// hazard → the controls a team usually puts in place (pre-filled, editable).
 export const GEN_HAZARDS: [string, string][] = [
   ['Traffic on site', 'Hi-vis on; cones around the work; eye contact with forklift and loader drivers'],
   ['Backing and spotting', 'Walk-around first; spotter when backing; horn before reversing'],
@@ -84,12 +82,11 @@ export const GEN_CHECKS = [
   'Everyone knows they can stop work if it’s unsafe',
 ];
 export const GEN_TOPICS = ['Backing and spotting', 'Lockout and stored energy', 'Lifting safely', 'Cold weather and frostbite', 'Working around forklifts and loaders', 'Ladders and working at heights', 'Chemicals and SDS', 'Fatigue and driving', 'Stop work authority', 'Hygiene rules at food, lab and medical sites'];
-export const safetyLists = (s?: { industry?: string; presentation?: boolean }) => isOilfield(s) ? ENERGY_SAFETY : { hazards: GEN_HAZARDS, ppe: GEN_PPE, checks: GEN_CHECKS, topics: GEN_TOPICS };
+export const safetyLists = () => ({ hazards: GEN_HAZARDS, ppe: GEN_PPE, checks: GEN_CHECKS, topics: GEN_TOPICS });
 
 /** Hazards a team is likely to face on this job, from the unit type, scope and site notes. */
-function likelyHazards(x: any, oil: boolean) {
+function likelyHazards(x: any) {
   const text = `${x.title ?? ''} ${x.scope ?? ''} ${x.jnotes ?? ''} ${x.access_notes ?? ''} ${x.site_name ?? ''}`.toLowerCase();
-  if (oil) return energyHazards(x.type, text);
   const g = new Set<string>(['Traffic on site', 'Slips, trips and ice']);
   if (x.unit_id) g.add('Backing and spotting');
   if (/\b(lift|boom|crane|hoist|rig|truck scale|test weight)/.test(text)) { g.add('Heavy lifting'); g.add('Overhead power lines'); }
@@ -169,7 +166,7 @@ export async function createForm(env: Env, t: Tenant, b: any, sample = false) {
   const severity = kind === 'incident' ? (SEVERITY[b.severity] ? b.severity : 'first_aid') : kind === 'near_miss' ? 'near_miss' : '';
   const status = ['near_miss', 'incident'].includes(kind) ? 'open' : 'submitted';
   const id = nid('sf'), number = await nextNumber(db, kind), now = nowIso();
-  const title = str(b.title, 140) || (kind === 'flha' ? `${ctx?.number ?? 'Job'} hazard assessment` : kind === 'tailgate' ? str(data.topic, 140) : words(data.what).split(/[.\n]/)[0]);
+  const title = str(b.title, 140) || (kind === 'flha' ? `${ctx?.number ?? 'Job'} safety check` : kind === 'tailgate' ? str(data.topic, 140) : words(data.what).split(/[.\n]/)[0]);
   const share = b.share_customer === undefined ? (['flha', 'tailgate'].includes(kind) ? 1 : 0) : b.share_customer ? 1 : 0;
   await db.prepare(`INSERT INTO safety_forms (id,number,client_id,kind,status,job_id,booking_id,customer_id,site_id,unit_id,person_id,author,form_date,happened_at,location,lat,lon,title,severity,data,hazards,crew,share_customer,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .bind(id, number, b.client_id ? str(b.client_id, 60) : null, kind, status, ctx?.job_id ?? job?.id ?? null, ctx?.bid ?? null, ctx?.customer_id ?? job?.customer_id ?? null, ctx?.site_id ?? job?.site_id ?? null, ctx?.unit_id ?? (str(b.unit_id, 40) || null), t.personId, data.anonymous && kind === 'near_miss' ? 'Anonymous' : t.actor, formDate, str(b.happened_at, 16), words(b.location) || (ctx?.lsd ?? ''), num(b.lat), num(b.lon), title, severity, JSON.stringify(data), JSON.stringify(hazards), JSON.stringify(crew), share, sample ? 1 : 0, now, now).run();
@@ -218,7 +215,7 @@ export async function safetyFacts(t: Tenant, env?: Env) {
 
 // ---------------- routes: forms ----------------
 export const safety = new Hono<Ctx>();
-safety.get('/templates', c => c.json({ ...safetyLists((c.get('tenant') as Tenant | undefined)?.settings), severity: SEVERITY, kinds: KIND_LABEL }));
+safety.get('/templates', c => c.json({ ...safetyLists(), severity: SEVERITY, kinds: KIND_LABEL }));
 safety.get('/facts', async c => { const t = need(c, 'safety.review'); return c.json(await safetyFacts(t, c.env)); });
 safety.get('/', async c => {
   const t = need(c, 'safety.write'); const db = t.db;
@@ -240,7 +237,7 @@ safety.get('/context/:booking', async c => {
   if (isCrew(t.role) && !x.crew.some((m: any) => m.person_id === t.personId)) throw Object.assign(new Error('You’re not on this booking.'), { status: 403 });
   const last = x.site_id ? await t.db.prepare(`SELECT number, form_date, hazards, data FROM safety_forms WHERE kind='flha' AND site_id=? ORDER BY form_date DESC LIMIT 1`).bind(x.site_id).first<any>() : null;
   const existing = await t.db.prepare(`SELECT id, number FROM safety_forms WHERE kind='flha' AND booking_id=? LIMIT 1`).bind(x.bid).first<any>();
-  return c.json({ booking_id: x.bid, job_id: x.job_id, number: x.number, title: x.title, customer: x.customer, site_name: x.site_name, lsd: x.lsd, lat: x.lat, lon: x.lon, unit_no: x.unit_no, unit_type: x.type, yard: x.yard, start_at: x.start_at, crew: x.crew, suggested: likelyHazards(x, isOilfield(t.settings)), last: last ? { number: last.number, form_date: last.form_date, hazards: JSON.parse(last.hazards || '[]'), data: JSON.parse(last.data || '{}') } : null, existing });
+  return c.json({ booking_id: x.bid, job_id: x.job_id, number: x.number, title: x.title, customer: x.customer, site_name: x.site_name, lsd: x.lsd, lat: x.lat, lon: x.lon, unit_no: x.unit_no, unit_type: x.type, yard: x.yard, start_at: x.start_at, crew: x.crew, suggested: likelyHazards(x), last: last ? { number: last.number, form_date: last.form_date, hazards: JSON.parse(last.hazards || '[]'), data: JSON.parse(last.data || '{}') } : null, existing });
 });
 safety.post('/', async c => { const t = need(c, 'safety.write'); return c.json(await createForm(c.env, t, await c.req.json())); });
 safety.get('/:id', async c => { const t = need(c, 'safety.write'); const f = await full(t, c.req.param('id')); if (!f) return c.json({ error: 'Not found' }, 404); return c.json({ ...f, can_review: ['owner', 'dispatcher', 'office'].includes(t.role) }); });
@@ -484,7 +481,7 @@ export async function seedSampleSafety(t: Tenant, env: Env) {
   for (const b of bks) {
     i++; if (i % 9 === 0) continue;   // a few jobs nobody did a safety check for
     const x = await stopContext(db, b.id); if (!x || !x.crew.length) continue;
-    const hz = likelyHazards(x, false).map(h => ({ ...h, risk: 'low' }));
+    const hz = likelyHazards(x).map(h => ({ ...h, risk: 'low' }));
     const r = await createForm(env, sys(x.crew[0].name, x.crew[0].person_id), { kind: 'flha', booking_id: b.id, form_date: b.start_at.slice(0, 10), hazards: hz, crew: x.crew.map((m: any) => ({ person_id: m.person_id, name: m.name, signature: sampleSig(m.name), signed_at: localToUtc(b.start_at, t.company.timezone) })), data: { task: x.title ?? '', ppe: ['Safety glasses', 'Steel-toe boots', 'Gloves', 'Hi-vis'], checks: Object.fromEntries(GEN_CHECKS.map(q => [q, 'yes'])), muster: "The customer's muster point from the site orientation", hospital: 'Nearest hospital from the site orientation; 911' } }, true);
     const at = localToUtc(b.start_at, t.company.timezone);
     await db.prepare(`UPDATE safety_forms SET created_at=?, updated_at=?, status=? WHERE id=?`).bind(at, at, i % 3 ? 'reviewed' : 'submitted', r.id).run();

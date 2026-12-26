@@ -11,7 +11,7 @@ CREATE TABLE companies (
   name TEXT NOT NULL,
   db_binding TEXT NOT NULL DEFAULT 'DB',
   timezone TEXT NOT NULL DEFAULT 'America/Edmonton',
-  settings TEXT NOT NULL DEFAULT '{}', -- JSON: day start/end, fatigue limits, auto crew sheets
+  settings TEXT NOT NULL DEFAULT '{}', -- JSON: day start/end, fatigue limits, auto day sheets
   created_at TEXT NOT NULL
 );
 
@@ -51,9 +51,9 @@ CREATE TABLE yards (
 
 -- What a unit type needs from the person driving or running it.
 CREATE TABLE unit_types (
-  code TEXT PRIMARY KEY,               -- vac, hydrovac, pressure, picker, tractor, ...
+  code TEXT PRIMARY KEY,               -- van, pickup, trailer, ...
   label TEXT NOT NULL,
-  licence_class INTEGER NOT NULL DEFAULT 5,  -- Alberta class required (1 covers 1–5, 3 covers 3 and 5)
+  licence_class INTEGER NOT NULL DEFAULT 5,  -- licence class a driver needs
   air_brake INTEGER NOT NULL DEFAULT 0,      -- needs the Q (air brake) endorsement
   tickets TEXT NOT NULL DEFAULT '[]',        -- JSON array of required ticket names
   crew_size INTEGER NOT NULL DEFAULT 1,
@@ -89,7 +89,7 @@ CREATE TABLE people (
   position TEXT NOT NULL DEFAULT '',          -- operator, swamper, supervisor, dispatcher, mechanic
   yard_id TEXT,
   phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
-  licence_class INTEGER,                      -- Alberta class 1–7
+  licence_class INTEGER,                      -- licence class, where the place uses them
   air_brake INTEGER NOT NULL DEFAULT 0,
   licence_expiry TEXT,
   status TEXT NOT NULL DEFAULT 'active',      -- active | leave | inactive
@@ -117,7 +117,7 @@ CREATE TABLE time_off (
 CREATE TABLE customers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  operator_key TEXT NOT NULL DEFAULT '',      -- AER/Petrinex licensee name, links market data
+  operator_key TEXT NOT NULL DEFAULT '',      -- a second name the customer goes by
   msa_status TEXT NOT NULL DEFAULT 'none',    -- signed | pending | none
   rate_note TEXT NOT NULL DEFAULT '',
   billing_email TEXT NOT NULL DEFAULT '',
@@ -138,7 +138,7 @@ CREATE TABLE sites (
   customer_id TEXT NOT NULL,
   name TEXT NOT NULL,
   lsd TEXT NOT NULL DEFAULT '',
-  facility_id TEXT NOT NULL DEFAULT '',       -- Petrinex facility ID when known
+  facility_id TEXT NOT NULL DEFAULT '',       -- not used
   lat REAL, lon REAL,
   access_notes TEXT NOT NULL DEFAULT ''
 );

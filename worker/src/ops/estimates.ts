@@ -41,7 +41,7 @@ const UOMS = ['hr', 'day', 'each', 'km', 'L', 'night', 'm3'];
 const ROLES = ['operator', 'swamper', 'labourer', 'supervisor'];
 const KINDS = ['service', 'turnaround', 'shutdown', 'maintenance', 'program'];
 const STATUS_LABEL: Record<string, string> = { draft: 'Draft', submitted: 'Waiting for approval', approved: 'Approved', sent: 'Sent to the customer', awarded: 'Awarded', lost: 'Lost', void: 'Void' };
-const LABOUR_CODE: Record<string, string> = { supervisor: 'SUPER', swamper: 'SWAMPER', labourer: 'LABOUR', operator: 'OPERATOR' };
+const LABOUR_CODE: Record<string, string> = { supervisor: 'SUPER', swamper: 'HELPER', labourer: 'LABOUR', operator: 'OPERATOR' };
 const PO_CATS: Record<string, string> = { rentals: 'rental', subcontract: 'subcontract', consumables: 'consumables', accommodation: 'accommodation' };
 const isLabour = (cat: string) => cat === 'labour' || cat === 'supervision';
 

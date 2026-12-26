@@ -1,6 +1,6 @@
 -- Live location of people on shift.
 -- A person's phone sends its position only while they are on shift (Start day tapped, End day not yet) and they have
--- turned sharing on for that day, after reading a plain notice. Only owner and dispatch see it. Points older than the
+-- turned sharing on for that day, after reading a plain notice. Only owners and schedulers see it. Points older than the
 -- company's keep period (settings.liveKeepDays, default 3) are deleted by the nightly job. Truck location is the
 -- phone of the crew booked on that truck; a telematics feed writes unit_positions instead (0009).
 

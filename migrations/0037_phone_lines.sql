@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS phone_lines (
   company_id TEXT NOT NULL,
   mode TEXT NOT NULL DEFAULT 'shared',
   forward_to TEXT NOT NULL DEFAULT '',     -- rings this number for 20 s first; empty = the assistant answers at once
-  who TEXT NOT NULL DEFAULT '',            -- who calls back, in the goodbye ("Dispatch will call you back")
+  who TEXT NOT NULL DEFAULT '',            -- who calls back, in the goodbye ("The office will call you back")
   opening TEXT NOT NULL DEFAULT '',        -- own mode only: replaces the default opening
   facts TEXT NOT NULL DEFAULT '',          -- own mode only: what the assistant may tell callers (services, area, hours)
   created_at TEXT NOT NULL,

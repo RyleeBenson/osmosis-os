@@ -89,7 +89,7 @@ export default function Dashboards() {
 const KIND_LINE: Record<string, string> = {
   fleet_map: 'Where every vehicle is on the map', fleet: 'Every vehicle, what it is doing and its job', people: 'Everyone, on shift or off, and where they are booked',
   journeys: 'Teams on a trip and their next check-in', board: "Today's jobs in start order", approvals: 'Work orders waiting on the customer',
-  safety: 'Hazard assessments and open safety reports', revenue: 'Revenue, money owed and past due', own_view: 'A view your company made',
+  safety: 'Safety checks and open safety reports', revenue: 'Revenue, money owed and past due', own_view: 'A view your company made',
 };
 const SIZES: [Widget['size'], string][] = [['s', 'Third'], ['m', 'Half'], ['l', 'Full']];
 const sameDash = (a: Dash, b: Dash) => JSON.stringify([a.name, a.widgets]) === JSON.stringify([b.name, b.widgets]);
@@ -366,7 +366,7 @@ function ApprovalsW() {
 }
 function SafetyW() {
   const { data, err } = useData<any>('/api/ops/safety/facts'); if (err) return <Msg>{err}</Msg>; if (!data) return <Msg>Loading</Msg>;
-  return <div className="stack" style={{ gap: 8 }}><div className="dash-kpis"><div><div className="eyebrow">Hazard assessments, 30 days</div><b>{data.flhaRate30 ?? 0}%</b></div><div><div className="eyebrow">Open reports</div><b>{data.openReports?.length ?? 0}</b></div></div>
+  return <div className="stack" style={{ gap: 8 }}><div className="dash-kpis"><div><div className="eyebrow">Safety checks, 30 days</div><b>{data.flhaRate30 ?? 0}%</b></div><div><div className="eyebrow">Open reports</div><b>{data.openReports?.length ?? 0}</b></div></div>
     <ul className="dash-list">{(data.openReports ?? []).slice(0, 5).map((r: any) => <li key={r.id}><Link to={`/safety/${r.id}`}><b>{r.number}</b></Link><span className="small mute">{r.title}</span></li>)}</ul></div>;
 }
 function RevenueW() {

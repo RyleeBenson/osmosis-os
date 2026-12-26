@@ -6,7 +6,6 @@
 //               − fuel (card fuel by vehicle, shared across that vehicle's work orders that day) − supplier costs (ex GST)
 //               − ownership (each vehicle's daily cost, every calendar day)
 //   forecast  = booked work at price-book rates, the recent run rate and last year's season, with a range and the drivers
-import { isOilfield } from './words';
 import { cash0, roundTo, sym, big } from './currency';
 import { keepVersion } from './versions';
 import { Hono, type Context } from 'hono';
@@ -30,8 +29,6 @@ const r2 = (n: number) => roundTo(n);
 const hrs = (a: string, b: string) => a && b ? Math.max(0, (Date.parse(b + ':00Z') - Date.parse(a + ':00Z')) / 3600_000) : 0;
 const monthOf = (d: string) => d.slice(0, 7);
 const WORKDAY = 10;
-// Spring breakup, for an oilfield company only: road bans on most secondary roads in Alberta, roughly mid-March to the end of May.
-const BREAKUP = (d: string) => { const md = d.slice(5); return md >= '03-15' && md <= '05-31'; };
 
 export function range(t: Tenant, q: { from?: string; to?: string; preset?: string }) {
   const today = localToday(t.company.timezone);
@@ -46,7 +43,7 @@ export function range(t: Tenant, q: { from?: string; to?: string; preset?: strin
 }
 
 // ---------------- revenue lines: one row per work order, app and imported ----------------
-export interface RevLine { src: 'app' | 'fieldcap'; id: string; number: string; date: string; customer_id: string | null; customer: string; unit_id: string | null; unit_no: string; service: string; job_id: string | null; job: string; amount: number; status: string; hours: number; crew: any[]; start_at: string; end_at: string }
+export interface RevLine { src: 'app' | 'import'; id: string; number: string; date: string; customer_id: string | null; customer: string; unit_id: string | null; unit_no: string; service: string; job_id: string | null; job: string; amount: number; status: string; hours: number; crew: any[]; start_at: string; end_at: string }
 export async function revenueLines(db: D1Database, from: string, to: string): Promise<RevLine[]> {
   const [app, fc] = await Promise.all([
     db.prepare(`SELECT t.id, t.number, t.work_date, t.customer_id, c.name customer, t.unit_id, u.unit_no, COALESCE(ut.label, u.type, '') service, t.job_id, j.number job, t.subtotal, t.status, t.crew, t.start_at, t.end_at
@@ -58,7 +55,7 @@ export async function revenueLines(db: D1Database, from: string, to: string): Pr
   ]);
   return [
     ...app.map((x: any): RevLine => { let crew: any[] = []; try { crew = JSON.parse(x.crew || '[]'); } catch { /* */ } return { src: 'app', id: x.id, number: x.number, date: x.work_date, customer_id: x.customer_id, customer: x.customer ?? 'Unknown customer', unit_id: x.unit_id, unit_no: x.unit_no ?? '', service: x.service || 'Other', job_id: x.job_id, job: x.job ?? '', amount: Number(x.subtotal) || 0, status: x.status, hours: hrs(x.start_at, x.end_at), crew, start_at: x.start_at, end_at: x.end_at }; }),
-    ...fc.map((x: any): RevLine => ({ src: 'fieldcap', id: x.id, number: x.ticket_no || x.id, date: x.work_date, customer_id: x.customer_id, customer: x.customer || 'Unknown customer', unit_id: x.unit_id, unit_no: x.unit_no ?? '', service: x.service || 'Other', job_id: null, job: '', amount: Number(x.amount) || 0, status: x.status || 'Imported', hours: Number(x.hours) || 0, crew: [], start_at: '', end_at: '' })),
+    ...fc.map((x: any): RevLine => ({ src: 'import', id: x.id, number: x.ticket_no || x.id, date: x.work_date, customer_id: x.customer_id, customer: x.customer || 'Unknown customer', unit_id: x.unit_id, unit_no: x.unit_no ?? '', service: x.service || 'Other', job_id: null, job: '', amount: Number(x.amount) || 0, status: x.status || 'Imported', hours: Number(x.hours) || 0, crew: [], start_at: '', end_at: '' })),
   ];
 }
 
@@ -75,10 +72,10 @@ export async function financeSummary(t: Tenant, q: { from?: string; to?: string;
   const histFrom = start12 < R.from ? start12 : R.from;
   const lines = await revenueLines(db, addDays(histFrom, -90) < histFrom ? histFrom : histFrom, today > R.to ? today : R.to);
   const inR = lines.filter(l => l.date >= R.from && l.date <= R.to);
-  const months: { month: string; app: number; fieldcap: number; total: number; tickets: number }[] = [];
-  for (let i = 0; i < 12; i++) { const [y, m] = start12.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + i, 1)).toISOString().slice(0, 7); months.push({ month: d, app: 0, fieldcap: 0, total: 0, tickets: 0 }); }
-  for (const l of lines) { const mo = months.find(x => x.month === monthOf(l.date)); if (!mo) continue; mo[l.src === 'app' ? 'app' : 'fieldcap'] += l.amount; mo.total += l.amount; mo.tickets++; }
-  months.forEach(m => { m.app = r0(m.app); m.fieldcap = r0(m.fieldcap); m.total = r0(m.total); });
+  const months: { month: string; app: number; imported: number; total: number; tickets: number }[] = [];
+  for (let i = 0; i < 12; i++) { const [y, m] = start12.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + i, 1)).toISOString().slice(0, 7); months.push({ month: d, app: 0, imported: 0, total: 0, tickets: 0 }); }
+  for (const l of lines) { const mo = months.find(x => x.month === monthOf(l.date)); if (!mo) continue; mo[l.src === 'app' ? 'app' : 'imported'] += l.amount; mo.total += l.amount; mo.tickets++; }
+  months.forEach(m => { m.app = r0(m.app); m.imported = r0(m.imported); m.total = r0(m.total); });
 
   // AR: sent and unpaid invoices, by days past due.
   const [open, paid, ready] = await Promise.all([
@@ -112,7 +109,7 @@ export async function financeSummary(t: Tenant, q: { from?: string; to?: string;
     method: taxWords(tax, 'Revenue is work orders before GST by work date (void work orders left out), plus imported work orders the app does not already have. AR is sent, unpaid invoices including GST, aged by days past the due date.'),
     revenue: {
       total: r0(total), tickets: inR.length, previous: r0(prevLines.reduce((n, l) => n + l.amount, 0)), previous_range: { from: prevFrom, to: prevTo },
-      from_fieldcap: r0(inR.filter(l => l.src === 'fieldcap').reduce((n, l) => n + l.amount, 0)),
+      from_imports: r0(inR.filter(l => l.src === 'import').reduce((n, l) => n + l.amount, 0)),
       not_customer_approved: { tickets: unapproved.length, amount: r0(unapproved.reduce((n, l) => n + l.amount, 0)) },
       months,
       by_customer: group(inR, l => l.customer_id ?? l.customer, l => l.customer, l => l.amount),
@@ -130,7 +127,7 @@ export async function financeSummary(t: Tenant, q: { from?: string; to?: string;
 
 // ---------------- profit ----------------
 /** How the profit figures are made, in this company's own tax. Costs follow what they get back (tax.ts cardTax, billCost). */
-const costWords = (tax: CompanyTax, s: string) => isGst5(tax) && tax.claim ? s : taxWords(tax, s.replace('by truck, before GST, shared', 'by truck, as charged, shared').replace('Supplier costs before GST,', tax.claim ? 'Supplier costs before tax,' : 'Supplier costs with the tax on the bill,'));
+const costWords = (tax: CompanyTax, s: string) => isGst5(tax) && tax.claim ? s : taxWords(tax, s.replace('by vehicle, before GST, shared', 'by vehicle, as charged, shared').replace('Supplier costs before GST,', tax.claim ? 'Supplier costs before tax,' : 'Supplier costs with the tax on the bill,'));
 interface Cost { labour: number; fuel: number; supplier: number; ownership: number }
 const zero = (): Cost => ({ labour: 0, fuel: 0, supplier: 0, ownership: 0 });
 
@@ -252,7 +249,7 @@ export async function profit(t: Tenant, by: 'job' | 'unit' | 'customer', from: s
   if (by === 'unit') {
     rows = d.units.filter((u: any) => u.powered).map((u: any) => {
       const tks = d.app.filter(x => x.unit_id === u.id), c = d.uCost.get(u.id) ?? zero();
-      const fc = d.lines.filter(x => x.src === 'fieldcap' && x.unit_id === u.id);
+      const fc = d.lines.filter(x => x.src === 'import' && x.unit_id === u.id);
       const worked = new Set(tks.map(x => x.date)).size;
       const notes: string[] = [];
       if (u.daily_cost == null) notes.push('No daily ownership cost set');
@@ -275,12 +272,12 @@ export async function profit(t: Tenant, by: 'job' | 'unit' | 'customer', from: s
   } else {
     const m = new Map<string, any>();
     for (const x of d.lines) {
-      const k = x.customer_id ?? x.customer; const g = m.get(k) ?? { key: k, label: x.customer, revenue: 0, ...zero(), tickets: 0, fieldcap: 0 };
+      const k = x.customer_id ?? x.customer; const g = m.get(k) ?? { key: k, label: x.customer, revenue: 0, ...zero(), tickets: 0, imported: 0 };
       const c = x.src === 'app' ? d.tCost.get(x.id) ?? zero() : zero();
-      g.revenue += x.amount; g.labour += c.labour; g.fuel += c.fuel; g.supplier += c.supplier; g.ownership += c.ownership; g.tickets++; if (x.src === 'fieldcap') g.fieldcap += x.amount;
+      g.revenue += x.amount; g.labour += c.labour; g.fuel += c.fuel; g.supplier += c.supplier; g.ownership += c.ownership; g.tickets++; if (x.src === 'import') g.imported += x.amount;
       m.set(k, g);
     }
-    rows = [...m.values()].map(g => finish({ ...g, notes: g.fieldcap > 0 ? [`${cash0(g.fieldcap)} of revenue from imported work orders (no costs attached)`] : [] }));
+    rows = [...m.values()].map(g => finish({ ...g, notes: g.imported > 0 ? [`${cash0(g.imported)} of revenue from imported work orders (no costs attached)`] : [] }));
   }
   rows.sort((a, b) => a.profit - b.profit);
   const tot = rows.reduce((s, r) => ({ revenue: s.revenue + r.revenue, labour: s.labour + r.labour, fuel: s.fuel + r.fuel, supplier: s.supplier + r.supplier, ownership: s.ownership + r.ownership }), { revenue: 0, ...zero() });
@@ -319,7 +316,6 @@ export async function profitDetail(t: Tenant, by: string, key: string, from: str
 export const hourlyRate = (prices: any[], u: any, customer: string): number => { const h = prices.find(p => p.customer_id === customer && p.unit_type === u.type && p.uom === 'hr') ?? prices.find(p => !p.customer_id && p.unit_type === u.type && p.uom === 'hr'); return h ? Number(h.rate) : (Number(u.day_rate) || 0) / WORKDAY; };
 
 export async function forecast(t: Tenant) {
-  const breakup = (d: string) => isOilfield(t.settings) && BREAKUP(d);
   const db = t.db; const today = localToday(t.company.timezone);
   const hist = await revenueLines(db, addDays(today, -400), addDays(today, -1));
   const [bookings, prices, units, open, paid, ready, cust] = await Promise.all([
@@ -361,7 +357,7 @@ export async function forecast(t: Tenant) {
   const recentAvg = [...recentMonths].reduce((n, m) => n + (byMonth.get(m) ?? 0), 0) / Math.max(1, [...recentMonths].filter(m => byMonth.get(m)).length);
   const season = (d: string) => {
     if (monthsWithData >= 9 && recentAvg > 0) { const m = byMonth.get(d.slice(5, 7)); if (m) return Math.min(1.6, Math.max(0.3, m / recentAvg)); }
-    return breakup(d) ? 0.65 : 1;
+    return 1;
   };
   // Weekly variability gives the range.
   const weeks: number[] = []; for (let w = 0; w < 13; w++) { const a = addDays(today, -7 * (w + 1)), b = addDays(today, -7 * w); weeks.push(hist.filter(l => l.date >= a && l.date < b).reduce((n, l) => n + l.amount, 0)); }
@@ -402,10 +398,8 @@ export async function forecast(t: Tenant) {
   const topC = [...byCust.values()].sort((a, b) => b.amount - a.amount);
   drivers.push({ label: 'Work already booked', detail: `${cash0(h30.booked)} booked on the board for the next 30 days (${h30.booked_share}% of the expected figure), ${topC.reduce((n, c) => n + c.jobs.size, 0)} jobs at price-book rates.`, weight: h30.booked });
   drivers.push({ label: 'Recent run rate', detail: `${cash0(runDaily * 7)} a week on average over the last 90 days fills the days not booked yet; weekly revenue has varied about ${Math.round(cv * 100)}%, which sets the range.`, weight: Math.max(0, h30.expected - h30.booked) });
-  const breakDays = Array.from({ length: 90 }, (_, i) => addDays(today, i)).filter(breakup).length;
   const s90 = Array.from({ length: 90 }, (_, i) => season(addDays(today, i))); const avgS = s90.reduce((a, b) => a + b, 0) / 90;
-  if (breakDays > 0) drivers.push({ label: 'Spring breakup', detail: `${breakDays} of the next 90 days fall in road-ban season (mid-March to May)${monthsWithData >= 9 ? `; last year those months ran at ${Math.round(season(Array.from({ length: 90 }, (_, i) => addDays(today, i)).find(breakup)!) * 100)}% of recent months` : '; assumed 65% of normal until there is a year of history'}.`, weight: Math.abs(1 - avgS) * h90.baseline + 1 });
-  else drivers.push({ label: 'Season', detail: monthsWithData >= 9 ? `The next 90 days ran at ${Math.round(avgS * 100)}% of the last three months' pace last year.` : 'Less than 9 months of history: no seasonal adjustment yet.', weight: Math.abs(1 - avgS) * h90.baseline });
+  drivers.push({ label: 'Season', detail: monthsWithData >= 9 ? `The next 90 days ran at ${Math.round(avgS * 100)}% of the last three months' pace last year.` : 'Less than 9 months of history: no seasonal adjustment yet.', weight: Math.abs(1 - avgS) * h90.baseline });
   if (topC[0] && h30.booked > 0) drivers.push({ label: 'Biggest customer', detail: `${topC[0].customer} is ${Math.round(topC[0].amount / Math.max(1, topC.reduce((n, c) => n + c.amount, 0)) * 100)}% of booked work (${[...topC[0].jobs].slice(0, 3).join(', ')}).`, weight: topC[0].amount * 0.5 });
   const slow = [...late.entries()].map(([cid, g]) => ({ cid, days: Math.round(g.d / g.n) })).sort((a, b) => b.days - a.days)[0];
   if (slow && slow.days >= 10) { const nm = cust.find((c: any) => c.id === slow.cid)?.name ?? slow.cid; drivers.push({ label: 'Slow payer', detail: `${nm} pays ${slow.days} days late on average, which pushes their cash out of the 30-day window.`, weight: open.filter(i => i.customer_id === slow.cid).reduce((n, i) => n + i.total, 0) }); }
@@ -416,7 +410,7 @@ export async function forecast(t: Tenant) {
     cash: { next30: r0(cash.d30), days31_90: r0(cash.d90), later: r0(cash.later), invoices: cash.items.slice(0, 15) },
     run_rate_weekly: r0(runDaily * 7), weekly_variability: Math.round(cv * 100), history_months: monthsWithData,
     drivers: drivers.slice(0, 3).map(({ weight, ...d }) => d),
-    method: taxWords(await companyTax(t), 'Each future day is the larger of the work booked on the board (at price-book rates) and the recent run rate for that weekday, adjusted by last year\'s month once there are nine months of history'+(isOilfield(t.settings) ? ' (before that, mid-March to May counts at 65% for spring breakup)' : '')+'. The range is about 80% likely, from how much weekly revenue has varied over the last 13 weeks. Revenue before GST; cash includes GST.'),
+    method: taxWords(await companyTax(t), 'Each future day is the larger of the work booked on the board (at price-book rates) and the recent run rate for that weekday, adjusted by last year\'s month once there are nine months of history. The range is about 80% likely, from how much weekly revenue has varied over the last 13 weeks. Revenue before GST; cash includes GST.'),
   };
 }
 

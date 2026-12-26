@@ -35,7 +35,7 @@ const r2 = (n: number) => roundTo(n);
 const cad = (n: number) => `${sym()}${roundRate(n).toLocaleString('en-CA')}`;
 
 export const SECTIONS = ['people', 'units', 'rentals', 'extras'] as const;
-const LABOUR_CODE: Record<string, string> = { supervisor: 'SUPER', swamper: 'SWAMPER', labourer: 'LABOUR', operator: 'OPERATOR' };
+const LABOUR_CODE: Record<string, string> = { supervisor: 'SUPER', swamper: 'HELPER', labourer: 'LABOUR', operator: 'OPERATOR' };
 const ROLE_NOUN: Record<string, [string, string]> = { supervisor: ['supervisor', 'supervisors'], operator: ['operator', 'operators'], swamper: ['swamper', 'swampers'], labourer: ['labourer', 'labourers'] };
 const UNIT_KINDS = new Set(['equipment', 'standby', 'labour']);
 const EXTRA_KINDS = new Set(['mileage', 'material', 'fee']);

@@ -2,24 +2,19 @@
 // The vehicle's type decides, one unit can go against its type, and a person in their own vehicle has none to do.
 // Ops fills in everything on record: driver, vehicle, plate, job, last odometer, what the last check found. The person
 // still marks each check, because a pre-trip that passes itself would be a false safety record.
-import { isOilfield } from './words';
-import { ENERGY_PRETRIP } from '../energy/safety';
 import type { Tenant } from './tenant';
 import { utcToLocal, localToUtc } from './safety';
 import { localToday } from './sample';
 
 export const PRETRIP = ['Engine start and gauges', 'Lights and signals', 'Brakes and air system', 'Tires and wheels', 'Steering', 'Fluid leaks', 'Fire extinguisher', 'First aid kit', 'Registration, insurance, inspection decal'];
-const PUMPED = /vac|pressure|flush|pump|steam|combo|tank|coil|acid|frac|water|fuel/i;
 const parse = (s: unknown): string[] => { try { const a = JSON.parse(String(s || '[]')); return Array.isArray(a) ? a.map(x => String(x).trim()).filter(Boolean) : []; } catch { return []; } };
 /** A checklist someone typed: one check per line, 80 letters each, 30 at most, no repeats. */
 export const cleanItems = (v: unknown) => [...new Set((Array.isArray(v) ? v : String(v ?? '').split('\n')).map(x => String(x).trim().slice(0, 300)).filter(Boolean))].slice(0, 300);
 
-/** The checks for a unit: its type's own list when there is one, else the standard list, with what the company's trade adds. */
+/** The checks for a unit: its type's own list when there is one, else the standard list. */
 export function itemsFor(t: Tenant, u: { type?: string; type_label?: string; pretrip_items?: string } | null) {
-  const own = parse(u?.pretrip_items); if (own.length) return own;
-  if (!isOilfield(t.settings)) return PRETRIP;
-  const at = PRETRIP.indexOf('Fire extinguisher'), pump = !u || PUMPED.test(`${u.type ?? ''} ${u.type_label ?? ''}`);
-  return [...PRETRIP.slice(0, at), ...(pump ? [ENERGY_PRETRIP.pump] : []), ENERGY_PRETRIP.monitor, ...PRETRIP.slice(at)];
+  const own = parse(u?.pretrip_items);
+  return own.length ? own : PRETRIP;
 }
 export const needsPretrip = (u: { pretrip?: string; type_pretrip?: number | null }) => u.pretrip === 'yes' || (u.pretrip !== 'no' && Number(u.type_pretrip ?? 1) !== 0);
 

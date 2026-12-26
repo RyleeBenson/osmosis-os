@@ -8,7 +8,7 @@ import { placeTo } from '../place';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, openCompany, waitingHere } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, dayLabel, hm, isCrew, ow, say, vw, cap, coTax, setMoney } from '../ops';
+import { useMeta, can, dayLabel, hm, isCrew, say, vw, cap, coTax, setMoney } from '../ops';
 import { NotIn, TaxAsk, TaxMoved, TaxRow } from '../tax';
 import { numbered, taxLabel, taxNumber, taxOn, type Tax } from '../../../worker/src/ops/tax';
 import { Comments } from './Team';
@@ -287,7 +287,7 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
               <div className="field"><label>Hours</label><div className="tk-hrs">{hours ? `${Math.round(hours * 100) / 100} h` : '—'}</div></div>
               <div className="field"><label>Round trip km</label>{editable ? <input className="input" inputMode="numeric" value={f.km} onChange={e => setF({ ...f, km: e.target.value })} /> : <div>{f.km}</div>}</div>
               <div className="field"><label>PO</label>{editable ? <input className="input" value={f.po} onChange={e => setF({ ...f, po: e.target.value })} placeholder={d.requires_po ? 'Required by this customer' : ''} /> : <div>{f.po || '—'}</div>}</div>
-              <div className="field"><label>{ow('AFE', 'Reference')}</label>{editable ? <input className="input" value={f.afe} onChange={e => setF({ ...f, afe: e.target.value })} /> : <div>{f.afe || '—'}</div>}</div>
+              <div className="field"><label>Reference</label>{editable ? <input className="input" value={f.afe} onChange={e => setF({ ...f, afe: e.target.value })} /> : <div>{f.afe || '—'}</div>}</div>
               <div className="field"><label>Cost code</label>{editable ? <input className="input" value={f.cost_code} onChange={e => setF({ ...f, cost_code: e.target.value })} /> : <div>{f.cost_code || '—'}</div>}</div>
               <div className="field wide"><label>Work done</label>{editable ? <textarea className="input" rows={3} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} placeholder="What was done, quantities, anything unusual" /> : <div className="small" style={{ whiteSpace: 'pre-wrap' }}>{f.description || '—'}</div>}</div>
             </div>
@@ -503,7 +503,7 @@ export function InvoicePage({ id }: { id: string }) {
           <label className="small stack">Issued<input className="input sm" type="date" value={ed.issue_date} onChange={e => setEd({ ...ed, issue_date: e.target.value })} /></label>
           <label className="small stack">Due<input className="input sm" type="date" value={ed.due_date} onChange={e => setEd({ ...ed, due_date: e.target.value })} /></label>
           <label className="small stack">PO<input className="input sm" value={ed.po} onChange={e => setEd({ ...ed, po: e.target.value })} /></label>
-          <label className="small stack">{ow('AFE', 'Reference')}<input className="input sm" value={ed.afe} onChange={e => setEd({ ...ed, afe: e.target.value })} /></label>
+          <label className="small stack">Reference<input className="input sm" value={ed.afe} onChange={e => setEd({ ...ed, afe: e.target.value })} /></label>
         </div>
         <label className="small stack">Notes<textarea className="input" rows={2} value={ed.notes} onChange={e => setEd({ ...ed, notes: e.target.value })} /></label>
         <p className="tiny mute" style={{ margin: 0 }}>{d.own_line ? 'The amount comes from the signed quote. To change it, void this one and draft another from the quote.' : <>The lines come from its {d.masters?.length ? 'approved master work orders' : 'tickets'}. To change a line, void the invoice, fix the {d.masters?.length ? 'master work order' : 'ticket'} and invoice it again.</>}</p>
@@ -538,8 +538,6 @@ export function InvoicePage({ id }: { id: string }) {
 // ---------------- price book ----------------
 export function PriceBook() {
   const { meta } = useMeta();
-  // The standard list is oilfield rates: offered only to companies that picked oilfield.
-  const oilfield = !!meta && vw().oil;
   const [d, setD] = useState<any>(null);
   const [cust, setCust] = useState('');
   const [edit, setEdit] = useState<any>(null);
@@ -568,8 +566,7 @@ export function PriceBook() {
       <div className="filters"><select className="select sm" style={{ width: 'auto', minWidth: 220 }} value={cust} onChange={e => setCust(e.target.value)}><option value="">Standard rates</option>{d.customers.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>{cust && <span className="small mute">Showing what this customer pays. Their own rates are marked.</span>}</div>
       {!cust && rows.length === 0 && <div className="sheet" style={{ marginBottom: 14 }}><div className="sheet-b stack small">
         <b>Your price book is empty.</b>
-        <span className="mute">Work orders fill in their lines from here: one rate per unit type, plus labour, mileage, fees and materials. Add your own items with the button above{oilfield ? <>, or start from the standard list for your trade and change every rate to yours</> : null}.</span>
-        {billing && oilfield && <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={standard}>Start from the standard list</button>}
+        <span className="mute">Work orders fill in their lines from here: one rate per unit type, plus labour, mileage, fees and materials. Add your own items with the button above.</span>
       </div></div>}
       <div className="sheet scroll-x">
         <table className="log cards">
@@ -601,7 +598,7 @@ export function PriceBook() {
                 <div className="row" style={{ gap: 8 }}><button className="btn sm" onClick={addDated} disabled={!nr.rate || !nr.effective_from}>Add rate change</button><button className="btn ghost sm" onClick={() => setNr(null)}>Cancel</button></div>
               </div> : <button className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setNr({ rate: '', effective_from: '', note: '' })}>+ Rate change from a date</button>}
             </div>}
-            {['equipment', 'standby'].includes(edit.kind) && <div className="field"><label>Vehicle type it applies to</label><select className="select" value={edit.unit_type} onChange={e => setEdit({ ...edit, unit_type: e.target.value })}><option value="">Any</option>{meta.types.map(t => <option key={t.code} value={t.code}>{t.label}</option>)}</select><div className="tiny mute">Tickets for this truck type start with this line.</div></div>}
+            {['equipment', 'standby'].includes(edit.kind) && <div className="field"><label>Vehicle type it applies to</label><select className="select" value={edit.unit_type} onChange={e => setEdit({ ...edit, unit_type: e.target.value })}><option value="">Any</option>{meta.types.map(t => <option key={t.code} value={t.code}>{t.label}</option>)}</select><div className="tiny mute">Work orders for this vehicle type start with this line.</div></div>}
           </div>
           <div className="panel-f"><span className="sp" /><button className="btn ghost" onClick={() => setEdit(null)}>Cancel</button><button className="btn" onClick={save}>Save</button></div>
         </div>

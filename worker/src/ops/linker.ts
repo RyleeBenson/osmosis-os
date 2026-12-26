@@ -37,6 +37,6 @@ export async function linksFor(t: Tenant, texts: (string | null | undefined)[]):
   for (const x of quotes) put(x.number, `/quotes/${x.id}`);
   for (const p of people) put(p.name, `/people/${p.id}`);
   for (const c of customers) put(c.name, `/customers/${c.id}`);
-  // Longest first, so "Wolf Willow Energy Ltd" is matched before "Wolf Willow".
+  // Longest first, so "Wolf Willow Homes Ltd" is matched before "Wolf Willow".
   return [...out].map(([text, to]) => ({ text, to })).sort((a, b) => b.text.length - a.text.length);
 }

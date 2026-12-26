@@ -186,7 +186,7 @@ function Shell() {
   else if (p === '/dash') page = <Dashboards />;
   else if (p === '/ask') page = <AskPage />;
   else if (p === '/home') page = <Home />;
-  else if (p === '/finance' || p === '/finance/profit' || p === '/finance/fieldcap') page = <Finance key={p} tab={p === '/finance' ? undefined : p.slice(9)} />;
+  else if (p === '/finance' || p === '/finance/profit' || p === '/finance/imported') page = <Finance key={p} tab={p === '/finance' ? undefined : p.slice(9)} />;
   else if (p === '/scheduled') page = <ScheduledReports />;
   else if (p === '/alerts') page = <Alerts />;
   else if (p === '/pages') page = <Pages />;

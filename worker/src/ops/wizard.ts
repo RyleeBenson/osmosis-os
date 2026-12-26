@@ -13,7 +13,7 @@ import type { Env, User } from '../env';
 import { need, type Tenant, AREAS, INDUSTRIES } from './tenant';
 import { isGst5, NOT_SAID, taxNumber, type CompanyTax } from './tax';
 import { companyTax } from './companytax';
-import { deskWork, isOilfield, kindOf, makesFor, vocab, relabel, cap, type Vocab } from './words';
+import { deskWork, kindOf, makesFor, vocab, relabel, cap, type Vocab } from './words';
 import { MENU_CORE, SCREENS, areaScreens, screenOf } from './screens';
 /** Screens the setup assistant can put on the menu when the owner's answers call for one, beyond the areas and the core. */
 const EXTRA_SCREENS = SCREENS.flatMap(s => s[1]).filter(x => !x.area && !MENU_CORE.includes(x.to) && !['/agents'].includes(x.to));
@@ -101,25 +101,25 @@ export const SECTIONS: Section[] = [
     what: 'Which optional parts (extras) the company wants: rentals and a booking page, quotes, a sales pipeline, safety forms, timesheets and payroll, finance, scheduled reports, an email inbox and card spend, calls and texts, live location. Only a part the owner says yes to is turned on.',
     fields: [{ key: 'area', label: 'Area', type: 'text', required: true }, { key: 'use', label: 'Use it', type: 'bool' }] },
   { key: 'yards', label: 'Locations', perm: 'fleet.write', to: '/settings#yards',
-    what: 'Places the company works from: each office, shop, studio or yard, with its town or address.',
+    what: 'Places the company works from: each office, shop or studio, with its town or address.',
     fields: [{ key: 'name', label: 'Name', type: 'text', required: true, hint: 'North shop' }, { key: 'address', label: 'Address or town', type: 'text' }] },
   { key: 'types', label: 'Unit types', perm: 'fleet.write', to: '/fleet',
     what: 'Kinds of vehicles and powered machines they run that are not on file yet, with the licence class, air brake and tickets or certificates an operator needs.',
     fields: [{ key: 'label', label: 'Unit type', type: 'text', required: true, hint: 'Service van' }, { key: 'licence_class', label: 'Licence class', type: 'number' }, { key: 'air_brake', label: 'Air brake', type: 'bool' }, { key: 'tickets', label: 'Tickets needed', type: 'text', hint: 'Tickets or certificates, comma separated' }, { key: 'crew_size', label: 'Crew size', type: 'number' }] },
   { key: 'units', label: 'Vehicles and units', perm: 'fleet.write', to: '/fleet',
-    what: 'Each vehicle and self-propelled machine: unit number, type, make, model, year, plate, VIN, home yard, capacity, registration and inspection expiry.',
+    what: 'Each vehicle and self-propelled machine: unit number, type, make, model, year, plate, VIN, home location, capacity, registration and inspection expiry.',
     fields: [
       { key: 'unit_no', label: 'Unit #', type: 'text', required: true }, { key: 'type', label: 'Type', type: 'select', options: 'types', required: true }, { key: 'make', label: 'Make', type: 'text' }, { key: 'model', label: 'Model', type: 'text' },
       { key: 'year', label: 'Year', type: 'number' }, { key: 'plate', label: 'Plate', type: 'text' }, { key: 'vin', label: 'VIN', type: 'text' }, { key: 'yard', label: 'Location', type: 'select', options: 'yards' },
       { key: 'capacity', label: 'Capacity', type: 'text' }, { key: 'reg_expiry', label: 'Registration expiry', type: 'date' }, { key: 'cvip_expiry', label: 'Inspection expiry', type: 'date' }, { key: 'notes', label: 'Notes', type: 'text' }] },
   { key: 'equipment', label: 'Tools and equipment', perm: 'fleet.write', to: '/stock',
-    what: 'Equipment and tools worth tracking, by kind and with the details that matter for the trade (pump type and size, tong type, generator size, attachments): trailers, pumps, generators, heaters, light towers, monitors, attachments, bins and lock boxes.',
+    what: 'Equipment and tools worth tracking, by kind and with the details that matter for the trade (model, size, attachments): cameras, computers, tools, trailers, generators, monitors, bins and lock boxes.',
     fields: [{ key: 'name', label: 'Name', type: 'text', required: true }, { key: 'kind', label: 'Kind', type: 'select', options: ['tool', 'trailer', 'bin', 'lockbox', 'location'] }, { key: 'notes', label: 'Notes', type: 'text' }] },
   { key: 'inventory', label: 'Stock and supplies', perm: 'fleet.write', to: '/stock',
     what: 'Parts and supplies they keep in stock and use up on jobs, with unit, cost, supplier and reorder level.',
     fields: [{ key: 'name', label: 'Item', type: 'text', required: true }, { key: 'sku', label: 'Part #', type: 'text' }, { key: 'uom', label: 'Unit', type: 'text', hint: 'each, box, L' }, { key: 'unit_cost', label: 'Cost each', type: 'number' }, { key: 'min_qty', label: 'Reorder below', type: 'number' }, { key: 'supplier', label: 'Supplier', type: 'text' }] },
   { key: 'people', label: 'People', perm: 'people.write', to: '/people',
-    what: 'Each person: name, position (as the company says it), phone, email, licence class, air brake, home yard, and tickets or certificates with expiry dates.',
+    what: 'Each person: name, position (as the company says it), phone, email, licence class, air brake, home location, and tickets or certificates with expiry dates.',
     fields: [{ key: 'name', label: 'Name', type: 'text', required: true }, { key: 'position', label: 'Position', type: 'text' }, { key: 'phone', label: 'Phone', type: 'text' }, { key: 'email', label: 'Email', type: 'text' }, { key: 'licence_class', label: 'Licence class', type: 'number' }, { key: 'air_brake', label: 'Air brake', type: 'bool' }, { key: 'yard', label: 'Location', type: 'select', options: 'yards' }],
     subs: [{ key: 'tickets', label: 'Certificates', fields: [{ key: 'name', label: 'Certificate', type: 'text', required: true }, { key: 'expires', label: 'Expires', type: 'date' }] }] },
   { key: 'customers', label: 'Customers and sites', perm: 'customers.write', to: '/customers',
@@ -131,7 +131,7 @@ export const SECTIONS: Section[] = [
     ] },
   { key: 'prices', label: 'Price book', perm: 'billing', to: '/prices',
     what: 'Standard rates they bill: per unit type by the hour or day, labour, mileage, standby, materials, flat-rate services and fees.',
-    fields: [{ key: 'code', label: 'Code', type: 'text', required: true, hint: 'LABOUR' }, { key: 'label', label: 'Name', type: 'text', required: true }, { key: 'kind', label: 'Kind', type: 'select', options: ['equipment', 'labour', 'mileage', 'standby', 'material', 'fee'] }, { key: 'unit_type', label: 'Unit type', type: 'select', options: 'types' }, { key: 'uom', label: 'Per', type: 'select', options: ['hr', 'day', 'km', 'each', 'm3', 'L', 'bbl'] }, { key: 'rate', label: 'Rate ($)', type: 'number', required: true }] },
+    fields: [{ key: 'code', label: 'Code', type: 'text', required: true, hint: 'LABOUR' }, { key: 'label', label: 'Name', type: 'text', required: true }, { key: 'kind', label: 'Kind', type: 'select', options: ['equipment', 'labour', 'mileage', 'standby', 'material', 'fee'] }, { key: 'unit_type', label: 'Unit type', type: 'select', options: 'types' }, { key: 'uom', label: 'Per', type: 'select', options: ['hr', 'day', 'km', 'each', 'm3', 'L'] }, { key: 'rate', label: 'Rate ($)', type: 'number', required: true }] },
   { key: 'rentals', label: 'Rental items', perm: 'rentals.write', area: 'rentals', to: '/rentals',
     what: 'Equipment they rent out, with daily, weekly or monthly prices.',
     fields: [{ key: 'name', label: 'Item', type: 'text', required: true }, { key: 'category', label: 'Category', type: 'text' }, { key: 'description', label: 'Description', type: 'text' }, { key: 'qty', label: 'How many', type: 'number' }, { key: 'price_day', label: 'Per day', type: 'number' }, { key: 'price_week', label: 'Per week', type: 'number' }, { key: 'price_month', label: 'Per month', type: 'number' }, { key: 'notes', label: 'Note for your team', type: 'text', hint: 'In repair until March' }, { key: 'hold', label: 'Keep off the booking page', type: 'bool' }] },
@@ -270,10 +270,10 @@ const counts = (w: WS) => ({ yards: w.yards.length, units: w.units.length, peopl
 const WORDS: Record<string, [string, string]> = { yards: ['yard', 'yards'], types: ['unit type', 'unit types'], units: ['vehicle or unit', 'vehicles and units'], equipment: ['piece of equipment', 'pieces of equipment'], inventory: ['stock item', 'stock items'], people: ['person', 'people'], customers: ['customer', 'customers'], prices: ['rate', 'rates'], rentals: ['rental item', 'rental items'], bookings: ['rental booking', 'rental bookings'], sites: ['site', 'sites'] };
 /** "2 customers, 2 sites": a part's records in words. */
 /** The count words in the company's words: a heating company has locations and van types, not locations and unit types. */
-const wordsFor = (t0: Tenant, st?: State | null): Record<string, [string, string]> => { const v = vocab(inKind(t0, st).settings); return v.oil ? WORDS : { ...WORDS, yards: ['location', 'locations'], types: [`${v.vehicle} type`, `${v.vehicle} types`] }; };
+const wordsFor = (t0: Tenant, st?: State | null): Record<string, [string, string]> => { const v = vocab(inKind(t0, st).settings); return { ...WORDS, yards: ['location', 'locations'], types: [`${v.vehicle} type`, `${v.vehicle} types`] }; };
 const inOps = (t: Tenant, key: string, n: Record<string, number>, st?: State | null) => [key, ...(key === 'customers' ? ['sites'] : [])].filter(k => n[k]).map(k => `${n[k]} ${wordsFor(t, st)[k]?.[n[k] === 1 ? 0 : 1] ?? k}`).join(', ');
 
-/** A field's label in the company's words: the energy trade has its own for work orders, inspections and locations. */
+/** A field's label in the company's words. */
 const fieldIn = (v: Vocab) => (f: Field): Field => f.key === 'licence_class' ? { ...f, label: v.licence } : f.key === 'cvip_expiry' ? { ...f, label: `${cap(v.inspection)} expiry` }
   : f.key === 'yard' ? { ...f, label: cap(v.yard) } : f.key === 'tickets' ? { ...f, label: `${cap(v.certs)} needed`, hint: 'Comma separated' } : f.key === 'crew_size' ? { ...f, label: 'People needed' } : f.label === 'Unit type' ? { ...f, label: `${cap(v.vehicle)} type` } : f.label === 'Certificate' ? { ...f, label: cap(v.cert) } : f;
 function sectionsFor(t0: Tenant, st?: State | null): Section[] {
@@ -282,19 +282,16 @@ function sectionsFor(t0: Tenant, st?: State | null): Section[] {
   const list = SECTIONS.filter(s => !s.area || !t.settings.areasOff?.includes(s.area)).map(s => s.key !== 'company' || isGst5(tax) ? s
     : { ...s, what: s.what.replace('GST number', no[0] === 'T' && !tax.rate ? 'tax number' : no), fields: s.fields.map(f => f.key === 'gst' ? { ...f, label: no } : f) });
   const v = vocab(t.settings);
-  const worded = v.oil ? list : list.map(s => ['types', 'units', 'people'].includes(s.key) ? {
+  const worded = list.map(s => ['types', 'units', 'people'].includes(s.key) ? {
     ...s, label: s.key === 'types' ? `${cap(v.vehicle)} types` : s.label,
     what: s.key === 'types' ? `Kinds of ${v.vehicles} and powered machines they run that are not on file yet, with the driver's licence class and ${v.certs} someone needs to drive or run one.`
       : s.key === 'units' ? `Each ${v.vehicle} and self-propelled machine: unit number, type, make, model, year, plate, VIN, home ${v.yard}, capacity, registration and ${v.inspection} expiry.`
       : `Each person: name, position (as the company says it), phone, email, driver's licence class, home ${v.yard}, and ${v.certs} with expiry dates.`,
     fields: s.fields.map(fieldIn(v)).filter(f => f.key !== 'air_brake' || v.vehicle === 'truck'), subs: s.subs?.map(x => ({ ...x, label: x.key === 'tickets' ? cap(v.certs) : x.label, fields: x.fields.map(fieldIn(v)) })),
   } : s);
-  return isOilfield(t.settings) ? worded.map(s => s.key === 'customers' ? { ...s, what: s.what.replace('(address)', '(address or LSD)'), subs: s.subs?.map(x => ({ ...x, fields: x.fields.map(f => f.key === 'lsd' ? { ...f, label: 'Address or LSD' } : f) })) } : s)
-    : worded.map(s => s.key === 'people' ? { ...s, label: 'People' } : s.key === 'yards' ? { ...s, label: 'Locations', what: vocab(t.settings).yard === 'yard' ? s.what : s.what.replace(', studio or yard', ' or studio') } : s.key === 'equipment' ? { ...s, what: s.what.replace('(pump type and size, tong type, generator size, attachments): trailers, pumps, generators, heaters, light towers, monitors, attachments, bins and lock boxes', '(model, size, attachments): cameras, computers, tools, trailers, generators, monitors, bins and lock boxes') } : s);
+  return worded.map(s => s.key === 'people' ? { ...s, label: 'People' } : s.key === 'yards' ? { ...s, label: 'Locations' } : s);
 }
 
-/** Oilfield words are for oilfield companies: the owner picked that kind of work, or says so in this conversation. */
-const oilHere = (t: Tenant, s: State | null) => isOilfield(t.settings) || (!kindOf(t.settings) && /oil ?field|oil (and|&) gas|well ?sites?|\bLSDs?\b|service rig|fracking|\bfrac\b/i.test(`${s ? typed(s) : ''}\n${Object.values(s?.notes ?? {}).join('\n')}`));
 /** Setup words before the kind of work is saved: the owner's own description decides (a fresh heating
  *  sign-up saw location, inspection and air brake on the Check panel because no kind was saved yet). A picked kind always wins. */
 const GUESS: [string, RegExp][] = [['hvac', /furnace|hvac|heating|cooling|air ?condition|boiler|ventilation|heat pump|\bducts?\b|refrigeration/i],
@@ -305,7 +302,6 @@ const GUESS: [string, RegExp][] = [['hvac', /furnace|hvac|heating|cooling|air ?c
 const inKind = (t: Tenant, s?: State | null): Tenant => {
   if (kindOf(t.settings) || !s) return t;
   const text = `${typed(s)}\n${Object.values(s.notes ?? {}).join('\n')}`;
-  // Oilfield words wait for the owner to pick it.
   const industry = GUESS.find(([, re]) => re.test(text))?.[0] ?? 'general';
   return { ...t, settings: { ...t.settings, industry } };
 };
@@ -334,7 +330,7 @@ export function noteBuilds(s: Pick<State, 'notes'>, raw: unknown) {
 const homeLines = (s: Held | null) => distinct(known(s, 'company').split('\n').filter(l => /\b\d{1,6}[A-Za-z]? [\w .'-]{2,40}\b(road|rd|street|st|avenue|ave|drive|dr|boulevard|blvd|way|lane|ln|highway|hwy|crescent|cres|court|ct|place|pl|trail|tr|close|unit|suite)\b/i.test(l))).slice(0, 12).join('\n');
 /** Which parts Build drafts. What the side list calls Skipped stays skipped, even when a stray fact was noted under it
  *  (a location noted as equipment became a piece of equipment, 2026-12-15). Unit types are worked out from the vehicles:
- *  the interview notes vehicles under units, so types had no notes, was never drafted, and hydrovacs came out as vans. */
+ *  the interview notes vehicles under units, so types had no notes, was never drafted, and box trucks came out as vans. */
 export function buildsPart(s: (Pick<State, 'notes' | 'coverage'> & { docs?: Doc[] }) | null, key: string) {
   const has = (k: string) => !!known(s, k) && s?.coverage[k] !== 'skip';
   // A list that names a location needs that location, or its people and units can't be added.
@@ -378,7 +374,6 @@ const DATE_RULE = (t: Tenant) => { const d = todayFor(t); return `Today is ${d.l
 /** The instructions and what the files hold stay the same from one reply to the next, so they are stored and read back at a
  *  twentieth of the price; the notes, counts and tools after them change and are sent fresh. */
 function systemPrompt(t: Tenant, s: State, w: WS, tools: ToolView[]): { fixed: string; now: string } {
-  const oil = oilHere(t, s);
   const secs = sectionsFor(t, s);
   const has = counts(w);
   const extras = AREAS.map(a => relabel(vocab(inKind(t, s).settings), a[1])).join('; ');
@@ -390,7 +385,7 @@ The interview, in this order (skip what they already told you or what a file alr
    If they mention a website or social pages and none is read below, show the website card (widget "site"): it reads their public pages and sorts what is there. You can't open web pages yourself, and you never say a page was read unless it is listed below. Offer it at most once; if they have no website or skip it, move on.
 3. What they want built: ask in one plain question what they keep in a spreadsheet, a chat or their head today, or wish the whole team could see in one place. This is the heart of the workspace, so never skip it. Give one or two examples that fit their kind of work (for a company like this: ${makesFor(t.settings)}). Anything no part below already does goes in builds, with what they said about it. If they name a problem and not a tool, suggest the one thing that would fix it and ask if they want it. It is built right after setup: the owner presses it and ${AGENT} starts, so say that, and never say it is built already.
 4. How work runs, from a customer asking to getting paid: how it comes in, who does it, what gets written down along the way, and how it is billed.
-5. The places, vehicles, equipment and stock they have, and only the ones they have. A company that works at desks is never asked about vehicles, machines, storage or work certificates: mark those parts skip in coverage and move on. For a company that does have them: shops, yards or offices the work starts from; each vehicle or machine (number, make, model, year, plate when they have it); equipment by kind, with the details that matter for their trade, asked in their words${oil ? ' (for a hydrovac outfit the pump type and size, for well servicing the tong types)' : ' (for a film crew the cameras and lenses, for an event company the generator sizes, for landscaping the attachments)'}; parts and supplies they keep. Never assume what they run; ask.
+5. The places, vehicles, equipment and stock they have, and only the ones they have. A company that works at desks is never asked about vehicles, machines, storage or work certificates: mark those parts skip in coverage and move on. For a company that does have them: shops, yards or offices the work starts from; each vehicle or machine (number, make, model, year, plate when they have it); equipment by kind, with the details that matter for their trade, asked in their words (for a film crew the cameras and lenses, for an event company the generator sizes, for landscaping the attachments); parts and supplies they keep. Never assume what they run; ask.
 6. People: names and what each one does, and licences or certificates only when their work needs them.
 7. Customers, the contacts there, and their sites or job locations if the work happens there.
 8. Rates: how they price work (by the hour, by the project, a monthly retainer, per item, day rates, flat-rate services, materials).
@@ -399,7 +394,7 @@ The interview, in this order (skip what they already told you or what a file alr
 11. Then offer the build: say you have what you need, that you'll draft the whole workspace for them to check once, and show the Build my company button (widget "build"). Offer it sooner if the owner wants to get going; whatever they haven't covered can be added later.
 
 How you work:
-- Ask one or two questions at a time. Never a form. Accept rough answers (${oil ? '"about 12 trucks, mostly hydrovacs"' : '"six of us, mostly editors"'}) and move on. Keep it moving and keep it light: they should feel the workspace coming together.
+- Ask one or two questions at a time. Never a form. Accept rough answers ("six of us, mostly editors") and move on. Keep it moving and keep it light: they should feel the workspace coming together.
 - Lists are faster as files. When the owner mentions a customer list, staff list, price list, equipment or vehicle list, old invoices or a spreadsheet they work from, offer the upload card (widget "upload"). Excel, CSV, PDF and photos all work, and they can pick many at once: the more of their real paperwork they give, the less you have to ask. A list that is already in ${PRODUCT} (counts below) is done: don't ask for it again.
 - After several files arrive at once, start your reply with what they gave you: a few short lines, one per part, with the counts read from your notes and file lines (never estimated), then any place where two files or a file and the owner disagree (say what each one says and ask which is right). Then skip every interview step the files already answer and ask only what they don't. Never go through the files one by one, and never ask them to confirm what a file already says plainly.
 - Files don't tell you what the owner wants built, how they want work to run from here, or which extras to turn on: still ask those, briefly, even when the files cover everything else.
@@ -783,7 +778,7 @@ function draftTool(sec: Section, w: WS, pend: Pending, listed = false) {
 
 function kindLabel(v: unknown) {
   const full = str(v, 60);
-  const x = full.replace(/\([^)]*\)/g, ' ').replace(/\b(single|tandem|tri|quad|multi)[- ]?axle\b/gi, ' ').replace(/\b(hydro-?vac) (truck|unit)\b/gi, '$1').replace(/\s+/g, ' ').trim() || full;
+  const x = full.replace(/\([^)]*\)/g, ' ').replace(/\b(single|tandem|tri|quad|multi)[- ]?axle\b/gi, ' ').replace(/\s+/g, ' ').trim() || full;
   return x.charAt(0).toUpperCase() + x.slice(1);
 }
 
@@ -858,7 +853,6 @@ wizard.post('/draft/:section', async c => {
   // A job diary looks the same as a sheet of rental bookings, so with nothing rented out it is never turned into rentals.
   const inFiles = sec.key === 'bookings' ? known(s, 'bookings').split('\n').filter(x => x.trim() && !/^From .+:$/.test(x)) : [], booked = inFiles.length;
   if (sec.key === 'bookings' && !w.rentals.length && !pend.rentals.length) return c.json({ rows: [], gaps: booked ? [`${booked} ${booked === 1 ? 'booking in your files was' : 'bookings in your files were'} not added: no rental items are set up. If you rent things out, tell ${AGENT} what they are and build again.`] : [], newTypes: [] });
-  const oil = oilHere(t, s);
   const list = fileRows(s, sec.key), notes = list.length ? (s.notes[sec.key] ?? '').trim() : known(s, sec.key) || (sec.key === 'yards' && homeLines(s) ? `Nothing was said about places. From what was read about the company itself (leave out a supplier's or customer's address):\n${homeLines(s)}` : '');
   // Someone named only in another file (a second staff list, a customer on an agreement) used to be dropped here without a
   // word because there was a main list. Lines about records already on the list are left out: there is nothing to find in them.
@@ -876,15 +870,15 @@ wizard.post('/draft/:section', async c => {
   // Other parts' notes help (a unit's location is in the locations notes, a rate's unit type in the units notes).
   const related = sectionsFor(t, s).filter(x => x.key !== sec.key && known(s, x.key)).map(x => { const n = known(s, x.key); return `[${x.key}]\n${n.slice(0, 3000)}${n.length > 3000 ? '\n(cut short here: more lines follow in that part)' : ''}`; }).join('\n');
   const rules: Record<string, string> = {
-    company: `Exactly one row, even if details are already saved (give only fields the notes add or change; null for the rest). industry is the closest kind of work: ${INDUSTRIES.map(i => `${i[0]} (${i[1]})`).join('; ')}. oilfield is only for a company that mainly serves oil, gas or pipeline companies, whatever the trade; a little other work on the side does not change it. hvac is for heating, cooling, ventilation and refrigeration (furnaces, boilers, air conditioning, heat pumps, ductwork, mechanical contractors), even when they also do some plumbing or gas fitting. trades is for other work on buildings (plumbing, electrical, carpentry, roofing, general contracting). media is for making or publishing content (video, podcasts, social, photography). agency is for selling people's time and know-how to clients (marketing, design, software, consulting, accounting, legal). shop is for selling goods online or over a counter. general is for anything else (cleaning, repair, events, health, food).`+'  phone is the main office number, never an after-hours or branch one. email is the billing address when one is given, else the main public one. When a main shop or office address is given and no other mailing address, use it, and say in gaps that it is taken as the mailing address. about/services/workAreas/words are short plain sentences in the owner\'s terms. timezone is one of the listed values (Chicago is America/Chicago, Ireland is Europe/Dublin).',
+    company: `Exactly one row, even if details are already saved (give only fields the notes add or change; null for the rest). industry is the closest kind of work: ${INDUSTRIES.map(i => `${i[0]} (${i[1]})`).join('; ')}. hvac is for heating, cooling, ventilation and refrigeration (furnaces, boilers, air conditioning, heat pumps, ductwork, mechanical contractors), even when they also do some plumbing or gas fitting. trades is for other work on buildings (plumbing, electrical, carpentry, roofing, general contracting). media is for making or publishing content (video, podcasts, social, photography). agency is for selling people's time and know-how to clients (marketing, design, software, consulting, accounting, legal). shop is for selling goods online or over a counter. general is for anything else (cleaning, repair, events, health, food).`+'  phone is the main office number, never an after-hours or branch one. email is the billing address when one is given, else the main public one. When a main shop or office address is given and no other mailing address, use it, and say in gaps that it is taken as the mailing address. about/services/workAreas/words are short plain sentences in the owner\'s terms. timezone is one of the listed values (Chicago is America/Chicago, Ireland is Europe/Dublin).',
     brand: 'Exactly one row. Use the owner\'s own words. tone is one or two sentences a writer could follow. Never make up a tagline, an example line or a colour. Leave logo null.',
     areas: `One row per area, area = one of: ${AREAS.map(a => `${a[0]} (${relabel(vocab(inKind(t, s).settings), a[1])})`).join('; ')}. use = true only if the owner said yes to it, false if they said no, null if they did not say. After those, add a row for one of these screens only if the notes say the owner asked for what it does (area = its path, use = true); leave out every other one: ${EXTRA_SCREENS.map(x => `${x.to} (${x.label}: ${x.d})`).join('; ')}.`,
-    types: `Every kind of vehicle or powered machine the company runs that is NOT already on file (match by meaning: ${oil ? 'a "vac truck" is the existing vac type' : 'a "half-ton" is the existing pickup type'}). label is the short everyday name of the kind, one to three words (${oil ? '"Hydrovac", "Vac truck", ' : '"Cube van", '}"Pickup", "Skid steer"): never makes, models, unit numbers, axles, sizes or brackets. One entry per kind. Work it out from the units notes as well: every vehicle listed there needs its kind either on file or in your list. A general kind on file (Van, Pickup, Car, Trailer) is never a match for a working truck: ${oil ? 'a hydrovac, vac truck, pressure truck, picker, water truck or plow truck' : 'a box truck, bucket truck, dump truck, water truck or plow truck'} gets its own kind. Empty list if none are needed.`,
-    yards: `name says which place it is, with the town when given ("Main shop", "Downtown studio"). address is the street address${oil ? ', LSD' : ''} or town.`,
+    types: `Every kind of vehicle or powered machine the company runs that is NOT already on file (match by meaning: a "half-ton" is the existing pickup type). label is the short everyday name of the kind, one to three words ("Cube van", "Pickup", "Skid steer"): never makes, models, unit numbers, axles, sizes or brackets. One entry per kind. Work it out from the units notes as well: every vehicle listed there needs its kind either on file or in your list. A general kind on file (Van, Pickup, Car, Trailer) is never a match for a working truck: a box truck, bucket truck, dump truck, water truck or plow truck gets its own kind. Empty list if none are needed.`,
+    yards: `name says which place it is, with the town when given ("Main shop", "Downtown studio"). address is the street address or town.`,
     units: 'Only vehicles and self-propelled machines (trucks, pickups, vans, cars, skid steers, loaders, excavators) with a unit number, plate or VIN. Trailers, generators, heaters, pumps, tools, monitors, attachments and lock boxes are equipment, never units. type is one of the unit type codes on file or a type drafted in this build (listed below), by meaning: what the notes call the vehicle decides (a 16 ft cube van is Cube van). Never settle for a general type like Van or Pickup because nothing closer is listed; if none fits, leave type null and give its kind; the kind is added for you, so never mention it in gaps. yard is the exact name of a yard on file or drafted: match a town or place to the yard whose name or address has it; null if none.',
     people: 'One row per person. Never include SIN, birth dates, home addresses or banking. position is in the owner\'s words. tickets lists their tickets or certificates with expiry when given. yard is the exact name of a yard on file or drafted (match a town to the yard whose name or address has it) or null.',
     prices: 'code is short, upper case, letters and numbers (LABOUR, KM, or the unit type). unit_type is a unit type code on file or a type drafted in this build, for equipment and standby rates; else null. A rate with its own code in a file is its own row at that file\'s rate, even when another file prices the same service differently: name the difference in gaps. A rate agreed with one customer never goes in this list and never replaces a standard rate: name it in gaps.',
-    equipment: `Never vehicles or self-propelled machines (those are units), and never a yard, shop or office (those are yards). One row per tracked piece. name puts the company\'s own tag or number first, then make and model when given, then what it is, with the detail that matters for the trade (${oil ? '"P-03 Vactor 4-stage hydrovac pump", "T-12 hydraulic power tongs, 4 1/2 in"' : '"CAM-02 Sony FX3 camera body", "L-04 70-200 mm lens"'}, "GEN-02 Honda EU7000 generator"); a bare tag is never enough. kind is trailer for anything towed, lockbox for key or lock boxes, bin for a parts bin, location only for a storage place inside a yard that holds equipment (a tool crib, a gear cage, a sea can), else tool. notes holds where it lives and any due date or condition given (service, calibration, inspection), with the date as written.`,
+    equipment: `Never vehicles or self-propelled machines (those are units), and never a yard, shop or office (those are yards). One row per tracked piece. name puts the company\'s own tag or number first, then make and model when given, then what it is, with the detail that matters for the trade ("CAM-02 Sony FX3 camera body", "L-04 70-200 mm lens", "GEN-02 Honda EU7000 generator"); a bare tag is never enough. kind is trailer for anything towed, lockbox for key or lock boxes, bin for a parts bin, location only for a storage place inside a yard that holds equipment (a tool crib, a gear cage, a sea can), else tool. notes holds where it lives and any due date or condition given (service, calibration, inspection), with the date as written.`,
     inventory: 'uom is how it is counted (each, box, pail, bale). unit_cost and min_qty are numbers as written. supplier is the supplier name as written.',
     rentals: 'One row for every item they rent out, wherever it is named: files, website, notes. Same item in two places is one row; qty is how many they own of it. Never leave one out because it is in repair, out with a customer, on loan or short of a price: add it, and say its state in notes. hold is true when none of them can go out now for a reason other than being on rent (in repair, not for rent yet), else false. Customers read description on the booking page, so it says only what the item is and comes with; tag numbers, repairs, deposits, who has it and anything internal go in notes. Prices follow the same order as everything else (owner, then files, then website): never mix a price from one source with another price of the same item from a different one unless the first source has no price for that period, and name it in gaps.',
     bookings: 'One row for every booking in the notes and files, the ones that are over included. item is the exact name of one of their rental items (the choices given), matched by meaning; when what was booked is none of them, keep the name as written. start is the day it goes out and end the day it comes back, as YYYY-MM-DD: work the end out from a pick-up or return date or a number of days, and use the start day when it goes out and back the same day. handoff is delivery when they bring it to the customer (a drop-off time says so), pickup when the customer collects it, null when not said. confirmed is true for a booking in their own schedule, and false only when it is marked tentative, on hold, a quote or waiting for an answer: a deposit not paid yet is still confirmed. Times, what it is for and the deposit go in notes.',
@@ -978,7 +972,7 @@ ${related || '(none)'}`;
     if (odd.length) extra.push(`Not one of your rental items: ${distinct(odd.map((r: any) => r.item)).slice(0, 5).join(', ') || 'no item named'}. ${odd.length === 1 ? 'It is' : 'They are'} not ticked. Pick the item and tick ${odd.length === 1 ? 'it' : 'them'} to add ${odd.length === 1 ? 'it' : 'them'}.`);
   }
   if (rows.length > 300) { extra.push(`Only the first 300 of ${rows.length} are here. Use Import for the whole list.`); rows = rows.slice(0, 300); }
-  // A unit type is a kind, not a build: "Tri-axle hydrovac" and "Hydrovac vehicle (tri-axle)" are both Hydrovac, every time.
+  // A unit type is a kind, not a build: "Refrigerated box truck" and "Box truck (refrigerated)" are both Box truck, every time.
   if (sec.key === 'types') {
     const seen = new Set<string>();
     rows = rows.map((r: any) => ({ ...r, label: kindLabel(r.label) })).filter((r: any) => { const k = r.label.toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; });
@@ -1147,7 +1141,7 @@ wizard.post('/apply/:section', async c => {
           const t = w.types.find((x: any) => x.code === r.type || same(x.label, r.type)), type = t?.code;
           if (!type) throw new Error(`Pick a unit type${r.type ? ` (${r.type} is not one yet: add it under Unit types first)` : ''}.`);
           const yard_id = r.yard ? yardId(r.yard) : null;
-          if (r.yard && !yard_id) throw new Error(`No yard called ${r.yard} yet: add it under Yards first.`);
+          if (r.yard && !yard_id) throw new Error(`No location called ${r.yard} yet: add it under Locations first.`);
           // An owner who described the fleet without unit numbers ("3 pickups") still gets the units (2026-12-14, found in
           // the Mac app): each gets the next free number from its type, e.g. PI-1, SS-1, and the note says to change it.
           const unit_no = given || nextUnitNo(String(t.label ?? type), w.units.map((u: any) => String(u.unit_no)));
@@ -1161,7 +1155,7 @@ wizard.post('/apply/:section', async c => {
         const name = str(r.name, 120);
         await step(name || 'Equipment', async () => {
           if (w.assets.some((a: any) => same(a.name, name))) throw new Error(`Already in ${PRODUCT}.`);
-          if (w.yards.some((y: any) => same(y.name, name))) throw new Error('This is already a yard.');
+          if (w.yards.some((y: any) => same(y.name, name))) throw new Error('This is already a location.');
           await call(c, 'POST', '/api/ops/field/assets', { name, kind: ['tool', 'trailer', 'bin', 'lockbox', 'location'].includes(r.kind) ? r.kind : 'tool', notes: str(r.notes, 500) });
           w.assets.push({ name });
         });
@@ -1181,7 +1175,7 @@ wizard.post('/apply/:section', async c => {
         await step(name || 'Person', async () => {
           if (w.people.some((p: any) => same(p.name, name))) throw new Error(`Already in ${PRODUCT}.`);
           const yard_id = r.yard ? yardId(r.yard) : null;
-          if (r.yard && !yard_id) throw new Error(`No yard called ${r.yard} yet: add it under Yards first.`);
+          if (r.yard && !yard_id) throw new Error(`No location called ${r.yard} yet: add it under Locations first.`);
           const p = await call(c, 'POST', '/api/ops/people', { name, position: str(r.position, 80), phone: str(r.phone, 30), email: str(r.email, 120), licence_class: num(r.licence_class), air_brake: !!r.air_brake, yard_id });
           w.people.push({ name });
           const tk = (Array.isArray(r.tickets) ? r.tickets : []).filter((x: any) => str(x?.name));

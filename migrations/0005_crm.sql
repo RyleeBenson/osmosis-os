@@ -1,15 +1,15 @@
--- CRM: the sales pipeline (prospects from AER activity through to won work) and every sales touch.
+-- CRM: the sales pipeline (prospects through to won work) and every sales touch.
 CREATE TABLE opportunities (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   customer_id TEXT,                         -- set once they're a customer
-  operator_key TEXT NOT NULL DEFAULT '',    -- AER licensee name: links licences, spuds, facilities
+  operator_key TEXT NOT NULL DEFAULT '',    -- a second name the customer goes by
   stage TEXT NOT NULL DEFAULT 'prospect',   -- prospect | contacted | meeting | quoted | won | lost
   value REAL,                               -- estimated annual or job value ($)
   owner TEXT NOT NULL DEFAULT '',           -- salesperson
   next_step TEXT NOT NULL DEFAULT '',
   next_date TEXT,
-  source TEXT NOT NULL DEFAULT 'manual',    -- aer | manual | portal | referral
+  source TEXT NOT NULL DEFAULT 'manual',    -- manual | portal | referral
   lost_reason TEXT NOT NULL DEFAULT '',
   notes TEXT NOT NULL DEFAULT '',
   sample INTEGER NOT NULL DEFAULT 0,

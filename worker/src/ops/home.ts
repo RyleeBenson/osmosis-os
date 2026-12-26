@@ -59,7 +59,7 @@ export async function homeNumbers(t: Tenant) {
   ]);
   const powered = new Set(types.filter(x => x.powered).map(x => x.code));
   const pUnits = units.filter(u => powered.has(u.type));
-  // What each unit is (Car, Pickup, Vac truck): the brief called a company's only car "the only vehicle".
+  // What each unit is (Car, Pickup, Van): the brief called a company's only car "the only vehicle".
   const kindOf = (u: any) => String(types.find(x => x.code === u.type)?.label ?? u.type ?? '');
   const rate = new Map(units.map(u => [u.id, u.day_rate ?? 0]));
 
@@ -108,13 +108,13 @@ export async function homeNumbers(t: Tenant) {
       // Jobs still booked on it today or tomorrow: each needs a replacement vehicle.
       needs: u.status === 'active' ? [] : bookings.filter(b => b.unit_id === u.id && b.end_at > today + 'T00:00' && b.start_at < addDays(today, 2) + 'T00:00').map(b => ({ job: jobs.find(j => j.id === b.job_id), date: b.start_at.slice(0, 10) })).filter(x => x.job && !['complete', 'ticketed', 'invoiced'].includes(x.job.status)).map(x => ({ number: x.job.number as string, date: x.date })) })) },
     utilization: { past7: Math.round(sumHours(past, pBook) / cap(7) * 100), next7: Math.round(sumHours(next, pBook) / cap(7) * 100), quietest: perUnit.slice(0, 3), busiest: perUnit.slice(-3).reverse() },
-    revenue: { past7: est(past), next7: est(next), fieldcap30: tickets?.total ?? 0, fieldcapTickets: tickets?.n ?? 0, topCustomers: [...byCustomer.values()].sort((a, b) => b.value - a.value).slice(0, 5).map(c => ({ ...c, value: Math.round(c.value) })) },
+    revenue: { past7: est(past), next7: est(next), imported30: tickets?.total ?? 0, importedTickets: tickets?.n ?? 0, topCustomers: [...byCustomer.values()].sort((a, b) => b.value - a.value).slice(0, 5).map(c => ({ ...c, value: Math.round(c.value) })) },
     jobs: { thisWeek: jobs.filter(j => j.req_date >= today).length, done7: jobs.filter(j => j.req_date < today && ['complete', 'ticketed', 'invoiced'].includes(j.status)).length, notTicketed: jobs.filter(j => j.req_date < today && j.status === 'complete').length, today: jobs.filter(j => j.req_date === today).length },
     atRisk: atRisk.slice(0, 8),
     compliance: { expired: expired.map(c => ({ person: c.person, person_id: c.person_id, name: c.name, date: c.expires })), expiring: expiring.sort((a, b) => a.expires.localeCompare(b.expires)).slice(0, 6).map(c => ({ person: c.person, person_id: c.person_id, name: c.name, date: c.expires })), cvip, service, documents: await docFacts(t) },
     people: { active: people?.n ?? 0, off: off.map(o => ({ id: o.person_id, name: o.name, reason: o.reason })) },
     sales: { openValue: open.reduce((n, o) => n + (o.value ?? 0), 0), open: open.length, wonMonth: opps.filter(o => o.stage === 'won' && (o.closed_at ?? '') >= month).reduce((n, o) => n + (o.value ?? 0), 0), overdue: open.filter(o => o.next_date && o.next_date < today).length },
-    // "Work order FT-10020 started" was written in the oilfield's words; a heating company reads "Work order".
+    // "Work order FT-10020 started" is stored in the standard words; people read the company's own.
     recent: (await withEventLinks(db, events)).map((e: any) => ({ ...e, title: relabel(vocab(t.settings), String(e.title ?? '')) })),
     inbox: { open: mail.length, urgent: mail.filter(m => m.urgency === 'urgent').map(m => ({ id: m.id, subject: m.subject, from: m.from_name, action: m.action })), needsReply: mail.filter(m => m.needs_reply).length, requests: mail.filter(m => ['request', 'quote'].includes(m.category)).length },
     billing: await billingFacts(db, today).catch(() => null),

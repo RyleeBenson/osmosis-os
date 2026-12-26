@@ -91,7 +91,7 @@ import { accounts, seedSampleAccounts, clearSampleAccounts, localNow as localNow
 import { tidyOnSign } from './quotesign';
 import { quotes, portalQuotes, seedSampleQuotes, clearSampleQuotes } from './quotes';
 import { live, KEEP_CHOICES } from './live';
-import { fieldcap } from './fieldcap';
+import { workImport } from './workimport';
 import { reports, seedSampleReports, clearSampleReports } from './reports';
 import { seedSampleFinance, clearSampleFinance } from './finance-sample';
 import { itemsFor, needsPretrip, prefill, unitRow, cleanItems, checkedToday } from './pretrip';
@@ -130,7 +130,7 @@ ops.use('*', async (c, next) => {
   const path = c.req.path.replace(/^\/api\/ops/, '');
   if (t.role === 'customer' && !(path === '/meta' || path === '/ai-policy/me' || path.startsWith('/portal'))) return c.json({ error: 'Not available in the customer portal.' }, 403);
   // The job list is open to staff for reading: the route gives them the jobs they are booked on and no others.
-  if (isCrew(t.role) && !(path === '/jobs' && c.req.method === 'GET') && /^\/(customers|import|admin|members|people$|jobs$|crm|connect|home|test-accounts|finance|fieldcap|reports|accounts|quotes)/.test(path)) return c.json({ error: 'Not available for field staff.' }, 403);
+  if (isCrew(t.role) && !(path === '/jobs' && c.req.method === 'GET') && /^\/(customers|import|admin|members|people$|jobs$|crm|connect|home|test-accounts|finance|work-import|reports|accounts|quotes)/.test(path)) return c.json({ error: 'Not available for field staff.' }, 403);
   if (path.startsWith('/portal') && t.role !== 'customer') return c.json({ error: 'The portal is for customers. Owners can preview it with View as → Customer.' }, 403);
   await next();
 });
@@ -204,7 +204,7 @@ ops.route('/finance', finance);
 ops.route('/accounts', accounts);
 ops.route('/quotes', quotes);
 ops.route('/portal/quotes', portalQuotes);
-ops.route('/fieldcap', fieldcap);
+ops.route('/work-import', workImport);
 ops.route('/reports', reports);
 ops.route('/alerts', alerts);
 ops.route('/pages', pages);
@@ -238,7 +238,7 @@ const T = (c: Context<Ctx>) => c.get('tenant');
 const id = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 const nowIso = () => new Date().toISOString();
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** A vehicle drives itself; a light tower or trailer is equipment. The company's own unit types decide. */
+/** A vehicle drives itself; a trailer is equipment. The company's own unit types decide. */
 const kindOf = (types: any[], type: string) => Number(types.find(x => x.code === type)?.powered ?? 1) ? 'truck' : 'equipment';
 const str = typed;
 const numOrNull = (v: unknown) => v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v);
@@ -338,8 +338,7 @@ ops.get('/board', async c => {
     if (u.cvip_expiry && u.cvip_expiry >= date && u.cvip_expiry <= addDays(date, t.settings.expiryWarnDays)) warns.push(`inspection ${u.cvip_expiry}`);
     return { id: u.id, unit_no: u.unit_no, type: u.type, unit_kind: kindOf(types, u.type), yard_id: u.yard_id, yard: u.yard, make: u.make, model: u.model, status: u.status, status_note: u.status_note, sample: u.sample, blocks, warns, hours: bookings.filter(b => b.unit_id === u.id && b.kind === 'job').reduce((n, b) => n + hoursOnDay(b.start_at, b.end_at, date), 0) };
   }).sort((a, b) => (typeSort.get(a.type) ?? 99) - (typeSort.get(b.type) ?? 99) || a.unit_no.localeCompare(b.unit_no, 'en', { numeric: true }));
-  // A helper rides on any unit, so they need the certificates every powered unit type asks for (the company's own rules,
-  // not a fixed oilfield list).
+  // A helper rides on any unit, so they need the certificates every powered unit type asks for (the company's own rules).
   const ticketLists = types.filter(x => x.powered).map(x => { try { return JSON.parse(x.tickets || '[]') as string[]; } catch { return []; } });
   const swamperTickets = JSON.stringify(ticketLists.length ? ticketLists.reduce((a, l) => a.filter(x => l.includes(x))) : []);
   const outPeople = people.map(p => {
@@ -1448,7 +1447,7 @@ async function buildImport(t: Tenant, kind: 'units' | 'people', b: { csv?: strin
     const rec: any = { name, position: get(r, 'position'), yard_id: y.id, phone: get(r, 'phone'), email: get(r, 'email').toLowerCase(), licence_class: cls, air_brake: air ? 1 : 0, licence_expiry: parseDate(get(r, 'licence_expiry')), certs };
     if (!name) errors.push('No name');
     if (lic && !cls) warns.push(`Licence "${lic}" not understood`);
-    if (!lic) warns.push((words ?? vocab(t.settings)).oil ? 'No licence class: they can only be booked as a helper' : "No driver's licence class: they can only go out as a helper");
+    if (!lic) warns.push("No driver's licence class: they can only go out as a helper");
     const today = localToday(t.company.timezone);
     for (const c of certs.filter(c => c.expires && c.expires < today)) warns.push(`${c.name} expired ${c.expires}`);
     return { line: i + first, rec, errors, warns };
@@ -1459,7 +1458,7 @@ async function buildImport(t: Tenant, kind: 'units' | 'people', b: { csv?: strin
   for (const r of rows) (r as any).exists = kind === 'units' ? existing.has(r.rec.unit_no) : existing.has(String(r.rec.name).toLowerCase());
   const v = words ?? vocab(t.settings);
   // Column names in the company's words: a heating company's staff list has a shop, a driver's licence and certificates.
-  const fields = v.oil ? FIELDS[kind] : FIELDS[kind].map((f: any) => ({ ...f, label: f.key === 'yard' ? capWord(v.yard) : f.key === 'licence' ? v.licence : f.key === 'cvip_expiry' ? 'Inspection expiry' : f.key === 'tickets' ? 'Certificates (list)' : f.label }));
+  const fields = FIELDS[kind].map((f: any) => ({ ...f, label: f.key === 'yard' ? capWord(v.yard) : f.key === 'licence' ? v.licence : f.key === 'cvip_expiry' ? 'Inspection expiry' : f.key === 'tickets' ? 'Certificates (list)' : f.label }));
   return { headers, map, tickets: tix, fields, rows, newTypes: [...newTypes].map(([code, label]) => ({ code, label })), newYards: [...newYards].map(([id, name]) => ({ id, name })), sampleRows: body.slice(0, 3) };
 }
 
@@ -1537,18 +1536,14 @@ ops.post('/import/commit', async c => {
 
 ops.get('/import/template/:kind', async c => {
   const kind = c.req.param('kind'), t0 = T(c), v = t0 ? await setupVocab(c.env, t0) : vocab(undefined);
-  // Outside the oilfield the example rows are a service van and a tech, with the certificates most trades keep.
-  const csv = !v.oil && kind === 'people'
+  // The example rows are a service van and a tech, with the certificates most trades keep.
+  const csv = kind === 'people'
     ? `Name,Position,${capWord(v.yard)},Phone,Email,Driver's licence class,Licence expiry,First Aid expiry,WHMIS expiry,Working at Heights expiry\nJane Doe,Service technician,Main ${v.yard},902-555-0100,,5,2029-04-30,2027-02-15,2028-01-10,2027-09-01\n`
-    : !v.oil && kind !== 'customers'
+    : kind === 'units'
     ? `Unit #,Type,Make,Model,Year,VIN,Plate,${capWord(v.yard)},Status,Registration expiry,Inspection expiry,Odometer km,Next service,Notes\nV-12,Service ${v.vehicle},Ford,Transit 250,2023,,,Main ${v.yard},Active,2027-03-31,2027-05-15,64000,2027-01-20,\n`
-    : kind === 'customers'
-    ? !t0 || countryOf(t0.company.timezone) === 'CA' ? 'Customer name,Contact name,Job title,Phone,Email,Billing email,Site name,Address,City,Province,Postal code,Notes\nBirchwood Condos,Jane Doe,Property manager,902-555-0100,jane@birchwood.example,ap@birchwood.example,Building A,1200 Example Street,Halifax,NS,B3H 0A0,Gate code at the office\n'
+    : !t0 || countryOf(t0.company.timezone) === 'CA' ? 'Customer name,Contact name,Job title,Phone,Email,Billing email,Site name,Address,City,Province,Postal code,Notes\nBirchwood Condos,Jane Doe,Property manager,902-555-0100,jane@birchwood.example,ap@birchwood.example,Building A,1200 Example Street,Halifax,NS,B3H 0A0,Gate code at the office\n'
       : countryOf(t0.company.timezone) === 'US' ? 'Customer name,Contact name,Job title,Phone,Email,Billing email,Site name,Address,City,State,ZIP code,Notes\nBirchwood Condos,Jane Doe,Property manager,415-555-0100,jane@birchwood.example,ap@birchwood.example,Building A,1200 Example Street,Springfield,IL,62701,Gate code at the office\n'
-      : `Customer name,Contact name,Job title,Phone,Email,Billing email,Site name,Address,City,Region,Postal code,Country,Notes\nBirchwood Flats,Jane Doe,Property manager,,jane@birchwood.example,ap@birchwood.example,Building A,1 Example Street,Example Town,,,${countryName(countryOf(t0.company.timezone)).replace(/,/g, '')},Gate code at the office\n`
-    : kind === 'people'
-    ? 'Name,Position,Location,Phone,Email,Licence class,Air brake,Licence expiry,H2S Alive expiry,First Aid expiry,TDG expiry,WHMIS expiry,Ground Disturbance 201 expiry\nJane Doe,Vac operator,Drayton Valley,902-555-0100,,3,Y,2029-04-30,2027-06-01,2027-02-15,2028-01-10,2026-12-31,\n'
-    : 'Unit #,Type,Make,Model,Year,VIN,Plate,Location,Status,Registration expiry,inspection expiry,Odometer km,Engine hours,Next service,Capacity,Notes\nV-110,Vac truck,Kenworth,T880,2023,,,Drayton Valley,Active,2027-03-31,2027-05-15,182000,6100,2027-01-20,16 m³,\n';
+      : `Customer name,Contact name,Job title,Phone,Email,Billing email,Site name,Address,City,Region,Postal code,Country,Notes\nBirchwood Flats,Jane Doe,Property manager,,jane@birchwood.example,ap@birchwood.example,Building A,1 Example Street,Example Town,,,${countryName(countryOf(t0.company.timezone)).replace(/,/g, '')},Gate code at the office\n`;
   return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${kind === 'customers' ? 'customer' : kind === 'people' ? 'crew' : 'fleet'}-template.csv"` } });
 });
 

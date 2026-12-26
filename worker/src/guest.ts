@@ -13,7 +13,7 @@ import { guestCompany } from './ops/guestco';
 type Ctx = Context<{ Bindings: Env; Variables: any }>;
 export const GUEST_ROLES = ['owner', 'dispatcher', 'office', 'sales', 'field', 'customer'] as const;
 export type GuestRole = typeof GUEST_ROLES[number];
-const NAMES: Record<GuestRole, string> = { owner: 'Guest (owner)', dispatcher: 'Guest (dispatcher)', office: 'Guest (office)', sales: 'Guest (sales)', field: 'Guest (crew)', customer: 'Guest (customer)' };
+const NAMES: Record<GuestRole, string> = { owner: 'Guest (owner)', dispatcher: 'Guest (scheduler)', office: 'Guest (office)', sales: 'Guest (sales)', field: 'Guest (crew)', customer: 'Guest (customer)' };
 const HOURS = 4;
 export const READ_ONLY = 'This is a read-only demo of a made-up company, so nothing is saved. Sign in to change things: on a new server the first person to sign in owns this company, and anyone can name a workspace of their own';
 

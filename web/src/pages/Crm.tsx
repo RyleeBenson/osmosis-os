@@ -1,4 +1,4 @@
-// CRM: the pipeline board, who to call (ranked from AER activity near the locations), logged sales touches,
+// CRM: the pipeline board, who to call (ranked from your own records), logged sales touches,
 // and the AI-written weekly sales report.
 import { sym } from '../../../worker/src/ops/currency';
 import { EditedMark } from '../history';
@@ -123,7 +123,7 @@ function Report() {
       <div className="sheet">
         <div className="sheet-h"><h2>This week{r ? ` · ${r.numbers.from} to ${r.numbers.to}` : ''}</h2><div className="row"><button className="btn ghost sm" onClick={write} disabled={!!busy}>{busy === 'write' ? 'Writing…' : 'Rewrite'}</button><button className="btn sm" onClick={email} disabled={!!busy}>{busy === 'email' ? 'Sending…' : 'Email it to me'}</button></div></div>
         <div className="sheet-b" style={{ fontSize: 14.5, lineHeight: 1.55 }}>{!r ? <Skeleton rows={8} /> : md(r.text)}</div>
-        {r && <div className="sheet-b tiny mute" style={{ borderTop: '1px solid var(--rule-2)' }}>Written by AI (GPT-6 Luna, Claude Haiku if busy) from the pipeline, sales log, jobs and AER records only. Numbers on the right are the source.</div>}
+        {r && <div className="sheet-b tiny mute" style={{ borderTop: '1px solid var(--rule-2)' }}>Written by AI (GPT-6 Luna, Claude Haiku if busy) from the pipeline, sales log, and jobs only. Numbers on the right are the source.</div>}
       </div>
       <div className="stack" style={{ gap: 14 }}>
         {can(meta, 'admin') && <div className="sheet sheet-b small"><label className="row"><input type="checkbox" checked={!!(meta as any)?.settings.weeklySales} onChange={e => auto(e.target.checked)} /><span><b>Send automatically every Monday 7 AM</b> to owners and sales (email + phone).</span></label></div>}
@@ -145,7 +145,7 @@ function OppPanel({ opp, onClose, onSaved }: { opp: any; onClose: () => void; on
     <>
       <div className="panel-back" onClick={onClose} />
       <div className="panel">
-        <div className="panel-h"><div><div className="eyebrow">{STAGE[opp.stage]?.label} · {opp.source === 'aer' ? 'found from AER activity' : opp.source}</div><div className="row wrap" style={{ gap: 8 }}><h2>{opp.name}</h2><EditedMark tbl="opportunities" id={opp.id} bump={opp.updated_at} current={opp} /></div>{opp.customer_id && <Link to={`/customers/${opp.customer_id}`} className="small">Open customer</Link>}</div><button className="x" onClick={onClose}>×</button></div>
+        <div className="panel-h"><div><div className="eyebrow">{STAGE[opp.stage]?.label} · {opp.source}</div><div className="row wrap" style={{ gap: 8 }}><h2>{opp.name}</h2><EditedMark tbl="opportunities" id={opp.id} bump={opp.updated_at} current={opp} /></div>{opp.customer_id && <Link to={`/customers/${opp.customer_id}`} className="small">Open customer</Link>}</div><button className="x" onClick={onClose}>×</button></div>
         <div className="panel-b">
           <div className="two"><div className="field"><label>Name</label><input className="input" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></div><div className="field"><label>Est. value ({sym().trim()})</label><input className="input" type="number" value={f.value} onChange={e => setF({ ...f, value: e.target.value })} /></div></div>
           <div className="field"><label>Owner</label><input className="input" value={f.owner} onChange={e => setF({ ...f, owner: e.target.value })} /></div>

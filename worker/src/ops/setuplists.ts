@@ -20,7 +20,7 @@ const numeric = (s: string) => { const n = Number(noSigns(s)); return s.trim() &
 const PRIVATE = /\bsin\b|\bssn\b|social ins|social sec|bank|transit|\baccount\b|birth|\bdob\b|health|medical|emergency|next of kin|\bwage|salary|\bpay\b|payroll|\brate\b|home address|street|password|\bpin\b/i;
 const norm = (h: string) => h.toLowerCase().replace(/[_*]+/g, ' ').replace(/\s+/g, ' ').trim();
 /** Towed or stationary things are equipment in Ops, never units. */
-const TOWED = /\btrailer|\bgenerator|\bgen-?set|\bheater|light (tower|plant)|\bpump\b|\btank\b|\bwelder\b|compressor|attachment|\bbucket\b/i, DRIVEN = /truck|tractor|\bvan\b|pick-?up|hydro-?vac/i;
+const TOWED = /\btrailer|\bgenerator|\bgen-?set|\bheater|\bpump\b|\btank\b|\bwelder\b|compressor|attachment|\bbucket\b/i, DRIVEN = /truck|tractor|\bvan\b|pick-?up/i;
 
 /** Which list a sheet is, going only by its column names. Null: not one of these, so the model reads it. */
 function partOf(headers: string[]): ListPart | null {
@@ -195,7 +195,7 @@ export function matchType(raw: unknown, types: { code: string; label: string }[]
   return types.some(t => t.code === guess) ? guess : null;
 }
 /** A drafted unit's type. The model picks from the list and also gives the kind in the notes' words; when the two are
- *  different things (a vac truck filed under Tank because no vac type was listed), the notes' words win. */
+ *  different things (a box truck filed under Van because no truck type was listed), the notes' words win. */
 export function unitType(type: unknown, kind: unknown, types: { code: string; label: string }[], drafted: string[], short: (v: unknown) => string): string | null {
   const k = key(short(kind)), named = k && (types.find(t => key(t.label) === k || key(t.code) === k)?.code ?? drafted.find(x => key(x) === k));
   if (named) return named;

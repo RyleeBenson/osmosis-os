@@ -33,7 +33,7 @@ export default function Book({ slug }: { slug: string }) {
     </div></div>
   </div></div>;
   // Vehicles first, supplies last; anything else the company named in between, A to Z.
-  const ORDER = ['Vehicles', 'Trucks', 'Trailers', 'Tanks', 'Equipment', 'Tools'];
+  const ORDER = ['Vehicles', 'Trucks', 'Trailers', 'Equipment', 'Tools'];
   const rank = (c: string) => c === 'Supplies' ? 99 : c === 'Other' ? 98 : ORDER.includes(c) ? ORDER.indexOf(c) : 50;
   const cats = ([...new Set(d.items.map((i: any) => i.category))] as string[]).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   const days = Math.round((Date.parse(end + 'T12:00:00Z') - Date.parse(start + 'T12:00:00Z')) / 86400_000) + 1;
@@ -65,7 +65,7 @@ export default function Book({ slug }: { slug: string }) {
               {open !== i.id && ((i.available ?? i.in_stock)?.ok !== false
                 ? <button className="btn sm" style={{ marginTop: 10 }} onClick={() => setOpen(i.id)}>{i.rent ? 'Ask for this' : 'Ask to buy'}</button>
                 : <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => setOpen(i.id)}>Ask about other dates</button>)}
-              {open === i.id && <RequestForm oil={!!d?.oil} slug={slug} item={i} start={start} end={end} today={d.today} onCancel={() => setOpen('')} onDone={setDone} />}
+              {open === i.id && <RequestForm slug={slug} item={i} start={start} end={end} today={d.today} onCancel={() => setOpen('')} onDone={setDone} />}
             </div>
           </div>)}</div>
         </section>)}
@@ -75,7 +75,7 @@ export default function Book({ slug }: { slug: string }) {
   );
 }
 
-function RequestForm({ slug, item, start, end, today, onCancel, onDone, oil }: { oil?: boolean; slug: string; item: any; start: string; end: string; today: string; onCancel: () => void; onDone: (x: any) => void }) {
+function RequestForm({ slug, item, start, end, today, onCancel, onDone }: { slug: string; item: any; start: string; end: string; today: string; onCancel: () => void; onDone: (x: any) => void }) {
   const [f, setF] = useState<any>({ kind: item.rent ? 'rent' : 'buy', qty: 1, start_date: start, end_date: end, handoff: 'pickup', place: '', contact_name: '', contact_company: '', contact_phone: '', contact_email: '', message: '', website: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');

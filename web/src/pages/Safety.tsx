@@ -12,7 +12,7 @@ import { SignaturePad } from './Tickets';
 
 const TONE: Record<string, string> = { submitted: 'amber', reviewed: 'green', open: 'red', investigating: 'amber', closed: 'green' };
 const STATUS: Record<string, string> = { submitted: 'Signed, not reviewed', reviewed: 'Reviewed', open: 'Open', investigating: 'Fix in progress', closed: 'Closed' };
-const KIND: Record<string, string> = { flha: 'Hazard assessment', tailgate: 'Safety meeting', near_miss: 'Near miss', incident: 'Incident' };
+const KIND: Record<string, string> = { flha: 'Safety check', tailgate: 'Safety meeting', near_miss: 'Near miss', incident: 'Incident' };
 const SEV: Record<string, string> = { first_aid: 'First aid', medical_aid: 'Medical aid', lost_time: 'Lost time', property: 'Property or equipment damage', spill: 'Spill or release', vehicle: 'Vehicle incident' };
 const t12 = (iso: string) => iso ? new Date(iso).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }) : '';
 const mins = (ms: number) => { const m = Math.round(Math.abs(ms) / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim(); };
@@ -139,13 +139,12 @@ export function JourneyBoard({ compact }: { compact?: boolean }) {
 }
 
 // ---------------- the safety page ----------------
-const TABS_OIL: [string, string][] = [['journeys', 'Journeys'], ['flha', 'Hazard assessments'], ['tailgate', 'Tailgates'], ['reports', 'Near misses and incidents'], ['actions', 'Corrective actions']];
+const TABS: [string, string][] = [['journeys', 'Check-ins'], ['flha', 'Safety checks'], ['tailgate', 'Toolbox talks'], ['reports', 'Near misses and incidents'], ['actions', 'Corrective actions']];
 /** The tabs in the company's words. */
-const tabs = (): [string, string][] => vw().oil ? TABS_OIL : TABS_OIL.map(([k, l]) => [k, k === 'journeys' ? 'Check-ins' : k === 'flha' ? 'Safety checks' : k === 'tailgate' ? 'Toolbox talks' : l]);
 export default function Safety({ tab: initial }: { tab?: string }) {
   const { meta } = useMeta(); const { go } = useRoute();
   const review = can(meta, 'safety.review');
-  const [tab, setTab] = useState(initial && TABS_OIL.some(x => x[0] === initial) ? initial : review ? 'journeys' : 'flha');
+  const [tab, setTab] = useState(initial && TABS.some(x => x[0] === initial) ? initial : review ? 'journeys' : 'flha');
   const [forms, setForms] = useState<any[] | null>(null); const [f, setF] = useState<any>(null);
   useEffect(() => { api('/api/ops/safety').then(r => setForms(r.forms)).catch(e => toastErr(e.message)); if (review) api('/api/ops/safety/facts').then(setF).catch(() => {}); }, [review]);
   useEffect(() => { history.replaceState(null, '', tab === (review ? 'journeys' : 'flha') ? '/safety' : `/safety/${tab}`); }, [tab]);
@@ -169,7 +168,7 @@ export default function Safety({ tab: initial }: { tab?: string }) {
           <div className="sheet stat"><div className="eyebrow">Days since a recordable</div><div className="v">{f.daysSinceRecordable ?? '—'}</div><div className="d">{f.daysSinceRecordable == null ? 'No medical aid or lost time on file' : 'medical aid or lost time'}</div></div>
         </div>
       )}
-      <div className="filters"><div className="seg">{tabs().filter(([k]) => review || !['journeys', 'actions'].includes(k)).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div></div>
+      <div className="filters"><div className="seg">{TABS.filter(([k]) => review || !['journeys', 'actions'].includes(k)).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div></div>
       {tab === 'journeys' && <div className="sheet scroll-x"><div className="sheet-h"><div><h2>Check-ins today</h2><div className="tiny mute">Check-in every 2 hours on site. A missed check-in reminds the driver, then alerts the office and #safety 15 minutes later.</div></div></div><JourneyBoard /></div>}
       {tab === 'flha' && review && f?.missingFlha.length > 0 && (
         <div className="sheet" style={{ marginBottom: 14 }}>
@@ -264,7 +263,7 @@ export function NewFlha({ bookingId }: { bookingId: string }) {
   return (
     <div className="flha">
       {!navigator.onLine && <div className="banner offline"><span>No signal. Fill it in and sign; it uploads when you’re back in range.</span></div>}
-      <div className="head"><div><div className="eyebrow">Field-level hazard assessment</div><h1>{x.number} · {x.customer}</h1><p className="mono">{[x.lsd, x.site_name, x.unit_no].filter(Boolean).join(' · ')}</p></div></div>
+      <div className="head"><div><div className="eyebrow">Safety check before work</div><h1>{x.number} · {x.customer}</h1><p className="mono">{[x.lsd, x.site_name, x.unit_no].filter(Boolean).join(' · ')}</p></div></div>
       {x.last && <div className="banner note"><span>Last time at this site: {x.last.number} on {short(x.last.form_date)}.</span><span className="sp" /><button className="btn ghost sm" onClick={() => { setHz(x.last.hazards); if (x.last.data.muster) setMuster(x.last.data.muster); if (x.last.data.hospital) setHospital(x.last.data.hospital); toast('Copied the hazards and plan from last time. Check them against today.'); }}>Start from it</button></div>}
       <div className="sheet"><div className="sheet-h"><h2>1. The job</h2></div><div className="sheet-b stack">
         <div className="field"><label>Task and steps</label><textarea className="input" rows={2} value={task} onChange={e => setTask(e.target.value)} placeholder="e.g. Suck out the flare knockout, haul to disposal" /></div>
@@ -292,7 +291,7 @@ export function NewFlha({ bookingId }: { bookingId: string }) {
       </div></div>
       <div className="sheet"><div className="sheet-h"><h2>5. Photos</h2><span className="tiny mute">optional: the site, the hazard, the permit</span></div><div className="sheet-b"><div className="row" style={{ flexWrap: 'wrap' }}>{photos.map((p, i) => <img key={i} src={p} alt="" className="thumb" onClick={() => setPhotos(photos.filter((_, j) => j !== i))} />)}<label className="btn ghost sm">Add photo<input type="file" accept="image/*" capture="environment" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) setPhotos([...photos, await shrink(f)].slice(0, 40)); }} /></label></div></div></div>
       <div className="sheet"><div className="sheet-h"><div><h2>6. Staff signs</h2><div className="tiny mute">Pass the phone around. Everyone working on this job signs.</div></div><span className={`pill ${signed === crew.length && crew.length ? 'green' : 'amber'}`}>{signed} of {crew.length}</span></div><div className="sheet-b"><CrewSign crew={crew} setCrew={setCrew} /></div></div>
-      <div className="flha-f"><button className="btn ghost" onClick={() => history.back()}>Cancel</button><span className="sp" /><button className="btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : `Submit hazard assessment`}</button></div>
+      <div className="flha-f"><button className="btn ghost" onClick={() => history.back()}>Cancel</button><span className="sp" /><button className="btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : `Submit safety check`}</button></div>
     </div>
   );
 }
@@ -318,7 +317,7 @@ export function NewReport({ kind }: { kind: string }) {
   }
   return (
     <div className="flha">
-      <div className="head"><div><div className="eyebrow">{vw().oil ? KIND[kind] : kind === 'tailgate' ? 'Toolbox talk' : kind === 'flha' ? 'Safety check' : KIND[kind]}</div><h1>{kind === 'near_miss' ? 'Something almost went wrong' : kind === 'incident' ? 'Report an incident' : 'Toolbox talk'}</h1><p>{kind === 'near_miss' ? 'Nobody got hurt, but it could have gone differently. Reporting it is how the next one gets prevented.' : kind === 'incident' ? 'Someone was hurt, equipment was damaged, or something spilled. Get the facts down while they’re fresh. Call 911 first if anyone needs it.' : 'Topic, what was said, and who was there.'}</p></div></div>
+      <div className="head"><div><div className="eyebrow">{kind === 'tailgate' ? 'Toolbox talk' : kind === 'flha' ? 'Safety check' : KIND[kind]}</div><h1>{kind === 'near_miss' ? 'Something almost went wrong' : kind === 'incident' ? 'Report an incident' : 'Toolbox talk'}</h1><p>{kind === 'near_miss' ? 'Nobody got hurt, but it could have gone differently. Reporting it is how the next one gets prevented.' : kind === 'incident' ? 'Someone was hurt, equipment was damaged, or something spilled. Get the facts down while they’re fresh. Call 911 first if anyone needs it.' : 'Topic, what was said, and who was there.'}</p></div></div>
       <div className="sheet"><div className="sheet-b stack">
         {kind === 'tailgate' ? <>
           <div className="field"><label>Topic</label><input className="input" value={d.topic} onChange={e => set('topic', e.target.value)} list="sf-topics" placeholder={`e.g. ${tp.topics[0] ?? ''}`} /><datalist id="sf-topics">{tp.topics.map((x: string) => <option key={x} value={x} />)}</datalist></div>
@@ -335,9 +334,9 @@ export function NewReport({ kind }: { kind: string }) {
           {kind === 'incident' && <>
             <div className="field"><label>People involved or hurt</label><input className="input" value={d.people} onChange={e => set('people', e.target.value)} /></div>
             {['first_aid', 'medical_aid', 'lost_time'].includes(severity) && <div className="grid g2" style={{ gap: 10 }}><div className="field"><label>Injury</label><input className="input" value={d.injury} onChange={e => set('injury', e.target.value)} /></div><div className="field"><label>Treatment</label><input className="input" value={d.treatment} onChange={e => set('treatment', e.target.value)} placeholder="First aid on site, clinic, hospital" /></div></div>}
-            {severity === 'spill' && <div className="grid g2" style={{ gap: 10 }}><div className="field"><label>Substance</label><input className="input" value={d.spill_substance} onChange={e => set('spill_substance', e.target.value)} placeholder={vw().oil ? 'Produced water, crude, emulsion' : 'Diesel, cleaner, paint'} /></div><div className="field"><label>Roughly how much</label><input className="input" value={d.spill_volume} onChange={e => set('spill_volume', e.target.value)} placeholder="e.g. 20 litres" /></div></div>}
-            {severity === 'spill' && <div className="cf warn"><i>!</i>{vw().oil ? 'Tell the operator right away. Releases on a licensed site may have to be reported to the AER; the operator usually files it.' : 'Tell the customer and the office right away. Some spills have to be reported to the authorities where you are.'}</div>}
-            <div className="field"><label>{vw().oil ? 'Operator / customer told?' : 'Customer told?'}</label><div className="chips">{yn.slice(0, 2).map(v => <button key={v} className={`chip ${d.operator_told === v ? 'on' : ''}`} onClick={() => set('operator_told', v)}>{YNL[v]}</button>)}</div></div>
+            {severity === 'spill' && <div className="grid g2" style={{ gap: 10 }}><div className="field"><label>Substance</label><input className="input" value={d.spill_substance} onChange={e => set('spill_substance', e.target.value)} placeholder="Diesel, cleaner, paint" /></div><div className="field"><label>Roughly how much</label><input className="input" value={d.spill_volume} onChange={e => set('spill_volume', e.target.value)} placeholder="e.g. 20 litres" /></div></div>}
+            {severity === 'spill' && <div className="cf warn"><i>!</i>Tell the customer and the office right away. Some spills have to be reported to the authorities where you are.</div>}
+            <div className="field"><label>Customer told?</label><div className="chips">{yn.slice(0, 2).map(v => <button key={v} className={`chip ${d.operator_told === v ? 'on' : ''}`} onClick={() => set('operator_told', v)}>{YNL[v]}</button>)}</div></div>
           </>}
           <div className="field"><label>What you did right away</label><input className="input" value={d.immediate} onChange={e => set('immediate', e.target.value)} placeholder="Stopped work, first aid, cleaned up" /></div>
           <div className="field"><label>How do we stop it happening again?</label><input className="input" value={d.fix} onChange={e => set('fix', e.target.value)} placeholder="Your idea counts" /></div>

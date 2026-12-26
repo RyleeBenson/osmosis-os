@@ -303,7 +303,7 @@ accounts.post('/health/:id/next', async c => {
   try {
     const r = await claude(c.env, newMeter(), 'sr-haiku', {
       max_tokens: 800, thinking: { type: 'disabled' },
-      system: `You suggest the single best next sales step for an account of ${companyContext(t.company.name, t.settings)}. Use ONLY the JSON facts. Return ONLY JSON: {"action": "<one imperative sentence, at most 25 words, naming the contact if one fits>", "why": "<one or two sentences with the facts behind it, each fact followed by its [S#] ref>", "contact_id": "<id from contacts or null>", "due_in_days": <0-14>}. Never invent people, numbers or wells. Never guess pronouns from names.${taxNote(await companyTax(t))}`,
+      system: `You suggest the single best next sales step for an account of ${companyContext(t.company.name, t.settings)}. Use ONLY the JSON facts. Return ONLY JSON: {"action": "<one imperative sentence, at most 25 words, naming the contact if one fits>", "why": "<one or two sentences with the facts behind it, each fact followed by its [S#] ref>", "contact_id": "<id from contacts or null>", "due_in_days": <0-14>}. Never invent people or numbers. Never guess pronouns from names.${taxNote(await companyTax(t))}`,
       messages: [{ role: 'user', content: JSON.stringify(facts) }],
     });
     const text = r.content.filter((x: any) => x.type === 'text').map((x: any) => x.text).join('');

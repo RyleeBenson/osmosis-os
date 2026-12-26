@@ -246,7 +246,7 @@ export async function jobStory(t: Tenant, jobId: string): Promise<{ job: any; en
     out.push({ id: `t${tk.id}`, at: tk.created_at, cat: 'money', kind: 'ticket', title: `Work order ${tk.number} ${tk.status}`, body: `${tk.start_at?.slice(11, 16) ?? ''}–${tk.end_at?.slice(11, 16) ?? ''} on ${tk.work_date}${money || !fieldRole ? ` · ${cash0(tk.total)}` : ''}`, href: `/tickets/${tk.id}` });
     if (tk.signed_at) out.push({ id: `ts${tk.id}`, at: tk.signed_at.length === 16 ? tk.signed_at + ':00.000Z' : tk.signed_at, cat: 'money', kind: 'ticket', title: `${tk.number} signed by ${tk.signed_name || 'the customer'}`, href: `/tickets/${tk.id}` });
   }
-  for (const f of forms) out.push({ id: `s${f.id}`, at: f.created_at, cat: 'safety', kind: 'safety', title: `${f.kind === 'flha' ? 'Hazard assessment' : f.kind === 'incident' ? 'Incident report' : f.kind === 'near_miss' ? 'Near miss' : 'Safety form'} ${f.number}${f.title ? `: ${f.title}` : ''}`, body: f.author ? `by ${f.author}` : undefined, href: `/safety/${f.id}` });
+  for (const f of forms) out.push({ id: `s${f.id}`, at: f.created_at, cat: 'safety', kind: 'safety', title: `${f.kind === 'flha' ? 'Safety check' : f.kind === 'incident' ? 'Incident report' : f.kind === 'near_miss' ? 'Near miss' : 'Safety form'} ${f.number}${f.title ? `: ${f.title}` : ''}`, body: f.author ? `by ${f.author}` : undefined, href: `/safety/${f.id}` });
   for (const j of journeys) {
     if (j.depart_at) out.push({ id: `jd${j.id}`, at: j.depart_at, cat: 'field', kind: 'journey', title: `${j.name} left for site` });
     if (j.arrived_at) out.push({ id: `ja${j.id}`, at: j.arrived_at, cat: 'field', kind: 'journey', title: `${j.name} checked in on site` });

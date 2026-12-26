@@ -15,8 +15,7 @@
 // A view shows only what each viewer's own role can open: its data comes from the viewer's own API calls.
 import { bare, roundRate, currencySays } from './currency';
 import { Hono } from 'hono';
-import { PLAIN, ownWords, isOilfield, lineFor, relabel, vocab } from './words';
-import { ENERGY_SCREENS } from '../energy/screens';
+import { PLAIN, ownWords, lineFor, relabel, vocab } from './words';
 import type { Env, User } from '../env';
 import { need, ROLES, companyContext, type Tenant, type Role } from './tenant';
 import { keepVersion } from './versions';
@@ -659,8 +658,8 @@ export const CORE: [string, string, string, string?][] = [
   ['/add', 'Add', 'every screen that is not on the company’s menu yet, by menu section: an owner adds one with a press; and Create your own, for lists, views, calculators and tools'],
   ['/settings', 'Settings', 'company profile, plan, roles and who sees what, AI access, computers, areas you use, menu order'],
 ];
-/** The same, for this company: its own words for things, and the energy pack's screens only for a company in that trade. */
-export const coreFor = (s: Parameters<typeof lineFor>[0]): typeof CORE => [...CORE.map(([to, name, does, area]) => [to, relabel(vocab(s), name), does, area] as (typeof CORE)[number]), ...(isOilfield(s) ? ENERGY_SCREENS : [])];
+/** The same, for this company: its own words for things. */
+export const coreFor = (s: Parameters<typeof lineFor>[0]): typeof CORE => CORE.map(([to, name, does, area]) => [to, relabel(vocab(s), name), does, area]);
 const NOT_BUILT = `Not built in ${PRODUCT} today: tap to pay in person, a customer-facing online store, payroll deposits, live vehicle GPS feeds (people can share their phone location for a shift), email rules that create jobs by themselves (${PRODUCT} drafts a job from an email and a person checks it), a ready-made accounting sync other than the Sage Intacct export and CSV (an accounting service with an API or MCP address can still be linked in Connections), outside e-signature services (customers sign quotes and finished work in ${PRODUCT}), text message marketing.`;
 
 function capabilityPrompt(t: Tenant, cats: any[], ex: boolean) {
@@ -757,7 +756,7 @@ custom.post('/draft/view', async c => {
   const closed = Object.entries(CORE_SOURCES).filter(([, v]) => !sourceOpen(v.need, t.role, p => can(p, t))).map(([, v]) => v.label);
   const focus = b.category_id && cats.has(`cat:${b.category_id}`) ? `cat:${b.category_id}` : '';
   const srcLines = [...[...cats].map(([k, v]) => `- ${k} (${v.name}, the company's own category): fields ${v.fields.map(f => `${f.key} [${f.formula ? f.shows : f.type}${f.options ? ': ' + f.options.join('|') : ''}] "${f.label}"`).join(', ')}`),
-    ...Object.entries(CORE_SOURCES).filter(([, v]) => sourceOpen(v.need, t.role, p => can(p, t))).map(([k, v]) => `- core:${k} (${v.label}${v.hint ? ': ' + v.hint : ''}): fields ${v.fields.filter(f => !f.energy || isOilfield(t.settings)).map(f => `${f.key} [${f.type}${f.options ? ': ' + f.options.join('|') : ''}]`).join(', ')}`)].join('\n');
+    ...Object.entries(CORE_SOURCES).filter(([, v]) => sourceOpen(v.need, t.role, p => can(p, t))).map(([k, v]) => `- core:${k} (${v.label}${v.hint ? ': ' + v.hint : ''}): fields ${v.fields.map(f => `${f.key} [${f.type}${f.options ? ': ' + f.options.join('|') : ''}]`).join(', ')}`)].join('\n');
   const system = `You design one experimental view inside ${PRODUCT} for ${t.company.name}.${currencySays()} You may only use these blocks, exactly as described. Nothing else can be drawn, and nothing can run code.
 ${catalogPrompt()}
 

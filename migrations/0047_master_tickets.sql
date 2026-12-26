@@ -1,7 +1,7 @@
 -- Master tickets (large-project companies). One per project, day and shift. It rolls up
 -- what was actually on the project that shift (people from timesheets, units from field tickets, rentals, extras from
 -- ticket lines and lines the supervisor adds) and checks it against the plan (people and units assigned, project
--- needs). Missing items are flagged. Approval chain: the supervisor checks, dispatch reviews, the office approves rates.
+-- needs). Missing items are flagged. Approval chain: the supervisor checks, the scheduler reviews, the office approves rates.
 -- While a master ticket is open its lines are worked out live from the records; checking it saves them as they stood.
 CREATE TABLE IF NOT EXISTS master_tickets (
   id TEXT PRIMARY KEY,

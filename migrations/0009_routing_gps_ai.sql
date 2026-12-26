@@ -12,7 +12,7 @@ CREATE TABLE email_rules (
   sample INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
-ALTER TABLE messages ADD COLUMN routed_to TEXT NOT NULL DEFAULT '';   -- "Dispatch (Dana)" etc.
+ALTER TABLE messages ADD COLUMN routed_to TEXT NOT NULL DEFAULT '';   -- "Office (Dana)" etc.
 ALTER TABLE messages ADD COLUMN routed_rule TEXT NOT NULL DEFAULT '';
 
 -- Truck positions from telematics (Samsara, Geotab, Motive) or the demo feed.

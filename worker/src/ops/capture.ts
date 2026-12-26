@@ -26,7 +26,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/, HM = /^\d{2}:\d{2}$/;
 export const COST_CATS = ['fuel', 'parts', 'repairs', 'tires', 'disposal', 'rental', 'other'];
 const KINDS = ['field_ticket', 'supplier_invoice', 'whiteboard', 'work_order', 'event', 'message'];
 
-const lineSchema = { type: 'object', properties: { code: { type: 'string', description: 'price book code if it clearly matches one' }, label: { type: 'string' }, qty: { type: 'number' }, uom: { type: 'string', description: 'hr, day, km, each, m3, L, bbl' }, rate: { type: 'number', description: 'only if written on the document' } }, required: ['label', 'qty'] };
+const lineSchema = { type: 'object', properties: { code: { type: 'string', description: 'price book code if it clearly matches one' }, label: { type: 'string' }, qty: { type: 'number' }, uom: { type: 'string', description: 'hr, day, km, each, m3, L' }, rate: { type: 'number', description: 'only if written on the document' } }, required: ['label', 'qty'] };
 const TOOL = {
   name: 'record',
   description: 'Report what the document or message is and every field you can read from it.',
@@ -62,7 +62,7 @@ const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T12:00:00Z') 
 
 // ---------- matching what was read to real records ----------
 const norm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
-const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !['ltd', 'inc', 'corp', 'the', 'and', 'energy', 'resources', 'oil', 'gas', 'petroleum'].includes(w));
+const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !['ltd', 'inc', 'corp', 'the', 'and'].includes(w));
 function matchCustomer(ctx: any, name: string) {
   if (!name) return null; const n = name.toLowerCase();
   const exact = ctx.customers.find((c: any) => c.name.toLowerCase() === n) ?? ctx.customers.find((c: any) => c.name.toLowerCase().includes(n) || n.includes(c.name.toLowerCase()));
@@ -97,7 +97,7 @@ async function resolve(t: Tenant, ctx: any, x: any, text = '') {
     const date = cleanDay(f.date, today);
     const booking = job && unit ? await t.db.prepare(`SELECT id FROM bookings WHERE job_id=? AND unit_id=? AND SUBSTR(start_at,1,10)=? LIMIT 1`).bind(job.id, unit.id, date).first<any>() : null;
     const lines = (f.lines ?? []).map((l: any) => {
-      const p = prices.find((p: any) => l.code && norm(p.code) === norm(l.code)) ?? prices.find((p: any) => norm(p.label) === norm(l.label)) ?? (unit && /truck|vac|hydro|pressure|picker|flush|tractor|pickup|unit|hrs?|hours?/i.test(l.label) && l.uom !== 'km' ? prices.find((p: any) => p.kind === 'equipment' && p.unit_type === unit.type) : null) ?? (/km|mileage|kilomet/i.test(l.label) ? prices.find((p: any) => p.code === 'KM') : null);
+      const p = prices.find((p: any) => l.code && norm(p.code) === norm(l.code)) ?? prices.find((p: any) => norm(p.label) === norm(l.label)) ?? (unit && /truck|van|car|tractor|pickup|unit|hrs?|hours?/i.test(l.label) && l.uom !== 'km' ? prices.find((p: any) => p.kind === 'equipment' && p.unit_type === unit.type) : null) ?? (/km|mileage|kilomet/i.test(l.label) ? prices.find((p: any) => p.code === 'KM') : null);
       const rate = l.rate ?? p?.rate ?? 0;
       if (!p && l.rate == null) warn.push(`No price for “${l.label}”. Set a rate before sending.`);
       return { price_item_id: p?.id ?? null, code: p?.code ?? '', label: p && p.kind === 'equipment' && unit ? `${p.label} ${unit.unit_no}` : l.label, kind: p?.kind ?? 'material', uom: l.uom || p?.uom || 'each', qty: num(l.qty), rate: num(rate), book_rate: p?.rate ?? null };

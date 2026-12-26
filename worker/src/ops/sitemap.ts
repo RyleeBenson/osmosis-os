@@ -5,8 +5,6 @@ import type { Env } from '../env';
 import { need, type Tenant } from './tenant';
 import { localToday } from './sample';
 import { askText } from '../asktext';
-import { isOilfield } from './words';
-import { ENERGY_TAGS } from '../energy/starters';
 import { findPlaces } from './setup';
 import { countryOf } from '../country';
 
@@ -137,7 +135,6 @@ sitemap.get('/search', async c => {
 // People mark what they see on the satellite picture. A tag stays "not confirmed" until a second person, or the owner
 // or a scheduler, confirms it.
 const TAGS = ['Entrance', 'Gate', 'Parking', 'Loading area', 'Building', 'Storage', 'Power line', 'Tank', 'Water', 'Hazard', 'Other'];
-const tagsFor = (t: Tenant) => (isOilfield(t.settings) ? ENERGY_TAGS : TAGS);
 const tagOut = (x: any) => ({ id: x.id, lat: x.lat, lon: x.lon, tag: x.tag, note: x.note, by: x.created_name, at: x.created_at, confirmed: !!x.confirmed_name, confirmedBy: x.confirmed_name ?? null, mine: false });
 
 sitemap.get('/tags', async c => {
@@ -145,7 +142,7 @@ sitemap.get('/tags', async c => {
   const lat = Number(c.req.query('lat')), lon = Number(c.req.query('lon'));
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error('Pick a place on the map.');
   const rows = (await t.db.prepare('SELECT * FROM imagery_tags WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? ORDER BY created_at DESC LIMIT 40').bind(lat - 0.0025, lat + 0.0025, lon - 0.004, lon + 0.004).all<any>()).results;
-  return c.json({ kinds: tagsFor(t), tags: rows.map((x: any) => ({ ...tagOut(x), mine: x.created_by === u.id, km: +km({ lat, lon }, x).toFixed(2) })) });
+  return c.json({ kinds: TAGS, tags: rows.map((x: any) => ({ ...tagOut(x), mine: x.created_by === u.id, km: +km({ lat, lon }, x).toFixed(2) })) });
 });
 
 sitemap.post('/tags', async c => {
@@ -153,7 +150,7 @@ sitemap.post('/tags', async c => {
   const b = await c.req.json<any>();
   const lat = Number(b.lat), lon = Number(b.lon), tag = String(b.tag ?? '');
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error('Pick a spot on the map to tag.');
-  if (!tagsFor(t).includes(tag)) throw new Error('Pick what you see from the list.');
+  if (!TAGS.includes(tag)) throw new Error('Pick what you see from the list.');
   const id = crypto.randomUUID();
   await t.db.prepare('INSERT INTO imagery_tags (id,lat,lon,tag,note,created_by,created_name,created_at) VALUES (?,?,?,?,?,?,?,?)').bind(id, +lat.toFixed(6), +lon.toFixed(6), tag, askText(b.note), u.id, t.actor, new Date().toISOString()).run();
   return c.json({ ok: true, id });

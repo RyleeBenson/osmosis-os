@@ -18,7 +18,7 @@ export const flagText = (f: string, warnRun: number, rest = 0) => ({
   flip: 'Night shift the day before and day shift today, with no day off between.',
 } as Record<string, string>)[f] ?? f;
 const STATE_WORD: Record<string, string> = { '': 'working', R: 'rest day (rotation)', M: 'travelling in (mob)', X: 'travelling out (demob)' };
-const POS_ORDER = ['Supervisor', 'Operator', 'Helper', 'Swamper', 'Labourer'];
+const POS_ORDER = ['Supervisor', 'Operator', 'Helper', 'Labourer'];
 const wk = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'narrow', timeZone: 'UTC' });
 const dnum = (d: string) => Number(d.slice(8, 10));
 const mon = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { month: 'short', timeZone: 'UTC' });

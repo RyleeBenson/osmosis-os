@@ -9,8 +9,8 @@ pg.types.setTypeParser(701, v => Number(v));
 
 // Conflict targets for SQLite's INSERT OR REPLACE.
 const PK: Record<string, string[]> = {
-  push_subscriptions: ['endpoint'], login_codes: ['email'], tickets: ['id'], yards: ['id'], facilities: ['id'],
-  licences: ['licence'], spuds: ['uwi', 'activity_at'], memberships: ['user_id', 'company_id'], unit_types: ['code'],
+  push_subscriptions: ['endpoint'], login_codes: ['email'], tickets: ['id'], yards: ['id'],
+  memberships: ['user_id', 'company_id'], unit_types: ['code'],
   connector_tokens: ['company_id', 'provider'], event_links: ['event_id', 'entity', 'entity_id'], crew: ['booking_id', 'person_id'], briefs: ['company_id', 'day', 'role'], connectors: ['company_id', 'provider'], card_assignments: ['card'], messages: ['id'], card_transactions: ['id'], unit_positions: ['unit_id'], ai_policy: ['scope', 'key'], email_rules: ['id'], space_reads: ['user_id', 'channel_id'], ai_usage: ['user_id', 'month'], stock_prices: ['symbol', 'day'], news_items: ['id'],
 };
 

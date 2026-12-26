@@ -61,27 +61,6 @@ CREATE TABLE IF NOT EXISTS dashboards (
 CREATE INDEX IF NOT EXISTS dashboards_user ON dashboards(user_id, mode);
 CREATE INDEX IF NOT EXISTS dashboards_company ON dashboards(company_id, shared_role);
 
--- Industry headlines (public RSS feeds: title, link, source, date; we link out, we don't copy articles) and
--- end-of-day share prices.
-CREATE TABLE IF NOT EXISTS news_items (
-  id TEXT PRIMARY KEY,
-  source TEXT NOT NULL,
-  title TEXT NOT NULL,
-  link TEXT NOT NULL,
-  summary TEXT NOT NULL DEFAULT '',
-  published_at TEXT NOT NULL,
-  fetched_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS news_items_published ON news_items(published_at);
-CREATE TABLE IF NOT EXISTS stock_prices (
-  symbol TEXT NOT NULL,
-  day TEXT NOT NULL,
-  close REAL NOT NULL,
-  change_pct REAL,
-  source TEXT NOT NULL DEFAULT '',
-  PRIMARY KEY (symbol, day)
-);
-
 -- AI usage per person per month for people outside a company (Individual plan cap) and cached sourced write-ups.
 CREATE TABLE IF NOT EXISTS ai_usage (
   user_id TEXT NOT NULL,
@@ -90,12 +69,3 @@ CREATE TABLE IF NOT EXISTS ai_usage (
   cost_usd REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, month)
 );
-CREATE TABLE IF NOT EXISTS writeups (
-  id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL,
-  topic TEXT NOT NULL,                      -- area:<lsd or town> | operator:<name> | facility:<id>
-  body TEXT NOT NULL,                       -- JSON { title, paragraphs:[{text, cites:[n]}], sources:[{n,label,url}] }
-  cost_usd REAL NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS writeups_user ON writeups(user_id, created_at);

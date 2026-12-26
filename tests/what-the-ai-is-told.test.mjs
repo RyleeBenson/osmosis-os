@@ -1,7 +1,6 @@
-// OSMOSIS began as a dispatch system for oilfield service companies, and for a year its words went to every company's AI
-//. This keeps them out. A company in any ordinary trade, or one
-// that has not said what it does, is never described to OSMO in those words, and never reads them on a screen. A company that
-// picks oilfield service still gets its own words and its own lookups: worker/src/energy/.
+// OSMOSIS is for any kind of business. An earlier version was written for one trade, and its words went to every company's AI.
+// This keeps them out: nothing OSMO is told, and nothing a person reads on a screen, assumes a trade or a place. The first line
+// lists the words that must not come back.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -35,14 +34,16 @@ async function told() {
   return seen.map(q => JSON.stringify([q.system, q.tools])).join('\n');
 }
 
-for (const industry of ['', 'agency', 'shop', 'trades', 'media', 'hvac', 'general']) test(`${industry || 'a company that has not said'}: nothing OSMO is told comes from the oilfield`, async () => {
+for (const industry of ['', 'agency', 'shop', 'trades', 'media', 'hvac', 'general']) test(`${industry || 'a company that has not said'}: nothing OSMO is told assumes a trade`, async () => {
   await kind(industry); const t = await told();
   assert.deepEqual(finds(OIL, t), []); assert.deepEqual(finds(TRADE, t), []);
 });
 
-test('an energy company still gets its own words and lookups', async () => {
-  await kind('oilfield'); const t = await told();
-  assert.match(t, /field ticket/i); assert.match(t, /\bLSD\b/);
+test('a company saved under a kind of work that is no longer offered reads the same plain words', async () => {
+  await sql(F.url, `UPDATE companies SET settings=(settings::jsonb || '{"industry":"oilfield"}'::jsonb)::text WHERE id='acme'`);
+  const t = await told(); assert.deepEqual(finds(OIL, t), []); assert.deepEqual(finds(TRADE, t), []);
+  await kind('hvac'); await O.patch('/api/ops/settings', { industry: 'oilfield' });
+  assert.equal((await sql(F.url, `SELECT settings::jsonb->>'industry' i FROM companies WHERE id='acme'`))[0].i, 'hvac', 'and it cannot be picked');
 });
 
 test('the screens an ordinary company opens carry none of them either', async () => {
@@ -50,17 +51,17 @@ test('the screens an ordinary company opens carry none of them either', async ()
   for (const p of ['/api/ops/meta', '/api/ops/wizard', '/api/ops/home', '/api/ops/people', '/api/ops/customers', '/api/ops/jobs', '/api/ops/safety', '/api/ops/import/template/units', '/api/ops/import/template/people', '/api/ops/import/template/customers']) {
     const r = await O.get(p); assert.equal(r.status, 200, `${p} ${r.text.slice(0, 200)}`);
     // Names of columns and stored values are old and stay; only what a person reads is checked.
-    const read = r.text.replace(/"(\w+)":/g, '').replace(/"(swamper|flha|dispatcher|dispatch|ch-dispatch|oilfield|lsd)"/g, '""')
+    const read = r.text.replace(/"(\w+)":/g, '').replace(/"(swamper|flha|dispatcher|dispatch|ch-dispatch|lsd)"/g, '""')
       .replace(/\{"America\/[^}]*\}/g, '');   // the list of time zones names every place
-    assert.deepEqual(finds(OIL, read).filter(x => !/Oilfield service/.test(x)), [], p);
+    assert.deepEqual(finds(OIL, read), [], p);
   }
 });
 
-test('nothing in the code outside worker/src/energy/ names the made-up oilfield company or calls everyone a dispatcher', () => {
+test('nothing in the code calls everyone a dispatcher', () => {
   const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : /\.tsx?$/.test(e.name) ? [path.join(d, e.name)] : []);
   const bad = [];
-  for (const f of [...walk('worker/src'), ...walk('web/src')]) if (!f.includes(`${path.sep}energy${path.sep}`)) fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => {
-    if (l.length < 4000 && /\bNorthbound\b|dispatch and invoicing|oilfield service companies in Alberta|Dispatch has been/.test(l)) bad.push(`${f}:${i + 1}`);
+  for (const f of [...walk('worker/src'), ...walk('web/src')]) fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => {
+    if (l.length < 4000 && /dispatch and invoicing|oil ?field|Dispatch has been/i.test(l)) bad.push(`${f}:${i + 1}`);
   });
   assert.deepEqual(bad, []);
 });

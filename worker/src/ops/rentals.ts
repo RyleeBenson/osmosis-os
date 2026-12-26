@@ -9,7 +9,6 @@
 // available. No payment is taken yet.
 import { price as asPrice, roundRate, roundTo, cur } from './currency';
 import { moneyIs } from './currency-scope';
-import { isOilfield } from './words';
 import { Hono } from 'hono';
 import { keepVersion } from './versions';
 import type { Env, User } from '../env';
@@ -151,7 +150,7 @@ export async function availability(db: D1Database, s: CompanySettings, it: any, 
   return { ok: !reasons.length, free, reasons, public: reasons.length ? (free ? `Only ${free} free on those dates` : 'Booked on those dates') : 'Available' };
 }
 
-/** "TK-801 · Tank (400 bbl)": the unit number, its type, and its capacity unless the type already says it. */
+/** "TR-801 · Trailer (20 ft)": the unit number, its type, and its capacity unless the type already says it. */
 const unitLabel = (u: any) => { const ty = String(u.label ?? u.type); return `${u.unit_no} · ${ty}${u.capacity && !ty.includes(u.capacity) ? ` (${u.capacity})` : ''}`; };
 
 // ---------------- reading ----------------
@@ -557,7 +556,7 @@ bookLink.get('/:slug', async c => {
       in_stock: buy ? { ok: buy.ok, word: buy.public } : null,
       estimate: it.rent ? estimate(it, 'rent', 1, start, end) : null };
   }));
-  return c.json({ company: co.name, currency: cur(), oil: isOilfield(settings), today, start, end, items: out });
+  return c.json({ company: co.name, currency: cur(), today, start, end, items: out });
 });
 
 bookLink.post('/:slug', async c => {

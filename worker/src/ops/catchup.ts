@@ -24,7 +24,7 @@ const parse = (s: string) => { try { return JSON.parse(s || '{}'); } catch { ret
 const money = (v: number) => cash0(v);
 const hrs = (v: number) => `${Math.round(v * 10) / 10} h`;
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
-const FORM: Record<string, string> = { flha: 'Hazard assessment', tailgate: 'Safety meeting', near_miss: 'Near miss', incident: 'Incident' };
+const FORM: Record<string, string> = { flha: 'Safety check', tailgate: 'Safety meeting', near_miss: 'Near miss', incident: 'Incident' };
 
 /** A load can be confirmed more than once (it changed, or it was short and then made right): the last one is what stands. */
 const lastPerLoad = (rows: any[]) => [...new Map(rows.map(r => [r.booking_id ?? r.at, r])).values()];
@@ -99,7 +99,7 @@ async function forCompany(t: Tenant, r: ReturnType<typeof range>) {
   const needs: Line[] = [
     ...serious.map((f: any) => ({ when: f.form_date.slice(5), to: `/safety/${f.id}`, warn: true, text: `${FORM[f.kind]} ${f.number ?? ''}${f.title ? `: ${f.title}` : ''} · ${f.status}` })),
     ...short.map((c: any) => ({ when: stamp(t, c.at), to: c.job_id ? `/jobs/${c.job_id}` : undefined, warn: true, text: `${c.number ?? 'A load'} left short${c.note ? `: ${c.note}` : ''} (${c.author})` })),
-    ...tallies.map((l: any) => ({ when: stamp(t, l.at), to: l.job_id ? `/jobs/${l.job_id}` : undefined, warn: true, text: `${l.number ?? 'Job'}: ${logLine(l.kind, l.text, parse(l.data)).body || 'tally and joint count do not match'}`.slice(0, 260) })),
+    ...tallies.map((l: any) => ({ when: stamp(t, l.at), to: l.job_id ? `/jobs/${l.job_id}` : undefined, warn: true, text: `${l.number ?? 'Job'}: ${logLine(l.kind, l.text, parse(l.data)).body || 'the count does not match what was expected'}`.slice(0, 260) })),
     ...(unsigned.length ? [{ to: '/tickets', warn: true, text: `${plural(unsigned.length, 'work order')} from this period not signed by the customer yet` }] : []),
     ...(Number(pendingTime?.n) ? [{ to: '/timesheets', warn: true, text: `${plural(Number(pendingTime.n), 'timesheet day')} waiting for approval` }] : []),
     ...(unreviewed.filter((f: any) => !serious.includes(f)).length ? [{ to: '/safety', warn: true, text: `${plural(unreviewed.filter((f: any) => !serious.includes(f)).length, 'safety form')} not reviewed yet` }] : []),

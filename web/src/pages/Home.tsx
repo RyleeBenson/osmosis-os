@@ -1,7 +1,7 @@
 // The owner's home: the whole business on one screen, with what needs a decision today at the top.
 import { cash0, flat, sym } from '../../../worker/src/ops/currency';
 import { useEffect, useState, type ReactNode } from 'react';
-import { deskWork, isOilfield } from '../../../worker/src/ops/words';
+import { deskWork } from '../../../worker/src/ops/words';
 import { api } from '../api';
 import { Link, useRoute, useSession, toast, Skeleton, toastErr, Icon } from '../ui';
 import { useMeta, dayLabel, plural, can, vw, cap, say as sayLabel, tw } from '../ops';
@@ -48,8 +48,8 @@ export default function Home() {
   const noPipe = menuHides(meta.settings.menu, '/sales/pipeline'), noSafety = menuHides(meta.settings.menu, '/safety');
   const film = filmOn(meta), calls = film ? [] : d?.calls;
   const tm = d?.time;
-  /** A company with no vehicles gets no vehicle tiles. Oilfield companies keep them from the first day. */
-  const noFleet = !film && !isOilfield(meta.settings) && (d ? d.trucks.total === 0 : deskWork(meta.settings));
+  /** A company with no vehicles gets no vehicle tiles. */
+  const noFleet = !film && (d ? d.trucks.total === 0 : deskWork(meta.settings));
   const issues = d ? (calls?.length ?? 0) + d.atRisk.length + d.trucks.down.length + d.compliance.expired.length + d.compliance.cvip.filter((c: any) => c.expired && !d.trucks.down.some((u: any) => u.id === c.id)).length + (bill?.unbilled.n ? 1 : 0) + (bill?.disputed.length ?? 0) + (sf?.journeys.overdue.length ?? 0) + (sf?.missingFlha.length && !noSafety ? 1 : 0) + (sf?.openReports.filter((r: any) => r.kind === 'incident').length ?? 0) : 0;
   return (
     <>
@@ -152,7 +152,7 @@ export default function Home() {
               <Row left={<span className="small">Done in the last 7 days</span>} right={<b>{d.jobs.done7}</b>} />
               <Row onClick={() => go('/jobs')} left={<span className="small">{`Done, no ${vw().workOrder} yet`}</span>} right={<b style={{ color: d.jobs.notTicketed ? 'var(--amber)' : undefined }}>{d.jobs.notTicketed}</b>} />
               <Row left={<span className="small">People off today</span>} right={<span className="small">{d.people.off.length ? d.people.off.map((p: any, i: number) => <span key={p.id ?? i}>{i ? ', ' : ''}<L to={`/people/${p.id}`}>{p.name}</L></span>) : 'nobody'}</span>} />
-              {d.revenue.fieldcapTickets > 0 && <Row left={<span className="small">Imported work orders · 30 days</span>} right={<span className="small">{d.revenue.fieldcapTickets ? `${d.revenue.fieldcapTickets} · ${money(d.revenue.fieldcap30)}` : <Link to="/finance/fieldcap">Import an export</Link>}</span>} />}
+              {d.revenue.importedTickets > 0 && <Row left={<span className="small">Imported work orders · 30 days</span>} right={<span className="small">{d.revenue.importedTickets ? `${d.revenue.importedTickets} · ${money(d.revenue.fieldcap30)}` : <Link to="/finance/fieldcap">Import an export</Link>}</span>} />}
             </Card>
             <Card title="Just happened" empty="Nothing yet today.">
               {onceEach(d.recent).slice(0, 7).map((e: any) => <Row key={e.id} onClick={e.to ? () => go(e.to) : undefined} left={<span className="small">{linkify(e.title, d.links, e.id)}{e.times > 1 && <span className="mute"> · {e.times} times</span>}</span>} right={<span className="tiny mute">{new Date(e.at).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>} />)}
@@ -160,7 +160,7 @@ export default function Home() {
           </div>
         </div>
       )}
-      <p className="tiny faint" style={{ marginTop: 10 }}>Dollar figures are estimates: {'hours booked × your rates'}.{d?.revenue?.fieldcapTickets > 0 ? ' They become exact once work orders or invoices are in.' : ''}</p>
+      <p className="tiny faint" style={{ marginTop: 10 }}>Dollar figures are estimates: {'hours booked × your rates'}.{d?.revenue?.importedTickets > 0 ? ' They become exact once work orders or invoices are in.' : ''}</p>
     </>
   );
 }

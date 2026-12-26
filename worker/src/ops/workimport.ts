@@ -1,8 +1,8 @@
-// Work orders from the system a company used before (built for FieldCap's CSV, and reads any export with the same kind
-// of columns). Two ways in:
+// Work orders from the system a company used before (any CSV with a date, a customer and
+// an amount). Two ways in:
 //   1. Upload a CSV export (Finance → Imported work orders).
 //   2. Email: that system's scheduled export (or a person) sends the CSV to the company's import address; an email relay
-//      posts it to /api/inbound/fieldcap/<token>. The token is per company and can be rotated by an owner.
+//      posts it to /api/inbound/work-orders/<token>. The token is per company and can be rotated by an owner.
 // Re-importing the same work order number updates it. An imported one for work the app already ticketed
 // (same customer, same truck, same day; or same customer, same day and amount within 2% when the file has no vehicle)
 // is kept for the record but marked as a duplicate, so revenue counts it once (the app's ticket wins).
@@ -15,20 +15,22 @@ import { logEvent } from './timeline';
 import { pushToUser } from '../push';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
-export const fieldcap = new Hono<Ctx>();
+/** The name these rows were first stored under. */
+const STORED = 'fieldcap';
+export const workImport = new Hono<Ctx>();
 const nowIso = () => new Date().toISOString();
 const norm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 const COLS: Record<string, string[]> = {
   ticket_no: ['ticket #', 'ticket no', 'ticket number', 'ticket', 'number', 'ticket id'],
   date: ['work date', 'date', 'service date', 'ticket date'],
-  customer: ['customer', 'client', 'company', 'operator', 'bill to'],
+  customer: ['customer', 'client', 'company', 'bill to'],
   unit: ['unit', 'truck', 'unit #', 'equipment', 'asset'],
   service: ['service', 'service type', 'type', 'job type', 'line of business'],
   hours: ['hours', 'hrs', 'total hours'],
   amount: ['subtotal', 'amount', 'total', 'ticket total', 'value'],
   status: ['status', 'state'],
-  location: ['location', 'lsd', 'site', 'well'],
+  location: ['location', 'site', 'address'],
   crew: ['crew', 'employee', 'operator name', 'tech', 'driver'],
   description: ['description', 'work', 'notes', 'scope'],
 };
@@ -46,7 +48,7 @@ function mapHeaders(h: string[]) {
 
 export interface ImportResult { batch_id: string | null; rows: number; added: number; updated: number; duplicates: number; skipped: number; unknown_customers: string[]; unknown_units: string[]; preview: any[] }
 
-export async function importFieldcap(t: Tenant, text: string, meta: { source: 'upload' | 'email'; file?: string; from?: string; subject?: string; actor: string; dryRun?: boolean; sample?: boolean }): Promise<ImportResult> {
+export async function importWork(t: Tenant, text: string, meta: { source: 'upload' | 'email'; file?: string; from?: string; subject?: string; actor: string; dryRun?: boolean; sample?: boolean }): Promise<ImportResult> {
   const db = t.db;
   if (text.length > 30_000_000) throw new Error('That file is too big (30 MB max).');
   const all = parseCsv(text.replace(/^﻿/, ''));
@@ -91,7 +93,7 @@ export async function importFieldcap(t: Tenant, text: string, meta: { source: 'u
   if (meta.dryRun) return res;
   const bid = `ib-${crypto.randomUUID().slice(0, 8)}`; const now = nowIso();
   const st: D1PreparedStatement[] = [db.prepare(`INSERT INTO import_batches (id,kind,source,file,from_addr,subject,rows,added,updated,duplicates,skipped,note,created_by,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .bind(bid, 'fieldcap', meta.source, (meta.file ?? '').slice(0, 160), (meta.from ?? '').slice(0, 160), (meta.subject ?? '').slice(0, 200), rows.length, added, updated, duplicates, skipped, unknownC.size ? `Customers not matched: ${[...unknownC].slice(0, 6).join(', ')}` : '', meta.actor, meta.sample ? 1 : 0, now)];
+    .bind(bid, STORED, meta.source, (meta.file ?? '').slice(0, 160), (meta.from ?? '').slice(0, 160), (meta.subject ?? '').slice(0, 200), rows.length, added, updated, duplicates, skipped, unknownC.size ? `Customers not matched: ${[...unknownC].slice(0, 6).join(', ')}` : '', meta.actor, meta.sample ? 1 : 0, now)];
   for (const r of rows) {
     st.push(db.prepare('DELETE FROM tickets WHERE id=?').bind(r.id));
     st.push(db.prepare(`INSERT INTO tickets (id,customer,location,facility_id,crew,work_date,hours,amount,status,description,imported_at,imported_by,ticket_no,unit_no,service,customer_id,unit_id,dup_of,batch_id,sample) VALUES (?,?,?,'',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
@@ -104,40 +106,40 @@ export async function importFieldcap(t: Tenant, text: string, meta: { source: 'u
 
 // ---------------- inbound address ----------------
 async function inboxToken(t: Tenant): Promise<string | null> {
-  const r = await t.db.prepare(`SELECT config FROM connectors WHERE company_id=? AND provider='fieldcap'`).bind(t.company.id).first<any>().catch(() => null);
+  const r = await t.db.prepare(`SELECT config FROM connectors WHERE company_id=? AND provider=?`).bind(t.company.id, STORED).first<any>().catch(() => null);
   try { return JSON.parse(r?.config || '{}').inbound ?? null; } catch { return null; }
 }
 
-fieldcap.get('/', async c => {
+workImport.get('/', async c => {
   const t = need(c, 'import');
   const [batches, counts, token] = await Promise.all([
-    t.db.prepare('SELECT * FROM import_batches WHERE kind=? ORDER BY created_at DESC LIMIT 30').bind('fieldcap').all<any>().then(r => r.results),
+    t.db.prepare('SELECT * FROM import_batches WHERE kind=? ORDER BY created_at DESC LIMIT 30').bind(STORED).all<any>().then(r => r.results),
     t.db.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN dup_of IS NULL THEN amount ELSE 0 END) amount, SUM(CASE WHEN dup_of IS NOT NULL THEN 1 ELSE 0 END) dups, MIN(work_date) first, MAX(work_date) last FROM tickets`).first<any>(),
     can_admin(t) ? inboxToken(t) : Promise.resolve(null),
   ]);
-  return c.json({ batches, totals: { tickets: Number(counts?.n) || 0, amount: Math.round(Number(counts?.amount) || 0), duplicates: Number(counts?.dups) || 0, first: counts?.first ?? null, last: counts?.last ?? null }, inbound: token ? { url: `${c.env.APP_URL}/api/inbound/fieldcap/${token}` } : null, can_manage: can_admin(t) });
+  return c.json({ batches, totals: { tickets: Number(counts?.n) || 0, amount: Math.round(Number(counts?.amount) || 0), duplicates: Number(counts?.dups) || 0, first: counts?.first ?? null, last: counts?.last ?? null }, inbound: token ? { url: `${c.env.APP_URL}/api/inbound/work-orders/${token}` } : null, can_manage: can_admin(t) });
 });
 const can_admin = (t: Tenant) => t.role === 'owner';
-fieldcap.post('/import', async c => {
+workImport.post('/import', async c => {
   const t = need(c, 'import');
   const b = await c.req.json<{ csv: string; file?: string; preview?: boolean }>();
-  return c.json(await importFieldcap(t, String(b.csv ?? ''), { source: 'upload', file: b.file, actor: t.actor, dryRun: !!b.preview }));
+  return c.json(await importWork(t, String(b.csv ?? ''), { source: 'upload', file: b.file, actor: t.actor, dryRun: !!b.preview }));
 });
-fieldcap.post('/inbound', async c => {
+workImport.post('/inbound', async c => {
   const t = need(c, 'admin');
   const token = `${t.company.id}.${crypto.randomUUID().replace(/-/g, '')}`;
-  await t.db.prepare('DELETE FROM connectors WHERE company_id=? AND provider=?').bind(t.company.id, 'fieldcap').run();
-  await t.db.prepare('INSERT INTO connectors (company_id,provider,status,config,last_sync,note,updated_at) VALUES (?,?,?,?,?,?,?)').bind(t.company.id, 'fieldcap', 'connected', JSON.stringify({ inbound: token }), null, 'Work order CSV by email', nowIso()).run();
+  await t.db.prepare('DELETE FROM connectors WHERE company_id=? AND provider=?').bind(t.company.id, STORED).run();
+  await t.db.prepare('INSERT INTO connectors (company_id,provider,status,config,last_sync,note,updated_at) VALUES (?,?,?,?,?,?,?)').bind(t.company.id, STORED, 'connected', JSON.stringify({ inbound: token }), null, 'Work order CSV by email', nowIso()).run();
   await logEvent(t.db, { kind: 'edit', actor: t.actor, title: 'Work order import address created (any earlier address stopped working)', links: [] });
-  return c.json({ url: `${c.env.APP_URL}/api/inbound/fieldcap/${token}` });
+  return c.json({ url: `${c.env.APP_URL}/api/inbound/work-orders/${token}` });
 });
 
 /** Public: an email relay posts the forwarded message here. The token is the only key. */
-export async function inboundFieldcap(env: Env, token: string, req: Request) {
+export async function inboundWork(env: Env, token: string, req: Request) {
   const coId = token.split('.')[0];
   const x = await openCompany(env, coId), co: any = x?.co, db = x?.db;
   if (!co || !db) return { status: 404, body: { error: 'Unknown address' } };
-  const row = await db.prepare(`SELECT config FROM connectors WHERE company_id=? AND provider='fieldcap'`).bind(co.id).first<any>().catch(() => null);
+  const row = await db.prepare(`SELECT config FROM connectors WHERE company_id=? AND provider=?`).bind(co.id, STORED).first<any>().catch(() => null);
   let want = ''; try { want = JSON.parse(row?.config || '{}').inbound ?? ''; } catch { /* */ }
   if (!want || want !== token) return { status: 404, body: { error: 'Unknown address' } };
   let settings = DEFAULT_SETTINGS; try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(co.settings || '{}') }; } catch { /* */ }
@@ -157,11 +159,11 @@ export async function inboundFieldcap(env: Env, token: string, req: Request) {
   if (!files.length) return { status: 400, body: { error: 'No CSV attachment found.' } };
   const results = [];
   for (const f of files) {
-    try { results.push(await importFieldcap(t, f.text, { source: 'email', file: f.name, from, subject, actor: 'Import email' })); }
+    try { results.push(await importWork(t, f.text, { source: 'email', file: f.name, from, subject, actor: 'Import email' })); }
     catch (e) { results.push({ file: f.name, error: (e as Error).message }); }
   }
   const owners = (await env.DB.prepare(`SELECT user_id FROM memberships WHERE company_id=? AND role IN ('owner','office')`).bind(co.id).all<any>()).results;
   const ok = results.filter((r: any) => !r.error) as ImportResult[];
-  for (const o of owners) await pushToUser(env, o.user_id, { title: ok.length ? `Work order import: ${ok.reduce((n, r) => n + r.rows, 0)} tickets` : 'Work order import failed', body: ok.length ? `${ok.reduce((n, r) => n + r.added, 0)} new · ${ok.reduce((n, r) => n + r.duplicates, 0)} already in the app` : String((results[0] as any).error ?? ''), url: '/finance/fieldcap' }).catch(() => 0);
+  for (const o of owners) await pushToUser(env, o.user_id, { title: ok.length ? `Work order import: ${ok.reduce((n, r) => n + r.rows, 0)} tickets` : 'Work order import failed', body: ok.length ? `${ok.reduce((n, r) => n + r.added, 0)} new · ${ok.reduce((n, r) => n + r.duplicates, 0)} already in the app` : String((results[0] as any).error ?? ''), url: '/finance/imported' }).catch(() => 0);
   return { status: 200, body: { results: results.map((r: any) => r.error ? r : { rows: r.rows, added: r.added, updated: r.updated, duplicates: r.duplicates, skipped: r.skipped }) } };
 }

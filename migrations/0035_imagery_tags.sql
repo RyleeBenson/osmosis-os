@@ -1,5 +1,5 @@
 -- Imagery tags: people mark what they see on the satellite picture (a tank, a flare stack, a
--- lease road, a gate). Every tag shows as "not confirmed" until a second person, or the owner or dispatch, confirms it.
+-- driveway, a gate). Every tag shows as "not confirmed" until a second person, or the owner or a scheduler, confirms it.
 -- Automatic image reading waits for a cost check.
 CREATE TABLE IF NOT EXISTS imagery_tags (
   id TEXT PRIMARY KEY,
