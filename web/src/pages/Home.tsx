@@ -1,9 +1,10 @@
 // The owner's home: the whole business on one screen, with what needs a decision today at the top.
+import { cash0, flat, sym } from '../../../worker/src/ops/currency';
 import { useEffect, useState, type ReactNode } from 'react';
 import { deskWork, isOilfield } from '../../../worker/src/ops/words';
-import { api, fmtInt } from '../api';
+import { api } from '../api';
 import { Link, useRoute, useSession, toast, Skeleton, toastErr, Icon } from '../ui';
-import { useMeta, dayLabel, plural, can, vw, cap, say as sayLabel } from '../ops';
+import { useMeta, dayLabel, plural, can, vw, cap, say as sayLabel, tw } from '../ops';
 import { RentalsCard } from './Rentals';
 import { useRenewalCount } from './Renewals';
 import { md, openAsk, linkify, suggestFor } from '../ask';
@@ -18,7 +19,7 @@ import { AddViewButton, BuildToolButton, HomeViews } from '../ownviews';
 import { HomeTools } from './Builder';
 import { AGENT, PRODUCT } from '../../../worker/src/brand';
 
-const money = (n: number) => { const s = n < 0 ? '−' : '', a = Math.abs(n); return a >= 10000 ? `${s}$${Math.round(a / 1000)}k` : `${s}$${fmtInt(Math.round(a))}`; };
+const money = (n: number) => { const s = n < 0 ? '−' : '', a = Math.abs(n); return a >= 10000 ? `${s}${sym()}${Math.round(a / 1000)}k` : `${s}${cash0(a)}`; };
 
 export default function Home() {
   const { meta } = useMeta();
@@ -126,12 +127,12 @@ export default function Home() {
             {(d.inbox.open > 0 || d.spend.flagged.length > 0) && <Card title="Inbox and spend" tone={d.inbox.urgent.length || d.spend.flagged.length ? 'amber' : 'green'} empty="">
               {d.inbox.urgent.map((m: any) => <Row key={m.id} onClick={() => go('/inbox')} left={<><b>{m.subject}</b><div className="tiny mute">{m.from} · {m.action}</div></>} right={<span className="pill red">Urgent email</span>} />)}
               {d.inbox.open > 0 && <Row onClick={() => go('/inbox')} left={<span className="small">{plural(d.inbox.needsReply, 'email needs', 'emails need')} a reply · {plural(d.inbox.requests, 'request or quote', 'requests and quotes')}</span>} right={<span className="small mute">Inbox</span>} />}
-              {d.spend.flagged.map((x: any, i: number) => <Row key={'f' + i} onClick={() => go('/spend')} left={<><b>${x.amount.toFixed(2)}</b> {x.merchant}<div className="tiny mute">{x.person ?? 'Unknown card'} · {x.why}</div></>} right={<span className="pill amber">Card</span>} />)}
+              {d.spend.flagged.map((x: any, i: number) => <Row key={'f' + i} onClick={() => go('/spend')} left={<><b>{flat(x.amount)}</b> {x.merchant}<div className="tiny mute">{x.person ?? 'Unknown card'} · {x.why}</div></>} right={<span className="pill amber">Card</span>} />)}
             </Card>}
             {!film && can(meta, 'tasks') && <FollowUpsCard />}
             <RentalsCard r={d.rentals} links={d.links} />
             {d.finance && <Card title="Money · last 30 days" tone={d.finance.profit30?.losing.length || d.finance.over60 ? 'amber' : 'green'} empty="">
-              <Row onClick={() => go('/finance')} left={<span className="small">Revenue before GST</span>} right={<><b>{money(d.finance.revenue30)}</b><div className="tiny mute">period before {money(d.finance.revenuePrev30)}</div></>} />
+              <Row onClick={() => go('/finance')} left={<span className="small">Revenue{tw(' before GST')}</span>} right={<><b>{money(d.finance.revenue30)}</b><div className="tiny mute">period before {money(d.finance.revenuePrev30)}</div></>} />
               {d.finance.profit30 && <Row onClick={() => go('/finance/profit')} left={<span className="small">Profit after labour, fuel, parts and {vw().vehicles}</span>} right={<><b style={{ color: d.finance.profit30.profit < 0 ? 'var(--red)' : undefined }}>{money(d.finance.profit30.profit)}</b><div className="tiny mute">{d.finance.profit30.margin ?? '–'}% margin</div></>} />}
               {d.finance.profit30?.losing.map((u: any) => <Row key={u.id} onClick={() => go(`/finance/profit?by=unit&open=${encodeURIComponent(u.id)}`)} left={<><b>{u.unit_no}</b> lost money<div className="tiny mute">{u.why.join(' · ') || 'costs above revenue'}</div></>} right={<span className="small" style={{ color: 'var(--red)' }}>{money(u.profit)}</span>} />)}
               <Row onClick={() => go('/finance?tab=ar')} left={<span className="small">Owed to us{d.finance.dso != null ? ` · ${d.finance.dso} days of revenue` : ''}</span>} right={<><b>{money(d.finance.ar)}</b>{d.finance.over60 > 0 && <div className="tiny" style={{ color: 'var(--amber)' }}>{money(d.finance.over60)} over 60 days late</div>}</>} />
@@ -257,7 +258,7 @@ function SetupChecklist() {
   useEffect(() => { if (meta?.role === 'owner' && !meta.viewing && !meta.settings.presentation) api('/api/ops/setup/checklist').then(setD).catch(() => {}); }, [meta?.company.id]);
   if (!d || d.hidden || d.done === d.total) return null;
   async function hide() { await api('/api/ops/settings', { method: 'PATCH', json: { setupHidden: true } }).catch(() => {}); setD({ ...d, hidden: true }); reload(); }
-  // New workspaces start empty and Home no longer pushes sample data (Rylee, 2026-12-19); it can still be loaded in Settings.
+  // New workspaces start empty and Home no longer pushes sample data; it can still be loaded in Settings.
   async function unsample() {
     setBusy(true);
     try { await api('/api/ops/admin/sample', { method: 'DELETE' }); toast('Sample data removed. Everything you added yourself is still here.'); reload(); }

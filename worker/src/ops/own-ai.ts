@@ -1,8 +1,7 @@
-// People using their own AI (Claude, ChatGPT and others) with their workspace (Rylee, 2026-12-23). The AI signs in as the
+// People using their own AI (Claude, ChatGPT and others) with their workspace. The AI signs in as the
 // person through worker/src/mcp.ts; this file is who may do that, how far, and the record of what was asked.
 //
-//  - Off until an owner turns it on. The owner picks the most each role may allow: off, look, change or full (Rylee's
-//    2026-12-20 ruling: the owner picks the level on every connection). Each person picks their own level inside that.
+//  - Off until an owner turns it on. The owner picks the most each role may allow: off, look, change or full. Each person picks their own level inside that.
 //  - It is checked on every request, never remembered: still on the team, the company's switch, their role now, its level now.
 //  - The AI sees what that person sees and nothing more. Every lookup goes through the person's own role and AI access.
 //  - A change is only ever prepared. The person presses Confirm here, signed in; the AI is given no way to press it.

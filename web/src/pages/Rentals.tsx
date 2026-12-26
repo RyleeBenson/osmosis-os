@@ -1,5 +1,6 @@
 // Rentals: what the company rents or sells, the requests from its booking page, what's out and what's due back.
 // Every request waits for a person here. Confirming is the moment something is promised; nothing is charged in Ops.
+import { price } from '../../../worker/src/ops/currency';
 import { EditedMark } from '../history';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -9,7 +10,7 @@ import { toast, Skeleton, Link, toastErr } from '../ui';
 import { useMeta, can, addDays, isCrew, vw } from '../ops';
 import { linkify, type TextLink } from '../ask';
 
-export const cad = (n: number | null | undefined) => n == null ? '' : `$${Number(n).toLocaleString('en-CA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+export const cad = (n: number | null | undefined) => n == null ? '' : price(n);
 const ST: Record<string, string> = { requested: 'amber', confirmed: 'blue', out: '', returned: 'green', sold: 'green', declined: 'red', cancelled: '' };
 const fmtDay = (d: string) => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
 export const prices = (i: any) => [i.price_day != null && `${cad(i.price_day)}/day`, i.price_week != null && `${cad(i.price_week)}/week`, i.price_month != null && `${cad(i.price_month)}/month`, i.price_once != null && `${cad(i.price_once)} one-time`].filter(Boolean).join(' · ');

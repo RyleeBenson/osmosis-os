@@ -1,5 +1,5 @@
 // Model access on Azure AI Foundry (billed to Azure credits). Which seat uses which: worker/src/ops/seats.ts.
-// Rylee, 2026-12-17: every size has one model that answers and one behind it for when the first is full (BACKUP below).
+// Every size has one model that answers and one behind it for when the first is full (BACKUP below).
 //   large   sr-opus   claude-opus-5-5   ($4 / $20 per M)     sr-astra  gpt-6.3-astra  ($8 / $40)
 //   middle  sr-sonnet claude-sonnet-5-5 ($2 / $10 per M)     sr-sol    gpt-6.2-sol    ($2 / $10)
 //   small   sr-haiku  claude-haiku-5-5  ($0.10 / $0.50)      sr-luna   gpt-6-luna     ($0.10 / $0.50)
@@ -40,7 +40,7 @@ export const OVERFLOW: Partial<Record<AiModel, string>> = { 'sr-opus': 'sr-opus-
 /**
  * The OpenAI model before the one that leads, with an allowance of its own: gpt-6.2-astra behind Astra, gpt-6.1-sol behind Sol.
  * Asked when the first (and its data zone copy) is full or down, before Claude: Azure's credits pay for OpenAI models, while Claude
- * is billed to us as real money (Rylee, 2026-12-24). A request Azure's filter stopped skips it, since the same filter reads it there.
+ * is billed to us as real money. A request Azure's filter stopped skips it, since the same filter reads it there.
  * Luna has none: Haiku behind it costs a few dollars a month. AI_OLDER=off skips it without a release.
  */
 export const OLDER: Partial<Record<AiModel, string>> = { 'sr-astra': 'sr-astra-62', 'sr-sol': 'sr-sol-61' };
@@ -49,7 +49,7 @@ export const olderOf = (env: { AI_OLDER?: string }, model: string): string | nul
 export const shapeOf = (model: AiModel, dep: string) => dep === OLDER[model] ? dep : model;
 
 /**
- * Who leads (Rylee, 2026-12-20): the OpenAI models on Azure answer first at every size, the Claude models are their backups.
+ * Who leads: the OpenAI models on Azure answer first at every size, the Claude models are their backups.
  * Code everywhere still names the Claude size it wants (sr-opus for setup and building, sr-haiku for small jobs); this turns
  * that into the OpenAI model of the same size, and BACKUP turns it back when the OpenAI one is full, down or filtered.
  * AI_LEAD=claude puts Claude in front again without a release. Web search follows the same order (searchLead, AI_SEARCH).
@@ -63,7 +63,7 @@ export const overflowOf = (env: { AI_OVERFLOW?: string }, model: string): string
 // Each web search is billed on top of its tokens: Claude's US$10 per 1,000 (its web search tool page, checked 2026-12-17), Microsoft's
 // behind the OpenAI models US$14 per 1,000 (Azure's retail price list, "Grounding with Bing" Search Transactions, checked 2026-12-24).
 export const SEARCH_USD = { claude: 0.01, gpt: 0.014 };
-/** Who searches the web: the OpenAI models first, Claude behind them for when they are down (Rylee, 2026-12-24). AI_SEARCH=claude turns it back without a release. */
+/** Who searches the web: the OpenAI models first, Claude behind them for when they are down. AI_SEARCH=claude turns it back without a release. */
 export const searchLead = (env: { AI_LEAD?: string; AI_SEARCH?: string }, model: AiModel): AiModel => env.AI_SEARCH === 'claude' ? model : leadOf(env, model);
 export interface Usage { input_tokens: number; output_tokens: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; server_tool_use?: { web_search_requests?: number } | null }
 /** what: which step the call was for, when the caller says (setup keeps its cost by step). */

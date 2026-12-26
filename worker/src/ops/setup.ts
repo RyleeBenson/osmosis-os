@@ -9,6 +9,8 @@ import { need, type Tenant } from './tenant';
 import { logEvent } from './timeline';
 import { standardCode } from './unitneeds';
 import { licenceClasses } from './rules';
+import { isGst5 } from './tax';
+import { companyTax } from './companytax';
 import { typed, words } from '../asktext';
 import { AGENT } from '../brand.ts';
 
@@ -185,13 +187,13 @@ setup.get('/checklist', async c => {
     Number((await c.env.DB.prepare('SELECT COUNT(*) n FROM memberships WHERE company_id=?').bind(t.company.id).first<any>())?.n ?? 0),
     Number((await c.env.DB.prepare('SELECT COUNT(*) n FROM company_invites WHERE company_id=?').bind(t.company.id).first<any>())?.n ?? 0),
   ]);
-  const s: any = t.settings;
+  const s: any = t.settings, tax = await companyTax(t);
   const d = s.details ?? {};
   const profile = s.profile ?? {};
   const steps = [
-    { key: 'details', label: 'Company details for invoices', hint: 'Legal name, address, GST number and payment terms print on every invoice.', done: !!(d.legalName && d.address), to: '/settings#company' },
+    { key: 'details', label: 'Company details for invoices', hint: isGst5(tax) ? 'Legal name, address, GST number and payment terms print on every invoice.' : `Legal name, address${tax.rate == null ? ', the tax you charge' : ''} and payment terms print on every invoice.`, done: !!(d.legalName && d.address && tax.rate != null), to: '/settings#company' },
     { key: 'profile', label: `Describe the company for ${AGENT}`, hint: `What you do and who for. ${AGENT}, the brief and reports use it.`, done: !!(profile.about || profile.services), to: '/settings#profile' },
-    // A company that works at desks is never sent to add locations and vehicles (Rylee, 2026-12-17); the screens are under Add if it has them.
+    // A company that works at desks is never sent to add locations and vehicles; the screens are under Add if it has them.
     ...(deskWork(s) && !yards ? [] : [{ key: 'yards', label: 'Add your locations', hint: located < yards ? 'A location has no address yet: drive times need one.' : 'Where people and vehicles start from. Drive times and suggestions use them.', done: yards > 0 && located === yards, to: '/settings#yards' }]),
     ...(deskWork(s) && !units ? [] : [{ key: 'units', label: 'Add vehicles and equipment', hint: 'One at a time on Fleet, or import a spreadsheet.', done: units > 0, to: '/fleet' }]),
     { key: 'people', label: 'Add your people', hint: 'Names, what they do, and any licences or certificates they need.', done: people > 0, to: '/people' },

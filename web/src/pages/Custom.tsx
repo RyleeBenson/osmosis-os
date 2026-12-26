@@ -3,6 +3,7 @@
 //   company's own categories, the owner's experimental switch, and requests sent to Service Road.
 // /custom/<slug>: one category's records (add, change, remove, each keeping the earlier version), its views, and who sees it.
 // /custom/view/<id>: a view that is not tied to one category.
+import { signed, sym } from '../../../worker/src/ops/currency';
 import { AskBox, overLimit } from '../askbox';
 import { openAsk } from '../ask';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -178,7 +179,7 @@ function Answer({ a, d, onMade }: { a: any; d: any; onMade: () => void }) {
 }
 const typeName = (t: string) => ({ text: 'short text', longtext: 'long text', number: 'number', money: 'money', date: 'date', yesno: 'yes or no', choice: 'pick list', calc: 'worked out', email: 'email', phone: 'phone', link: 'web link' } as Record<string, string>)[t] ?? t;
 
-/** Nothing stops at "can't" (Rylee, 2026-12-17): what Ops can set up now comes first. Telling Service Road is only a note. */
+/** Nothing stops at "can't": what Ops can set up now comes first. Telling Service Road is only a note. */
 function Closest({ c, closest, asked, canSend }: { c: any; closest?: { headline: string; ask: string; send?: string }; asked: string; canSend: boolean }) {
   const [sent, setSent] = useState(false); const [busy, setBusy] = useState(false);
   async function send() { setBusy(true); try { await api('/api/ops/custom/requests', { method: 'POST', json: { title: c.title, problem: c.problem, needs: c.needs, data_used: c.data_used, asked } }); setSent(true); toast('Noted. Nothing you do here waits on it.'); } catch (e) { toastErr(errOf(e)); } finally { setBusy(false); } }
@@ -194,6 +195,8 @@ function Closest({ c, closest, asked, canSend }: { c: any; closest?: { headline:
 }
 
 // ---------------- making and changing a category ----------------
+/** "Money ($)" with the company's own sign. */
+const inOurs = (l: string) => l.replace('($)', () => `(${sym().trim()})`);
 const TYPES: [FieldType, string][] = [['text', 'Short text'], ['longtext', 'Long text'], ['number', 'Number'], ['money', 'Money ($)'], ['date', 'Date'], ['yesno', 'Yes or no'], ['choice', 'Pick from a list'], ['email', 'Email'], ['phone', 'Phone'], ['link', 'Web link'], ['calc', 'Worked out']];
 
 function Visibility({ v, set, shareable, locked }: { v: { visibility: string; shared_roles: string[] }; set: (x: { visibility: string; shared_roles: string[] }) => void; shareable: string[]; locked?: boolean }) {
@@ -240,7 +243,7 @@ export function CategoryForm({ start, shareable, onClose, onSaved, edit, lockVis
       <div className="small"><b>Fields</b> <span className="tiny mute">The first short-text field names each record.{edit ? ' A field you take off keeps its values in the history.' : ''}</span></div>
       {fields.map((f, i) => <div key={i} className="yo-frow">
         <input className="input" aria-label={`Field ${i + 1} name`} placeholder="Field name" maxLength={300} value={f.label} onChange={e => upd(i, { label: e.target.value })} />
-        <select className="select" aria-label={`Field ${i + 1} type`} value={f.type} onChange={e => upd(i, { type: e.target.value as FieldType, ...(e.target.value === 'calc' ? { required: undefined, formula: f.formula ?? '', shows: f.shows ?? 'money' } : { formula: undefined, shows: undefined }) })}>{TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <select className="select" aria-label={`Field ${i + 1} type`} value={f.type} onChange={e => upd(i, { type: e.target.value as FieldType, ...(e.target.value === 'calc' ? { required: undefined, formula: f.formula ?? '', shows: f.shows ?? 'money' } : { formula: undefined, shows: undefined }) })}>{TYPES.map(([k, l]) => <option key={k} value={k}>{inOurs(l)}</option>)}</select>
         <label className="row tiny" style={{ gap: 4, visibility: f.type === 'calc' ? 'hidden' : undefined }}><input type="checkbox" checked={!!f.required} onChange={e => upd(i, { required: e.target.checked || undefined })} />Needed</label>
         <span className="row" style={{ gap: 2 }}><button className="btn sm ghost yo-ib" aria-label={`Move ${f.label || 'field'} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button><button className="btn sm ghost yo-ib" aria-label={`Move ${f.label || 'field'} down`} disabled={i === fields.length - 1} onClick={() => move(i, 1)}>↓</button><button className="btn sm ghost yo-ib" aria-label={`Take off ${f.label || 'field'}`} disabled={fields.length === 1} onClick={() => setFields(fs => fs.filter((_, n) => n !== i))}>×</button></span>
         {f.type === 'choice' && <input className="input yo-opts" aria-label={`Choices for ${f.label || 'field'}`} placeholder="Choices, with commas: For sale, Sold, On hold" value={(f.options ?? []).join(', ')} onChange={e => upd(i, { options: e.target.value.split(',').map(s => s.trimStart()) })} onBlur={e => upd(i, { options: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} />}
@@ -264,7 +267,7 @@ function FormulaRow({ f, fields, upd }: { f: Field; fields: Field[]; upd: (x: Pa
   const can = fields.filter(x => x !== f && x.label.trim() && usable(x));
   return <div className="yo-formula stack" style={{ gap: 6 }}>
     <div className="row" style={{ gap: 8 }}><input ref={box} className="input" aria-label={`Formula for ${f.label || 'field'}`} placeholder="Example: [Customer rate] - [Bid]" maxLength={MAX_FORMULA} value={f.formula ?? ''} onChange={e => { at.current = e.target.selectionStart; upd({ formula: e.target.value }); }} onSelect={e => { at.current = e.currentTarget.selectionStart; }} />
-      <select className="select" aria-label={`${f.label || 'Field'} shows as`} value={f.shows ?? 'number'} onChange={e => upd({ shows: e.target.value as Field['shows'] })}>{SHOWS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+      <select className="select" aria-label={`${f.label || 'Field'} shows as`} value={f.shows ?? 'number'} onChange={e => upd({ shows: e.target.value as Field['shows'] })}>{SHOWS.map(([k, l]) => <option key={k} value={k}>{inOurs(l)}</option>)}</select></div>
     <div className="row wrap" style={{ gap: 6 }}>{can.map(x => <button key={x.label} type="button" className="chip" onClick={() => put(`[${x.label}]`)}>{x.label}</button>)}</div>
     {can.length > 0 && <div className="row" style={{ gap: 6 }}>{['+', '-', '*', '/', '(', ')'].map(s => <button key={s} type="button" className="chip mono" aria-label={{ '+': 'Plus', '-': 'Minus', '*': 'Times', '/': 'Divided by', '(': 'Open bracket', ')': 'Close bracket' }[s]} onClick={() => put(s)}>{{ '*': '×', '/': '÷', '-': '−' }[s] ?? s}</button>)}</div>}
     <span className="tiny mute">{can.length ? `${PRODUCT} works this out on every record. Nobody types it in.${f.shows === 'percent' ? ' For a percent, divide: ([Rate] - [Bid]) / [Rate].' : ''}` : 'Add a number, money, date or yes/no field to use here.'}</span>
@@ -287,7 +290,7 @@ function input(f: Field, v: any, set: (v: any) => void, id: string) {
     default: return <input id={id} className="input" maxLength={1000} value={v ?? ''} onChange={e => set(e.target.value)} />;
   }
 }
-const showVal = (f: Field, v: any) => v === undefined || v === null || v === '' ? '' : f.type === 'money' ? Number(v).toLocaleString('en-CA', { style: 'currency', currency: 'CAD' }) : f.type === 'yesno' ? (v === 'yes' ? 'Yes' : 'No') : f.type === 'date' ? day(`${v}T12:00:00`) : String(v);
+const showVal = (f: Field, v: any) => v === undefined || v === null || v === '' ? '' : f.type === 'money' ? signed(Number(v)) : f.type === 'yesno' ? (v === 'yes' ? 'Yes' : 'No') : f.type === 'date' ? day(`${v}T12:00:00`) : String(v);
 
 // ---------------- buttons on a list (worker/src/ops/listbuttons.ts) ----------------
 interface BtnStep { title: string; lines: { label: string; from?: string; to: string }[]; state: '' | 'done' | 'had'; why: string; number: string; opens: string }

@@ -2,6 +2,7 @@
 // demo.serviceroad.ca/try opens it (settings.guestDemo; demo.ts guestCompany).
 // Run once on the server: `node dist/jobs.mjs service-demo` (SERVICE_DEMO_RELOAD=1 reloads its sample).
 import { ZONE_DEFAULT } from '../zones';
+import { moneyIs } from './currency-scope';
 import type { Env } from '../env';
 import { companyDb } from '../db/companies';
 import { DEFAULT_SETTINGS, type Tenant } from './tenant';
@@ -51,6 +52,7 @@ export async function ensureServiceDemo(env: Env, reload = false) {
   const db = companyDb(env, co.db_binding);
   if (!db) throw new Error('No database for the demo company.');
   const t = { company: { id: co.id, name: co.name, timezone: co.timezone }, role: 'owner', personId: null, customerId: null, viewing: null, db, settings: { ...DEFAULT_SETTINGS, ...JSON.parse(co.settings) }, actor: 'Casey Morin' } as unknown as Tenant;
+  moneyIs(t.settings);
   const { loadFullSample } = await import('./routes');   // late: routes pulls in the whole app
   const r = await loadFullSample(t, env);
   // The roll starts counting from today.

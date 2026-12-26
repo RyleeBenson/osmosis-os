@@ -1,11 +1,10 @@
-// Google and Microsoft by signing in (Rylee, 2026-12-17: "if someone has Google Drive or Google Workspace, they want that to
-// immediately work"). The owner presses one button, signs in on Google's or Microsoft's own page, and Ops gets read-only access
+// Google and Microsoft by signing in. The owner presses one button, signs in on Google's or Microsoft's own page, and Ops gets read-only access
 // it renews by itself. It uses the sign-in apps Ops already has for mail (connectors/mailbox.ts), and the same way back.
 // Every request is written here by hand from the providers' own documents, read 2026-12-17:
 //   Drive v3 files.list / files.export / files.get, Sheets v4 spreadsheets.values.get and spreadsheets.get, Calendar v3
 //   calendarList.list and events.list; Microsoft Graph v1.0 driveItem search, recent, sharedWithMe, workbook usedRange and
 //   worksheets, and calendarView.
-// Since 0000282 (Rylee 2026-12-20: "they need to be able to be picked whatever they want"): the owner picks Look only, Look and
+// Since 0000282: the owner picks Look only, Look and
 // change or Full access, and the sign-in asks Google or Microsoft for the scopes of that level (`scopeAt`). The change parts below
 // were written from the same documents, read 2026-12-20: Drive v3 files.create / files.update / files.copy / files.delete /
 // permissions.create, Sheets v4 values.update / values.append / spreadsheets.create, Calendar v3 events.insert / patch / delete;

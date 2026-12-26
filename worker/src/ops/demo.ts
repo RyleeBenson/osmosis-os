@@ -2,6 +2,7 @@
 // days since the last run, so the board, day sheets, work orders, calendar and inbox always look like "today".
 // Only companies with settings.presentation = true are touched; a real company's records never move.
 import { ZONE_DEFAULT } from '../zones';
+import { moneyIs } from './currency-scope';
 import type { Env } from '../env';
 import { localToday } from './sample';
 import { companyDb } from '../db/companies';
@@ -100,7 +101,7 @@ function localInstant(local: string, tz: string) {
   return new Date(guess - (shown - guess)).toISOString();
 }
 
-/** The demo's sample missed call (Rylee's Calls claim, marketing 2026-12-07 step 5): one made-up after-hours call
+/** The demo's sample missed call: one made-up after-hours call
  *  from yesterday evening that nobody picked up, with the message the assistant took. Calls live in the control
  *  database, outside the company's own dates, so the roll writes it fresh each day. Made-up caller and number (555). */
 export async function sampleMissedCall(env: Env, companyId: string, tz: string, today: string, coName: string) {
@@ -163,7 +164,7 @@ export async function rollDemo(env: Env, onlyCompany?: string) {
     if (onlyCompany && co.id !== onlyCompany) continue;
     let s: any = {}; try { s = JSON.parse(co.settings || '{}'); } catch { /* */ }
     if (!s.presentation) continue;
-    const db = companyDb(env, co.db_binding); if (!db) continue;
+    const db = companyDb(env, co.db_binding); if (!db) continue; moneyIs(s);
     const today = localToday(co.timezone || ZONE_DEFAULT);
     // First run: the sample's "today" is the local day it was loaded.
     let anchor: string = s.demoAnchor ?? '';

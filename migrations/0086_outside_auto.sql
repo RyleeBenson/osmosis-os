@@ -1,4 +1,4 @@
--- Auto-approve for a linked tool (Rylee, 2026-12-22): OSMO carries on through a job in a tool such as GitHub without a Confirm
+-- Auto-approve for a linked tool: OSMO carries on through a job in a tool such as GitHub without a Confirm
 -- on each step. Off unless an owner turns it on for that one link. It never goes past the link's access level, and never covers
 -- deletes, merges, money, messages to people, or anything the server can't name (worker/src/ops/outside.ts autoBlock).
 -- Control plane only (main database, public schema), like outside_tools. Apply with scripts/pg-migrate.sh. Safe to run again.

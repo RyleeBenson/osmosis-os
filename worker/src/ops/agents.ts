@@ -1,5 +1,5 @@
-// Team agents (Rylee, 2026-12-15: "a custom agent for each team, and then anyone in the team can interact with it").
-// One agent per team, answering each person on their own AI tier (Rylee, 2026-12-17: day-to-day chat follows the tier). The team's lead writes its instructions; anyone on the team asks
+// Team agents.
+// One agent per team, answering each person on their own AI tier. The team's lead writes its instructions; anyone on the team asks
 // it. It looks things up with the asker's own sign-in inside the team's fixed list of areas, so it never shows a person
 // more than their role does. Only a lead gets changes from it, and only as something to confirm (agent-changes.ts).
 import { Hono } from 'hono';

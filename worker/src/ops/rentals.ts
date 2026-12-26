@@ -6,7 +6,9 @@
 // as a REQUEST; a person at the company confirms it before anything is promised or charged. A confirmed rental of a
 // fleet unit holds the unit on the board as a booking of kind 'rental', so the board's own checks (down vehicles, inspection,
 // service, other bookings) apply to it. Down units (pending, repair_on_site, in_shop, out_of_service) are never
-// available. No payment is taken yet: the provider is Rylee's decision.
+// available. No payment is taken yet.
+import { price as asPrice, roundRate, roundTo, cur } from './currency';
+import { moneyIs } from './currency-scope';
 import { isOilfield } from './words';
 import { Hono } from 'hono';
 import { keepVersion } from './versions';
@@ -28,10 +30,10 @@ const nowIso = () => new Date().toISOString();
 const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 const str = typed;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const money = (n: number) => Math.round(n * 100) / 100;
-const price = (v: unknown) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) && n >= 0 ? money(n) : null; };
+const money = (n: number) => roundTo(n);
+const price = (v: unknown) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) && n >= 0 ? roundRate(n) : null; };
 const fail = (status: number, error: string) => Object.assign(new Error(error), { status });
-const cad = (n: number) => `$${n.toLocaleString('en-CA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const cad = (n: number) => asPrice(n);
 export const addDaysTo = (d: string, n: number) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400_000).toISOString().slice(0, 10);
 const daysInclusive = (a: string, b: string) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400_000) + 1;
 const pad = (n: number) => String(Math.max(0, Math.min(23, Math.floor(n)))).padStart(2, '0');
@@ -64,12 +66,11 @@ export async function uniqueSlug(env: Env, name: string) {
 }
 
 /**
- * Attach <slug>.book.serviceroad.ca to the booking page as a Cloudflare Workers Custom Domain (decided by Rylee,
- * 2026-12-03: option 2 in STRATEGY.md 9a, the free way, one automated step per company).
+ * Attach <slug>.book.serviceroad.ca to the booking page as a Cloudflare Workers Custom Domain.
  *
  * TODO(website lead): make the Cloudflare call here. PUT /accounts/{account_id}/workers/domains with
  * { hostname: `${slug}.${BOOK_HOST}`, service: <booking worker>, zone_id: <serviceroad.ca> }, using a token scoped to
- * Workers Routes + DNS on that one zone, read from Key Vault, never printed. The first DNS change goes to Rylee.
+ * Workers Routes + DNS on that one zone, read from Key Vault, never printed.
  * Until then this does nothing on the network: the page works at APP_URL/book/<slug>, and the result says so.
  */
 export async function attachBookingDomain(_env: Env, slug: string): Promise<{ hostname: string; attached: false; note: string }> {
@@ -547,7 +548,7 @@ bookLink.onError((e, c) => c.json({ error: e.message }, ((e as any).status ?? 40
 async function bySlug(env: Env, slug: string) {
   const co = SLUG.test(slug) ? await env.DB.prepare('SELECT id, name, timezone, db_binding, settings FROM companies WHERE slug=?').bind(slug).first<any>() : null;
   let settings: CompanySettings = DEFAULT_SETTINGS;
-  try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(co?.settings || '{}') }; } catch { /* defaults */ }
+  try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(co?.settings || '{}') }; } catch { /* defaults */ } moneyIs(settings);
   const db = co ? companyDb(env, co.db_binding) : undefined;
   if (!co || !db || !settings.booking || isClosed(co.settings)) throw fail(404, 'There is no booking page at this address.');
   return { co, db, settings };
@@ -570,7 +571,7 @@ bookLink.get('/:slug', async c => {
       in_stock: buy ? { ok: buy.ok, word: buy.public } : null,
       estimate: it.rent ? estimate(it, 'rent', 1, start, end) : null };
   }));
-  return c.json({ company: co.name, oil: isOilfield(settings), today, start, end, items: out });
+  return c.json({ company: co.name, currency: cur(), oil: isOilfield(settings), today, start, end, items: out });
 });
 
 bookLink.post('/:slug', async c => {

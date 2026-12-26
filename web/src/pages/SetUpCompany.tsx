@@ -10,7 +10,7 @@ export { INDUSTRIES } from '../../../worker/src/ops/words';
 
 export interface NoCompany { email: string; name: string; company: string; request: { id: string; company: string; status: 'open' | 'granted' | 'declined'; created_at: string; checkout_id?: string } | null; pay?: boolean; free?: string[]; prices?: { crew: number; staff: number; lead: number }; offer?: { days: number; percent: number; through: string } }
 
-/** The plan a person trials (Rylee, 2026-12-21): any of the three. The website links app.serviceroad.ca/?plan=starter (or pro, max);
+/** The plan a person trials: any of the three. The website links app.serviceroad.ca/?plan=starter (or pro, max);
  *  it is kept on this device through the email-code sign-in, and can be changed here before the card. */
 export type Seat = 'crew' | 'staff' | 'lead';
 const PLANS: { seat: Seat; name: string; ai: string }[] = [

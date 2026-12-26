@@ -123,7 +123,7 @@ joblog.delete('/:id', async c => {
   if (!r) throw fail('Entry not found', 404);
   const own = (r.person_id && r.person_id === t.personId) || (!r.person_id && r.author === t.actor);
   if (!own && !can(t.role, 'jobs.write')) throw fail('Only the person who logged it, the owner or a scheduler can remove an entry.', 403);
-  // Edits keep history (Rylee, 2026-12-07): the entry and its attachment rows are copied, and the files stay, so it can be restored.
+  // Edits keep history: the entry and its attachment rows are copied, and the files stay, so it can be restored.
   const atts = (await t.db.prepare(`SELECT * FROM attachments WHERE owner='log' AND owner_id=?`).bind(r.id).all<any>()).results;
   await keepVersion(t.db, 'job_log', r.id, 'remove', t.actor, 'Removed', { attachments: atts });
   await t.db.prepare(`DELETE FROM attachments WHERE owner='log' AND owner_id=?`).bind(r.id).run();

@@ -1,4 +1,4 @@
--- Files and photos everywhere, part 1 (Mac app review findings 5b, 8b, 8c, 11; Rylee 2026-12-05).
+-- Files and photos everywhere, part 1.
 -- A document kept on a person, a truck or a piece of equipment has a type and an expiry date, so Ops can warn
 -- before a licence or an insurance slip lapses. Personal documents (licence, driver's abstract, insurance) are
 -- owner-only and are deleted after a set period (DECISIONS: personal documents; pay slips are not stored).

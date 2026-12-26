@@ -2,6 +2,7 @@
 // a customer's work order, PO, email or text message) and the AI reads it into a draft record. Names are matched
 // to the company's own customers, vehicles, people and jobs on the server; nothing is saved until someone checks
 // the draft and presses Create.
+import { bare, flat, roundTo } from './currency';
 import { Hono, type Context } from 'hono';
 import { companyContext, isCrew } from './tenant';
 import type { Env, User } from '../env';
@@ -11,14 +12,16 @@ import { localToday } from './sample';
 import { logEvent } from './timeline';
 import { insertTicket, log, priceList } from './tickets';
 import { startType, typeNamed } from './unitneeds';
+import { cardTax } from './tax';
+import { companyTax } from './companytax';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 const T = (c: Context<Ctx>) => c.get('tenant');
 const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 const nowIso = () => new Date().toISOString();
 const str = (v: unknown, max = 200) => String(v ?? '').trim().slice(0, max);
-const num = (v: unknown) => { const n = Number(String(v ?? '').replace(/[$,\s]/g, '')); return Number.isFinite(n) ? n : 0; };
-const money = (n: number) => Math.round(n * 100) / 100;
+const num = (v: unknown) => { const n = Number(bare(v)); return Number.isFinite(n) ? n : 0; };
+const money = (n: number) => roundTo(n);
 const DAY = /^\d{4}-\d{2}-\d{2}$/, HM = /^\d{2}:\d{2}$/;
 export const COST_CATS = ['fuel', 'parts', 'repairs', 'tires', 'disposal', 'rental', 'other'];
 const KINDS = ['field_ticket', 'supplier_invoice', 'whiteboard', 'work_order', 'event', 'message'];
@@ -34,7 +37,7 @@ const TOOL = {
       summary: { type: 'string', description: 'One plain sentence: what this is.' },
       unclear: { type: 'array', items: { type: 'string' }, description: 'Only values that are illegible, contradictory, or truly ambiguous on the document (max 3, a few words each). Do NOT list normal inferences like resolving "tomorrow", a default start time, or using a unit type.' },
       field_ticket: { type: 'object', properties: { ticket_no: { type: 'string' }, customer: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD' }, unit_no: { type: 'string' }, job_number: { type: 'string' }, site: { type: 'string', description: 'place name or address, exactly as written' }, po: { type: 'string' }, afe: { type: 'string', description: 'cost code or reference, only if written' }, start_time: { type: 'string', description: 'HH:MM 24h' }, end_time: { type: 'string', description: 'HH:MM 24h' }, crew: { type: 'array', items: { type: 'string' } }, description: { type: 'string' }, lines: { type: 'array', items: lineSchema }, signed_by: { type: 'string' }, total: { type: 'number' } } },
-      supplier_invoice: { type: 'object', properties: { vendor: { type: 'string' }, invoice_no: { type: 'string' }, date: { type: 'string' }, category: { type: 'string', enum: COST_CATS }, subtotal: { type: 'number' }, gst: { type: 'number' }, total: { type: 'number' }, unit_no: { type: 'string', description: 'our vehicle or equipment number the cost is for, if written' }, job_number: { type: 'string' }, description: { type: 'string', description: 'what was bought, in a few words' } } },
+      supplier_invoice: { type: 'object', properties: { vendor: { type: 'string' }, invoice_no: { type: 'string' }, date: { type: 'string' }, category: { type: 'string', enum: COST_CATS }, subtotal: { type: 'number' }, gst: { type: 'number', description: 'the tax shown on the bill (GST, HST, VAT, sales tax), all of it added up' }, total: { type: 'number' }, unit_no: { type: 'string', description: 'our vehicle or equipment number the cost is for, if written' }, job_number: { type: 'string' }, description: { type: 'string', description: 'what was bought, in a few words' } } },
       whiteboard: { type: 'object', properties: { date: { type: 'string' }, rows: { type: 'array', items: { type: 'object', properties: { unit_no: { type: 'string' }, customer: { type: 'string' }, job_number: { type: 'string' }, site: { type: 'string' }, start_time: { type: 'string' }, end_time: { type: 'string' }, hours: { type: 'number' }, crew: { type: 'array', items: { type: 'string' } }, note: { type: 'string' } } } } } },
       work_order: { type: 'object', properties: { customer: { type: 'string' }, contact_name: { type: 'string' }, contact_phone: { type: 'string' }, site: { type: 'string', description: 'place name or address, exactly as written' }, date: { type: 'string' }, start_time: { type: 'string' }, hours: { type: 'number' }, title: { type: 'string', description: 'short job title in the sender\'s words, e.g. Spill clean-up' }, scope: { type: 'string' }, po: { type: 'string' }, urgent: { type: 'boolean' }, units: { type: 'array', description: 'Our vehicles or equipment they ask us to send, only when they ask for a particular kind. Leave it out otherwise. Things to pick up, deliver, test or repair are not units: "pick up six pressure gauges" asks for no units, "send a pickup for nine cylinders" asks for one pickup.', items: { type: 'object', properties: { type: { type: 'string', description: 'unit type code' }, qty: { type: 'number', description: 'how many of our units they ask for, never how many items are being moved or worked on. 1 if they don\'t say.' } } } } } },
       event: { type: 'object', properties: { type: { type: 'string', enum: ['time_off', 'maintenance'] }, person: { type: 'string' }, unit_no: { type: 'string' }, start_date: { type: 'string' }, end_date: { type: 'string' }, start_time: { type: 'string' }, hours: { type: 'number' }, reason: { type: 'string' } } },
@@ -99,7 +102,8 @@ async function resolve(t: Tenant, ctx: any, x: any, text = '') {
       if (!p && l.rate == null) warn.push(`No price for “${l.label}”. Set a rate before sending.`);
       return { price_item_id: p?.id ?? null, code: p?.code ?? '', label: p && p.kind === 'equipment' && unit ? `${p.label} ${unit.unit_no}` : l.label, kind: p?.kind ?? 'material', uom: l.uom || p?.uom || 'each', qty: num(l.qty), rate: num(rate), book_rate: p?.rate ?? null };
     });
-    if (f.total && lines.length) { const sum = lines.reduce((s: number, l: any) => s + l.qty * l.rate, 0) * 1.05; if (Math.abs(sum - num(f.total)) > 2) warn.push(`The paper total is $${num(f.total).toFixed(2)}; the lines at price-book rates come to $${sum.toFixed(2)}.`); }
+    const tax = await companyTax(t);   // nobody has said: the paper may have tax on it that the lines don't, so there is nothing to compare
+    if (f.total && lines.length && tax.rate != null) { const sum = lines.reduce((s: number, l: any) => s + l.qty * l.rate, 0) * (1 + tax.rate / 100); if (Math.abs(sum - num(f.total)) > 2) warn.push(`The paper total is ${flat(num(f.total))}; the lines at price-book rates come to ${flat(sum)}.`); }
     const crew = (f.crew ?? []).map((n: string) => ({ raw: n, person: matchPerson(ctx, n) }));
     for (const c of crew) if (!c.person) warn.push(`“${c.raw}” isn’t on the team list.`);
     if (!cu) warn.push('Pick the customer before creating this.');
@@ -108,7 +112,8 @@ async function resolve(t: Tenant, ctx: any, x: any, text = '') {
   if (kind === 'supplier_invoice') {
     const f = x.supplier_invoice ?? {};
     const unit = need('Vehicle', matchUnit(ctx, f.unit_no), f.unit_no); const job = need('Job', matchJob(ctx, f.job_number), f.job_number);
-    const total = num(f.total), gst = num(f.gst) || (total ? money(total - total / 1.05) : 0), sub = num(f.subtotal) || money(total - gst);
+    // A bill that doesn't show its tax has GST 5% in it only for a company that charges and claims that. Anyone else gets what the bill says.
+    const inIt = cardTax(await companyTax(t)), total = num(f.total), gst = num(f.gst) || (total ? money(total - total / inIt) : 0), sub = num(f.subtotal) || money(total - gst);
     if (!total) warn.push('No total found. Enter it before saving.');
     return { kind, warn, data: { vendor: str(f.vendor, 80), ref: str(f.invoice_no, 40), cost_date: cleanDay(f.date, today), category: COST_CATS.includes(f.category) ? f.category : 'other', subtotal: sub, gst, total: total || money(sub + gst), unit_id: unit?.id ?? null, unit_no: unit?.unit_no ?? f.unit_no ?? '', job_id: job?.id ?? null, job_number: job?.number ?? f.job_number ?? '', description: str(f.description, 300) } };
   }
@@ -191,7 +196,7 @@ Price book codes: ${ctx.prices.map((p: any) => `${p.code}=${p.label}/${p.uom}`).
   const id = b.id ?? nid('cap');
   await t.db.prepare('INSERT INTO captures (id,kind,status,source,input_text,files,extracted,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING')
     .bind(id, res.kind, 'review', b.source ? b.source : files.some(f => f.startsWith('data:application/pdf')) ? 'pdf' : files.length ? 'photo' : 'text', text, JSON.stringify(files.slice(0, 2).filter(f => f.length < 2_500_000)), JSON.stringify(x), t.actor, nowIso()).run();
-  return { id, kind: res.kind, summary: str(x.summary, 300), warnings: res.warn, data: res.data, cost: money(meter.usd * 100) / 100 };
+  return { id, kind: res.kind, summary: str(x.summary, 300), warnings: res.warn, data: res.data, cost: Math.round(meter.usd * 10_000) / 100 / 100 };
 }
 
 capture.get('/', async c => {
@@ -231,7 +236,7 @@ capture.post('/:id/apply', async c => {
     const id = nid('cost');
     await db.prepare('INSERT INTO costs (id,vendor,ref,cost_date,category,subtotal,gst,total,unit_id,job_id,description,capture_id,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(id, str(d.vendor, 80), str(d.ref, 40), DAY.test(d.cost_date) ? d.cost_date : localToday(t.company.timezone), COST_CATS.includes(d.category) ? d.category : 'other', money(num(d.subtotal)), money(num(d.gst)), money(num(d.total)), d.unit_id || null, d.job_id || null, str(d.description, 300), cap.id, t.actor, nowIso()).run();
-    await logEvent(db, { kind: 'cost', actor: t.actor, title: `$${num(d.total).toFixed(2)} ${str(d.category)} from ${str(d.vendor, 80)}${d.ref ? ` (#${str(d.ref, 40)})` : ''}`, body: str(d.description, 300), links: [['unit', d.unit_id], ['job', d.job_id]] });
+    await logEvent(db, { kind: 'cost', actor: t.actor, title: `${flat(num(d.total))} ${str(d.category)} from ${str(d.vendor, 80)}${d.ref ? ` (#${str(d.ref, 40)})` : ''}`, body: str(d.description, 300), links: [['unit', d.unit_id], ['job', d.job_id]] });
     result = `cost:${id}`;
   } else throw new Error('Create this one from the review screen.');
   await db.prepare(`UPDATE captures SET status='applied', result=?, applied_at=? WHERE id=?`).bind(result, nowIso(), cap.id).run();

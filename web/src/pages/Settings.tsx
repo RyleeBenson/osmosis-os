@@ -8,6 +8,8 @@ import { AiKeyCard } from '../aikey';
 import { useSession, toast, Link, toastErr } from '../ui';
 import { TypeRules, SampleData, CompanyRules, CompanyProfileCard, BrandCard, TestAccounts, AiAccess, AuditLog, RemovedRecords, MenuCard, CompanyDetailsCard, YardsCard, AreasCard, LiveCard, ExportCard, DeleteWorkspace } from './OpsSettings';
 import { useMeta, can, onTheRoad, phoneHint } from '../ops';
+import { TaxCard } from '../tax';
+import { CurrencyCard } from '../currencycard';
 import { PaymentsCard } from '../payments';
 import { TeamCard } from '../teamcard';
 import { PlanCard } from '../billing';
@@ -28,7 +30,7 @@ export default function Settings() {
   // One section at a time. A link to a card (/settings#yards, #team, #billing) opens the section the card is in. Cards that
   // load their own data may arrive a moment later, so it looks a few times.
   const guest = !!user?.id.startsWith('guest-'), office = can(meta, 'people.write'), box = useRef<HTMLDivElement>(null);
-  // Plan, sample data, export and delete sit together under Plan and workspace (Rylee, 2026-12-19: none of them could be found).
+  // Plan, sample data, export and delete sit together under Plan and workspace.
   const tabs = ([['you', 'You', true], ['team', 'Team', office && !guest], ['plan', 'Plan and workspace', can(meta, 'admin') && !guest], ['company', 'Company', office], ['menu', 'Menu and areas', can(meta, 'admin')], ['connect', 'Connections', can(meta, 'connect') || can(meta, 'billing')], ['computers', 'Computers', !guest && !!meta && meta.role !== 'customer' && !meta.viewing], ['data', 'Privacy and data', can(meta, 'admin')]] as [string, string, boolean][]).filter(t => t[2]);
   const [tab, setTab] = useState('you');
   useEffect(() => {
@@ -107,7 +109,7 @@ export default function Settings() {
           <div className="stack">{!guest && <ExportCard />}{!guest && <DeleteWorkspace />}</div>
         </section>
         <section className="set-g" data-g="company" hidden={tab !== 'company'}>
-          <div className="stack"><CompanyDetailsCard /><YardsCard /><TypeRules /></div>
+          <div className="stack"><CompanyDetailsCard /><CurrencyCard /><TaxCard /><YardsCard /><TypeRules /></div>
           <div className="stack"><CompanyProfileCard /><BrandCard /></div>
         </section>
         <section className="set-g" data-g="menu" hidden={tab !== 'menu'}>

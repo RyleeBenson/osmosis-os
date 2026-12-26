@@ -19,7 +19,7 @@ export function buildEnv() {
     return d as any;
   };
   const root = path.resolve(process.env.STATIC_DIR ?? 'dist/client');
-  const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+  const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 
   // Search engines may list the two front doors and nothing else: every other page is a company's own, or opened from a private link.
   const FRONT = ['app.serviceroad.ca', 'demo.serviceroad.ca'], listed = (url: URL) => FRONT.includes(url.hostname) && url.pathname === '/';

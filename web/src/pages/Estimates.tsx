@@ -2,14 +2,15 @@
 // build-up by category, assumptions, checks a person reads before approving, versions and the steps (submit, approve,
 // mark sent, award, lost), and the customer's proposal (bill rates only) to print or save as PDF.
 // Server: worker/src/ops/estimates.ts. Owner, office, sales and managers.
+import { HOME, amountsIn, cash0, cur, price } from '../../../worker/src/ops/currency';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { toast, toastErr, Skeleton, Link, NameLink, useRoute } from '../ui';
-import { useMeta, dayLabel, typeLabel, roleWord, inCanada } from '../ops';
+import { useMeta, dayLabel, typeLabel, roleWord, inCanada, tw } from '../ops';
 import { Modal } from './Projects';
 
-const cad = (n: number | null | undefined) => n == null ? '—' : `$${Math.round(n).toLocaleString('en-CA')}`;
-const cad2 = (n: number | null | undefined) => n == null ? '—' : `$${n.toLocaleString('en-CA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const cad = (n: number | null | undefined) => n == null ? '—' : cash0(n);
+const cad2 = (n: number | null | undefined) => n == null ? '—' : price(n);
 const shortDay = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const TONE: Record<string, string> = { draft: '', submitted: 'amber', approved: 'blue', sent: 'blue', awarded: 'green', lost: 'red', void: '' };
 const KIND: Record<string, string> = { service: 'Service', turnaround: 'Turnaround', shutdown: 'Shutdown', maintenance: 'Maintenance', program: 'Program' };
@@ -148,7 +149,7 @@ export function EstimatePage({ id }: { id: string }) {
       <div className="kpi"><b>{cad(s.price)}</b><span>price</span></div>
       <div className="kpi"><b>{cad(s.cost)}</b><span>cost with overhead and contingency</span></div>
       <div className={`kpi ${s.margin_pct != null && s.margin_pct < e.target_margin ? 'amber' : ''}`}><b>{s.margin_pct == null ? '—' : `${s.margin_pct}%`}</b><span>margin, target {e.target_margin}%</span></div>
-      <div className="kpi"><b>{cad(s.margin)}</b><span>margin dollars</span></div>
+      <div className="kpi"><b>{cad(s.margin)}</b><span>{cur() === HOME ? 'margin dollars' : 'margin'}</span></div>
     </div>
 
     {d.checks.length > 0 && <div className="sheet" style={{ marginBottom: 14 }}>
@@ -280,7 +281,7 @@ function LineDialog({ e, l, cats, onClose, onDone }: { e: any; l: any; cats: [st
       {f.uom === 'hr' && <div className="field"><label htmlFor="el-hrs">Hours a shift</label><input id="el-hrs" className="input" inputMode="decimal" value={f.hours || ''} onChange={set('hours')} placeholder={`${e.hours_per_shift} (the estimate's)`} /></div>}
     </div>
     <div className="two">
-      <div className="field"><label htmlFor="el-cost">{lab ? 'Pay rate' : 'Cost rate'} per {f.uom}</label><input id="el-cost" className="input" inputMode="decimal" value={f.cost_rate} onChange={set('cost_rate')} placeholder="$0" /></div>
+      <div className="field"><label htmlFor="el-cost">{lab ? 'Pay rate' : 'Cost rate'} per {f.uom}</label><input id="el-cost" className="input" inputMode="decimal" value={f.cost_rate} onChange={set('cost_rate')} placeholder={cash0(0)} /></div>
       <div className="field"><label htmlFor="el-bill">Bill rate per {f.uom}</label><input id="el-bill" className="input" inputMode="decimal" value={f.bill_rate} onChange={set('bill_rate')} placeholder="blank: cost plus markup" /></div>
     </div>
     {f.bill_rate === '' && <div className="field"><label htmlFor="el-mk">Markup on cost %</label><input id="el-mk" className="input" inputMode="decimal" value={f.markup_pct} onChange={set('markup_pct')} /></div>}
@@ -313,9 +314,9 @@ export function ProposalPage({ id }: { id: string }) {
         <tbody>{d.sections.flatMap((sec: any) => [
           <tr key={sec.category} className="grp"><td colSpan={4}><b>{sec.label}</b></td><td className="n"><b>{cad(sec.price)}</b></td></tr>,
           ...sec.rows.map((r: any, i: number) => <tr key={sec.category + i}><td>{r.label}</td><td className="n">{Number(r.qty).toLocaleString("en-CA")}</td><td className="n">{r.days}</td><td className="n">{r.rate != null ? `${cad2(r.rate)}/${r.uom}` : '—'}</td><td className="n">{cad(r.price)}</td></tr>)])}</tbody>
-        <tfoot><tr><td colSpan={4}><b>Total, before GST</b></td><td className="n"><b>{cad(d.price)}</b></td></tr></tfoot>
+        <tfoot>{amountsIn() && <tr><td colSpan={5} className="tiny mute">{amountsIn()}</td></tr>}<tr><td colSpan={4}><b>Total{tw(' before GST') && `,${tw(' before GST')}`}</b></td><td className="n"><b>{cad(d.price)}</b></td></tr></tfoot>
       </table>
-      <div className="sheet-b tiny mute">Hourly rates are for straight time up to {e.ot_after} hours a shift; hours past that are billed at {e.ot_bill} times{e.dt_after > 0 ? `, and past ${e.dt_after} hours at ${e.dt_bill} times` : ''}. Quantities are the plan; the work is billed on approved work orders at these rates. GST extra.</div>
+      <div className="sheet-b tiny mute">Hourly rates are for straight time up to {e.ot_after} hours a shift; hours past that are billed at {e.ot_bill} times{e.dt_after > 0 ? `, and past ${e.dt_after} hours at ${e.dt_bill} times` : ''}. Quantities are the plan; the work is billed on approved work orders at these rates.{tw(' GST extra.')}</div>
     </article>
   </>;
 }

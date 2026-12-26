@@ -1,4 +1,4 @@
-// Files: every company file in one place, like a Finder behind Ops (Rylee, 2026-12-19). Each conversation, job, customer,
+// Files: every company file in one place, like a Finder behind Ops. Each conversation, job, customer,
 // vehicle and record keeps its own files where they were sent; company folders are arranged by the company, and the owner
 // says who can see and change each one. Every rule is checked on the server (worker/src/ops/vault.ts); this screen only
 // shows what came back.

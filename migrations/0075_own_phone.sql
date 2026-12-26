@@ -1,4 +1,4 @@
--- A company's own Twilio account (Rylee, 2026-12-17: "have the ability for them to connect a Twilio number").
+-- A company's own Twilio account.
 -- Control plane only: apply with scripts/pg-migrate.sh. The auth token is sealed (connectors/mailbox.ts seal).
 CREATE TABLE IF NOT EXISTS phone_accounts (
   id TEXT PRIMARY KEY,                      -- in every webhook address Ops gives Twilio, so a signature is checked with the right token

@@ -1,4 +1,4 @@
-// Real company mailboxes feeding the inbox (Rylee, 2026-12-05). Three ways in, all read-only. Answering an email from
+// Real company mailboxes feeding the inbox. Three ways in, all read-only. Answering an email from
 // Ops is a separate permission with its own token, off unless the owner turns it on (replies.ts):
 //  - Microsoft 365 / Outlook: the owner signs in with Microsoft (Graph Mail.Read, delegated, offline access).
 //  - Google / Gmail: the owner signs in with Google (gmail.readonly). The Google app is In production but unverified

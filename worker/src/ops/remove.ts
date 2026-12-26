@@ -141,9 +141,9 @@ remove.delete('/quotes/:id', async c => {
 });
 
 // A pre-trip or post-trip inspection entered by mistake (iOS proof, 2026-12-07). Owner or office. Every edit keeps the
-// earlier version (Rylee, 2026-12-07): the row and its attachment rows are copied into record_versions and the photo
+// earlier version: the row and its attachment rows are copied into record_versions and the photo
 // files are kept, so the removed inspection can still be seen. The vehicle's status is left as it is: if a failed inspection took it out of service, put it back by hand.
-// Edit an inspection (edits keep history, Rylee 2026-12-07). Owner or office: the items ticked, notes and odometer.
+// Edit an inspection. Owner or office: the items ticked, notes and odometer.
 // Passed follows the items. The earlier version is kept first. A vehicle's status is not changed by an edit.
 remove.patch('/inspections/:id', async c => {
   const t = need(c, 'ops.read');
@@ -196,7 +196,7 @@ async function seesKept(c: any, r: { tbl: string; row_id: string; data: string }
   return !!ch && sees(t, userId, ch);
 }
 
-// The kept versions of a record (Rylee, 2026-12-07). Owner or office for now.
+// The kept versions of a record. Owner or office for now.
 // Records removed by mistake, newest first (owner, office): what they were and who removed them.
 remove.get('/history/removed', async c => {
   const t = need(c, 'ops.read');
@@ -212,7 +212,7 @@ remove.get('/history/removed', async c => {
   return c.json({ removed: rows.map(r => { const d = JSON.parse(r.data || '{}'); return { id: r.id, tbl: r.tbl, row_id: r.row_id, name: d.name || d.unit_no || d.number || d.title || d.caption || d.label || d.what || (r.tbl === 'bookings' ? `${String(d.start_at ?? '').slice(0, 16).replace('T', ' ')} booking` : '') || (r.tbl === 'posts' ? String(d.body ?? '').slice(0, 60) : '') || d.kind || r.row_id, actor: r.actor, note: r.note, at: r.at, restored: back.has(`${r.tbl}|${r.row_id}`), data: lite(d) }; }) });
 });
 
-// Put back a removed record or an older version (Rylee, 2026-12-07). Owner or office. The version it replaces is kept.
+// Put back a removed record or an older version. Owner or office. The version it replaces is kept.
 const TBL_WORD: Record<string, string> = { team_agents: 'Team agent', units: 'Vehicle', people: 'Person', customers: 'Customer', jobs: 'Job', sites: 'Site', quotes: 'Quote', inspections: 'Inspection', load_checks: 'Load confirmation', contacts: 'Contact', tasks: 'Follow-up', documents: 'Document', ticket_photos: 'Work order photo', safety_actions: 'Safety action', field_tickets: 'Work order', invoices: 'Invoice', bookings: 'Booking', certifications: 'Certificate or certification', time_off: 'Time off', job_log: 'Job log entry', attachments: 'File', posts: 'Team post', yards: 'Yard', report_schedules: 'Scheduled report', calculators: 'Calculator', loadout_items: 'Load-out item', price_items: 'Price book rate' };
 remove.post('/history/restore/:vid', async c => {
   const t = need(c, 'ops.read');

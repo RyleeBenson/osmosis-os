@@ -1,4 +1,4 @@
-// Every edit keeps the earlier version (Rylee, 2026-12-07). EditedMark shows "Edited" beside a record that has older
+// Every edit keeps the earlier version. EditedMark shows "Edited" beside a record that has older
 // versions and opens them. Owner and office only: for anyone else the history call is refused and nothing shows.
 import { useEffect, useState } from 'react';
 import { api } from './api';

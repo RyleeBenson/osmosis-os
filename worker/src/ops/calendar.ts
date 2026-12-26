@@ -1,12 +1,12 @@
 // Calendar: one view of jobs, shop days, time off and expiries; moving a job moves its vehicles with it;
 // and subscription links so anyone's schedule shows up in Google, Apple or Outlook calendar and stays in sync.
+import { flat } from './currency';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
-import { need, type Tenant, isCrew } from './tenant';
+import { need, openCompany, type Tenant, isCrew } from './tenant';
 import { localToday } from './sample';
 import { checkBooking } from './rules';
 import { logEvent } from './timeline';
-import { companyDb } from '../db/companies';
 import { PRODUCT } from '../brand.ts';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
@@ -51,7 +51,7 @@ export async function calendarEvents(db: D1Database, from: string, to: string, w
   }
   if (['owner', 'office'].includes(who.role)) {
     const inv = (await db.prepare(`SELECT i.id, i.number, i.total, i.due_date, c.name customer FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.status='sent' AND i.due_date BETWEEN ? AND ?`).bind(from, to).all<any>().catch(() => ({ results: [] as any[] }))).results;
-    for (const i of inv) out.push({ id: `inv:${i.id}`, kind: 'invoice', date: i.due_date, title: `${i.number} due · ${i.customer}`, sub: `$${i.total.toFixed(2)}`, tone: 'green', link: `/invoices/${i.id}` });
+    for (const i of inv) out.push({ id: `inv:${i.id}`, kind: 'invoice', date: i.due_date, title: `${i.number} due · ${i.customer}`, sub: `${flat(i.total)}`, tone: 'green', link: `/invoices/${i.id}` });
   }
   return out;
 }
@@ -122,8 +122,7 @@ calendar.delete('/feeds/:token', async c => { const t = c.get('tenant'); await t
 export const icsFeed = new Hono<{ Bindings: Env }>();
 icsFeed.get('/:file', async c => {
   const token = c.req.param('file').replace(/\.ics$/, ''); const [companyId] = token.split('~');
-  const co = companyId ? await c.env.DB.prepare('SELECT id, name, timezone, db_binding FROM companies WHERE id=?').bind(companyId).first<any>() : null;
-  const db: D1Database | undefined = co ? companyDb(c.env, co.db_binding) : undefined;
+  const x = await openCompany(c.env, companyId), co: any = x?.co, db = x?.db;
   const feed = db ? await db.prepare('SELECT * FROM cal_feeds WHERE token=?').bind(token).first<any>() : null;
   if (!db || !feed) return c.text('Calendar not found', 404);
   const today = localToday(co.timezone); const from = addDays(today, -30), to = addDays(today, 90);

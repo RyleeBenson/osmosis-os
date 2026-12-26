@@ -21,6 +21,8 @@ import { rentalFacts } from './rentals';
 import { linksFor } from './linker';
 import { can } from './tenant';
 import { callsToReturn } from './calls';
+import { taxNote } from './tax';
+import { companyTax } from './companytax';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const home = new Hono<Ctx>();
@@ -168,7 +170,7 @@ home.post('/brief', async c => {
   const say = ` ${ownWords(t.settings)} Leave out anything that is fine: never write that there is nothing overdue, missing or open.`;
   let text = '';
   try {
-    const system = `Today is ${dateLine}. You write the ${hour < 12 ? 'morning' : 'afternoon'} brief for the owner of ${companyContext(t.company.name, t.settings)}. Use ONLY the JSON facts; never invent names, numbers or events. Exactly 5 bullets of at most 35 words each, most important first: what needs a decision today (${decide}), customer reports waiting for the owner's review, then money (revenue last 30 days, money owed and anything over 60 days late, units losing money, the next-30-day outlook with its range) and utilization, then sales. Name the specific jobs, people, customers and equipment. Revenue figures are estimates; say "about". No greeting, no preamble. Refer to people by name; never guess he/she from a name (use their name or "they"). Say "the last 30 days", never "last month". Call a vehicle or piece of equipment by its own number exactly as the facts write it, with its kind ("PU-7, the pickup"); never number them yourself. Never write an id or code from the facts.${say}`;
+    const system = `Today is ${dateLine}. You write the ${hour < 12 ? 'morning' : 'afternoon'} brief for the owner of ${companyContext(t.company.name, t.settings)}. Use ONLY the JSON facts; never invent names, numbers or events. Exactly 5 bullets of at most 35 words each, most important first: what needs a decision today (${decide}), customer reports waiting for the owner's review, then money (revenue last 30 days, money owed and anything over 60 days late, units losing money, the next-30-day outlook with its range) and utilization, then sales. Name the specific jobs, people, customers and equipment. Revenue figures are estimates; say "about". No greeting, no preamble. Refer to people by name; never guess he/she from a name (use their name or "they"). Say "the last 30 days", never "last month". Call a vehicle or piece of equipment by its own number exactly as the facts write it, with its kind ("PU-7, the pickup"); never number them yourself. Never write an id or code from the facts.${say}${taxNote(await companyTax(t))}`;
     const ask = (messages: any[]) => claude(c.env, meter, 'sr-haiku', { max_tokens: 4000, thinking: { type: 'disabled' }, system, messages });
     const first: any[] = [{ role: 'user', content: JSON.stringify(facts) }];
     const r = await ask(first);

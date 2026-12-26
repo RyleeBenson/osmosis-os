@@ -1,10 +1,11 @@
 // The billing loop: price book → work order (phone, works offline) → customer approval (signature on site,
 // emailed link, or the portal) → office review with automatic checks → invoice → export to accounting.
+import { decimals, flat, roundRate, roundTo, sym, big, amountsIn, cur } from './currency';
 import { kindOf } from './words';
 import { Hono, type Context } from 'hono';
 import { keepVersion } from './versions';
 import type { Env, User } from '../env';
-import { need, type Tenant, isCrew } from './tenant';
+import { need, openCompany, type Tenant, isCrew } from './tenant';
 import { logEvent } from './timeline';
 import { depositCredits, checkDepositMove, extraOf } from './deposits';
 import { km } from './suggest';
@@ -14,8 +15,9 @@ import { SVC_DISPUTE, SVC_PRICES, SVC_SIGNERS } from './sample-service';
 import { sendEmail, esc, shell } from '../email';
 import { pushToUser } from '../push';
 import { publicOrigin } from './calendar';
-import { companyDb } from '../db/companies';
 import { typed, words } from '../asktext';
+import { GST5, includingTax, sameTax, taxLabel, taxOf, taxOn, type CompanyTax, type Tax } from './tax';
+import { companyTax } from './companytax';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 const T = (c: Context<Ctx>) => c.get('tenant');
@@ -23,10 +25,9 @@ const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 const nowIso = () => new Date().toISOString();
 const str = typed;
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
-const money = (n: number) => Math.round(n * 100) / 100;
+const money = (n: number) => roundTo(n);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const $money = (n: number) => `$${money(n).toFixed(2)}`;
-export const GST = 0.05;
+const $money = (n: number) => `${sym()}${roundRate(n).toFixed(Math.max(2, decimals()))}`;   // a rate
 const KINDS = ['equipment', 'labour', 'mileage', 'standby', 'material', 'fee'];
 const UOMS = ['hr', 'day', 'km', 'each', 'm3', 'L', 'bbl'];
 export const STATUS_LABEL: Record<string, string> = { draft: 'Draft', submitted: 'Waiting on customer', signed: 'Customer approved', approved: 'Ready to invoice', disputed: 'Disputed', invoiced: 'Invoiced', void: 'Void' };
@@ -94,19 +95,19 @@ prices.post('/', async c => {
   const t = need(c, 'billing'); const b = await c.req.json<any>();
   const code = str(b.code, 24).toUpperCase().replace(/[^A-Z0-9-]/g, ''); const label = str(b.label, 80);
   if (!code || !label) throw new Error('Give the item a code and a name.');
-  const rate = money(num(b.rate)); if (rate < 0) throw new Error('Rates can’t be negative.');
+  const rate = roundRate(num(b.rate)); if (rate < 0) throw new Error('Rates can’t be negative.');
   const kind = KINDS.includes(b.kind) ? b.kind : 'equipment', uom = UOMS.includes(b.uom) ? b.uom : 'hr';
   const cust = str(b.customer_id, 40);
   if (b.id) {
     const old = await t.db.prepare('SELECT * FROM price_items WHERE id=?').bind(b.id).first<any>(); if (!old) throw new Error('Not found');
     const inForce = await t.db.prepare('SELECT effective_from FROM price_rates WHERE price_item_id=? AND effective_from<=? ORDER BY effective_from DESC LIMIT 1').bind(b.id, localToday(t.company.timezone)).first<any>();
-    if (inForce && rate !== money(old.rate)) throw new Error(`This rate changed on ${inForce.effective_from}. Add a dated rate instead, so work orders before and after keep the right rate.`);
+    if (inForce && rate !== roundRate(old.rate)) throw new Error(`This rate changed on ${inForce.effective_from}. Add a dated rate instead, so work orders before and after keep the right rate.`);
     if (code !== old.code && await t.db.prepare('SELECT 1 x FROM price_items WHERE active=1 AND customer_id=? AND code=? AND id<>?').bind(old.customer_id ?? '', code, b.id).first()) throw new Error(`${code} already has a ${old.customer_id ? 'rate for this customer' : 'standard rate'}. Edit that one.`);
-    // Every edit keeps the earlier version (Rylee, 2026-12-07): the rate as it was goes to history before it changes.
+    // Every edit keeps the earlier version: the rate as it was goes to history before it changes.
     const was: string[] = [];
     if (code !== old.code) was.push(`Code ${old.code} to ${code}`);
     if (label !== old.label) was.push(`Name ${old.label} to ${label}`);
-    if (rate !== money(old.rate)) was.push(`Rate ${$money(old.rate)} to ${$money(rate)}`);
+    if (rate !== roundRate(old.rate)) was.push(`Rate ${$money(old.rate)} to ${$money(rate)}`);
     if (kind !== old.kind || uom !== old.uom || str(b.unit_type, 30) !== (old.unit_type ?? '')) was.push('Type or unit changed');
     if (!was.length) return c.json({ id: b.id, unchanged: true });
     await keepVersion(t.db, 'price_items', b.id, 'edit', t.actor, was.join('; '));
@@ -125,7 +126,7 @@ prices.post('/:id/rates', async c => {
   const t = need(c, 'billing'); const b = await c.req.json<any>();
   const item = await t.db.prepare('SELECT * FROM price_items WHERE id=? AND active=1').bind(c.req.param('id')).first<any>(); if (!item) throw new Error('Price item not found');
   const from = str(b.effective_from, 10); if (!DAY.test(from)) throw new Error('Pick the date the new rate starts.');
-  const rate = money(num(b.rate)); if (!(rate >= 0) || rate > 1_000_000) throw new Error('Check the rate.');
+  const rate = roundRate(num(b.rate)); if (!(rate >= 0) || rate > big(1_000_000)) throw new Error('Check the rate.');
   if (await t.db.prepare('SELECT 1 FROM price_rates WHERE price_item_id=? AND effective_from=?').bind(item.id, from).first()) throw new Error(`${item.code} already has a rate from ${from}. Take that one back first.`);
   const note = words(b.note);
   await t.db.prepare('INSERT INTO price_rates (id,price_item_id,rate,effective_from,note,created_by,created_at) VALUES (?,?,?,?,?,?,?)').bind(nid('prr'), item.id, rate, from, note, t.actor, nowIso()).run();
@@ -153,7 +154,8 @@ export async function log(db: D1Database, ticketId: string, actor: string, actio
 }
 async function retotal(db: D1Database, id: string) {
   const s = (await db.prepare('SELECT COALESCE(SUM(amount),0) s FROM ticket_lines WHERE ticket_id=?').bind(id).first<{ s: number }>())?.s ?? 0;
-  const sub = money(s), gst = money(sub * GST);
+  const row = await db.prepare('SELECT tax_name, tax_rate FROM field_tickets WHERE id=?').bind(id).first<any>();
+  const sub = money(s), gst = taxOn(sub, taxOf(row ?? {}));   // the tax this ticket was made with
   await db.prepare('UPDATE field_tickets SET subtotal=?, gst=?, total=?, updated_at=? WHERE id=?').bind(sub, gst, money(sub + gst), nowIso(), id).run();
 }
 /** Is this person on the team of the work order's booking (or job)? Office roles always are. */
@@ -209,12 +211,12 @@ export async function draftFromBooking(db: D1Database, bookingId: string) {
 }
 
 export async function insertTicket(t: Tenant, d: any, clientId: string | null = null) {
-  const db = t.db; const now = nowIso();
+  const db = t.db; const now = nowIso(), tax: Tax = d.tax ?? await companyTax(t);
   for (let tries = 0; tries < 4; tries++) {
     const id = nid('ft'); const number = await nextNumber(db, 'field_tickets', 'FT-', 10000);
     try {
-      await db.prepare(`INSERT INTO field_tickets (id,number,client_id,job_id,booking_id,customer_id,site_id,unit_id,work_date,start_at,end_at,km,crew,po,afe,cost_code,description,status,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?)`)
-        .bind(id, number, clientId, d.job_id ?? null, d.booking_id ?? null, d.customer_id, d.site_id ?? null, d.unit_id ?? null, d.work_date, d.start_at ?? '', d.end_at ?? '', num(d.km), JSON.stringify(d.crew ?? []), str(d.po, 60), str(d.afe, 60), str(d.cost_code, 60), str(d.description, 2000), t.actor, now, now).run();
+      await db.prepare(`INSERT INTO field_tickets (id,number,client_id,job_id,booking_id,customer_id,site_id,unit_id,work_date,start_at,end_at,km,crew,po,afe,cost_code,description,status,created_by,created_at,updated_at,tax_name,tax_rate) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?)`)
+        .bind(id, number, clientId, d.job_id ?? null, d.booking_id ?? null, d.customer_id, d.site_id ?? null, d.unit_id ?? null, d.work_date, d.start_at ?? '', d.end_at ?? '', num(d.km), JSON.stringify(d.crew ?? []), str(d.po, 60), str(d.afe, 60), str(d.cost_code, 60), str(d.description, 2000), t.actor, now, now, tax.name, tax.rate).run();
       await writeLines(db, id, d.lines ?? []);
       await log(db, id, t.actor, 'created', d.booking_id ? 'Filled in from the board' : 'Started by hand');
       if (d.job_id) await logEvent(db, { kind: 'ticket_draft', actor: t.actor, title: `Work order ${number} started`, links: [['job', d.job_id], ['customer', d.customer_id], ['unit', d.unit_id], ['person', t.personId]] });
@@ -226,7 +228,7 @@ export async function insertTicket(t: Tenant, d: any, clientId: string | null = 
 async function writeLines(db: D1Database, id: string, lines: any[]) {
   const st = [db.prepare('DELETE FROM ticket_lines WHERE ticket_id=?').bind(id)];
   lines.slice(0, 60).forEach((l, i) => {
-    const qty = Math.round(num(l.qty) * 100) / 100, rate = money(num(l.rate));
+    const qty = Math.round(num(l.qty) * 100) / 100, rate = roundRate(num(l.rate));
     if (!str(l.label)) return;
     st.push(db.prepare('INSERT INTO ticket_lines (id,ticket_id,price_item_id,code,label,kind,uom,qty,rate,amount,book_rate,sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(nid('tl'), id, l.price_item_id ?? null, str(l.code, 24), str(l.label, 120), KINDS.includes(l.kind) ? l.kind : 'equipment', UOMS.includes(l.uom) ? l.uom : 'hr', qty, rate, money(qty * rate), l.book_rate == null ? null : num(l.book_rate), i));
@@ -269,7 +271,7 @@ export async function restoreInvoiceVersion(t: Tenant, v: any) {
   return { name: i.number, logged: true };
 }
 
-const lineSummary = (ls: any[]) => ls.map(l => `${l.qty} ${l.uom} ${l.label} @ $${l.rate}`).join('; ');
+const lineSummary = (ls: any[]) => ls.map(l => `${l.qty} ${l.uom} ${l.label} @ ${sym()}${l.rate}`).join('; ');
 
 /** What the office should look at before approving. Computed on read so it always reflects the current board. */
 async function checks(db: D1Database, tk: any, lines: any[]) {
@@ -281,7 +283,7 @@ async function checks(db: D1Database, tk: any, lines: any[]) {
     if (b && eq) { const booked = hoursBetween(b.start_at, b.end_at); if (Math.abs(eq.qty - booked) > 0.5) out.push({ level: 'warn', msg: `${eq.qty} h billed on the vehicle, ${booked} h booked on the board.` }); }
     if (!b) out.push({ level: 'warn', msg: 'The booking this work order came from was removed from the board.' });
   }
-  for (const l of lines) if (l.book_rate != null && Math.abs(l.rate - l.book_rate) > 0.009) out.push({ level: 'warn', msg: `${l.label}: $${l.rate} instead of the price book’s $${l.book_rate}.` });
+  for (const l of lines) if (l.book_rate != null && Math.abs(l.rate - l.book_rate) > 0.009) out.push({ level: 'warn', msg: `${l.label}: ${sym()}${l.rate} instead of the price book’s ${sym()}${l.book_rate}.` });
   const cu = await db.prepare('SELECT requires_po FROM customers WHERE id=?').bind(tk.customer_id).first<any>();
   if (cu?.requires_po && !tk.po && !tk.afe) out.push({ level: 'block', msg: 'This customer needs a PO or reference on every work order.' });
   if (['submitted', 'draft'].includes(tk.status) && !tk.signature && tk.status === 'submitted' && tk.updated_at < new Date(Date.now() - 3 * 86400_000).toISOString()) out.push({ level: 'warn', msg: 'Waiting on the customer for more than 3 days.' });
@@ -305,7 +307,7 @@ async function full(db: D1Database, id: string) {
   ]);
   return { ...tk, crew: JSON.parse(tk.crew || '[]'), lines, photos, history, checks: await checks(db, tk, lines), status_label: STATUS_LABEL[tk.status] };
 }
-const publicView = (tk: any) => ({ id: tk.id, number: tk.number, customer: tk.customer, work_date: tk.work_date, start_at: tk.start_at, end_at: tk.end_at, unit_no: tk.unit_no, job_number: tk.job_number, job_title: tk.job_title, site: `${tk.lsd ?? ''} ${tk.site_name ?? ''}`.trim(), po: tk.po, afe: tk.afe, cost_code: tk.cost_code, description: tk.description, crew: tk.crew.map((x: any) => ({ name: x.name, role: x.role })), lines: tk.lines.map((l: any) => ({ label: l.label, uom: l.uom, qty: l.qty, rate: l.rate, amount: l.amount })), subtotal: tk.subtotal, gst: tk.gst, total: tk.total, status: tk.status, status_label: tk.status_label, signed_name: tk.signed_name, signed_at: tk.signed_at, signed_via: tk.signed_via, dispute_reason: tk.dispute_reason, photos: tk.photos.map((p: any) => p.id), invoice_number: tk.invoice_number });
+const publicView = (tk: any) => ({ id: tk.id, number: tk.number, customer: tk.customer, work_date: tk.work_date, start_at: tk.start_at, end_at: tk.end_at, unit_no: tk.unit_no, job_number: tk.job_number, job_title: tk.job_title, site: `${tk.lsd ?? ''} ${tk.site_name ?? ''}`.trim(), po: tk.po, afe: tk.afe, cost_code: tk.cost_code, description: tk.description, crew: tk.crew.map((x: any) => ({ name: x.name, role: x.role })), lines: tk.lines.map((l: any) => ({ label: l.label, uom: l.uom, qty: l.qty, rate: l.rate, amount: l.amount })), subtotal: tk.subtotal, gst: tk.gst, total: tk.total, tax: taxOf(tk), status: tk.status, status_label: tk.status_label, signed_name: tk.signed_name, signed_at: tk.signed_at, signed_via: tk.signed_via, dispute_reason: tk.dispute_reason, photos: tk.photos.map((p: any) => p.id), invoice_number: tk.invoice_number });
 
 async function markJob(db: D1Database, jobId: string | null, status: 'ticketed' | 'invoiced') {
   if (!jobId) return;
@@ -320,7 +322,7 @@ async function setSigned(db: D1Database, tk: any, name: string, data: string, vi
   await db.prepare(`UPDATE field_tickets SET status='signed', signed_name=?, signature=?, signed_at=?, signed_via=?, dispute_reason='', updated_at=? WHERE id=?`).bind(str(name, 80), data, nowIso(), via, nowIso(), tk.id).run();
   await log(db, tk.id, actor, 'customer approved', `${str(name, 80)} · ${via === 'onsite' ? 'signed on site' : via === 'email' ? 'approved from the emailed link' : 'approved in the customer portal'}`);
   await markJob(db, tk.job_id, 'ticketed');
-  if (tk.job_id) await logEvent(db, { kind: 'ticket', actor, title: `Work order ${tk.number} approved by ${str(name, 80)}`, body: `$${tk.total.toFixed(2)} · ${via === 'onsite' ? 'signed on site' : via === 'email' ? 'approved by email' : 'approved in the portal'}`, links: [['job', tk.job_id], ['customer', tk.customer_id]] });
+  if (tk.job_id) await logEvent(db, { kind: 'ticket', actor, title: `Work order ${tk.number} approved by ${str(name, 80)}`, body: `${flat(tk.total)} · ${via === 'onsite' ? 'signed on site' : via === 'email' ? 'approved by email' : 'approved in the portal'}`, links: [['job', tk.job_id], ['customer', tk.customer_id]] });
 }
 
 // ---------------- work orders (signed-in staff) ----------------
@@ -431,7 +433,7 @@ tickets.post('/from-booking', async c => {
 tickets.post('/', async c => {
   const t = need(c, 'tickets.approve'); const b = await c.req.json<any>();
   if (!b.customer_id) throw new Error('Pick a customer.'); if (!DAY.test(b.work_date ?? '')) throw new Error('Pick the work date.');
-  return c.json(await insertTicket(t, { ...b, lines: [] }));
+  return c.json(await insertTicket(t, { ...b, tax: undefined, lines: [] }));
 });
 
 /** One call from a phone that was offline: create-or-update by client_id, with lines, photos and a signature. */
@@ -443,7 +445,7 @@ tickets.post('/sync', async c => {
   let id: string;
   if (!tk) {
     const base = b.booking_id ? await draftFromBooking(db, b.booking_id) : null;
-    const d = { ...(base ?? {}), ...b.ticket, lines: b.lines ?? base?.lines ?? [] };
+    const d = { ...(base ?? {}), ...b.ticket, tax: undefined, lines: b.lines ?? base?.lines ?? [] };
     if (!d.customer_id || !DAY.test(d.work_date ?? '')) throw new Error('Work order is missing its customer or date.');
     if (!(await mayTouch(t, { crew: JSON.stringify(d.crew ?? []), job_id: d.job_id, booking_id: b.booking_id ?? d.booking_id ?? null, unit_id: d.unit_id ?? null }))) throw Object.assign(new Error('Only the team on this job can write its work order.'), { status: 403 });
     id = (await insertTicket(t, d, clientId)).id;
@@ -493,7 +495,8 @@ tickets.get('/:id', async c => {
   if (isCrew(t.role) && !(await mayTouch(t, { ...tk, crew: JSON.stringify(tk.crew) }))) throw Object.assign(new Error('Not your work order.'), { status: 403 });
   const prices = await priceList(t.db, tk.customer_id, tk.work_date);
   const { signature, approval_token, ...rest } = tk;
-  return c.json({ ...rest, has_signature: !!signature, signature: signature || null, approval_link: approval_token ? `/approve/${approval_token}` : null, prices, can: { edit: EDITABLE.includes(tk.status) || (['signed', 'approved'].includes(tk.status) && ['owner', 'office', 'dispatcher'].includes(t.role)), approve: ['owner', 'office', 'dispatcher'].includes(t.role), bill: ['owner', 'office'].includes(t.role) } });
+  const tax = taxOf(tk), now = EDITABLE.includes(tk.status) ? await companyTax(t) : null;
+  return c.json({ ...rest, tax, tax_now: now && now.rate != null && !sameTax(now, tax) ? { name: now.name, rate: now.rate } : null, has_signature: !!signature, signature: signature || null, approval_link: approval_token ? `/approve/${approval_token}` : null, prices, can: { edit: EDITABLE.includes(tk.status) || (['signed', 'approved'].includes(tk.status) && ['owner', 'office', 'dispatcher'].includes(t.role)), approve: ['owner', 'office', 'dispatcher'].includes(t.role), bill: ['owner', 'office'].includes(t.role) } });
 });
 
 tickets.put('/:id', async c => {
@@ -507,12 +510,16 @@ tickets.put('/:id', async c => {
   const f = (k: string, label: string, v: unknown) => { if (v !== undefined && String(v) !== String(tk[k] ?? '')) changes.push(`${label}: ${tk[k] || '—'} → ${v || '—'}`); };
   f('po', 'PO', b.po); f('afe', 'Reference', b.afe); f('cost_code', 'Cost code', b.cost_code); f('start_at', 'Start', b.start_at); f('end_at', 'End', b.end_at); f('km', 'km', b.km);
   if (b.description !== undefined && b.description !== tk.description) changes.push('Description edited');
-  const linesChanged = Array.isArray(b.lines) && lineSummary(tk.lines) !== lineSummary(b.lines.map((l: any) => ({ ...l, qty: Math.round(num(l.qty) * 100) / 100, rate: money(num(l.rate)) })));
+  // A ticket keeps the tax it was made with. Whoever edits it can move it to the one the company charges now.
+  const wasTax = taxOf(tk), tax = b.tax === 'current' ? await companyTax(t) : wasTax, retax = !sameTax(tax, wasTax);
+  if (retax) changes.push(`Tax: ${taxLabel(wasTax) || (wasTax.rate === 0 ? 'none' : 'not said')} → ${taxLabel(tax) || 'none'}`);
+  const linesChanged = Array.isArray(b.lines) && lineSummary(tk.lines) !== lineSummary(b.lines.map((l: any) => ({ ...l, qty: Math.round(num(l.qty) * 100) / 100, rate: roundRate(num(l.rate)) })));
   if (changes.length || linesChanged) { const { lines } = tk as any; await keepVersion(db, 'field_tickets', tk.id, 'edit', t.actor, changes.join('; ') || 'Lines edited', { lines }); }
   await db.prepare('UPDATE field_tickets SET po=?, afe=?, cost_code=?, description=?, start_at=?, end_at=?, km=?, updated_at=? WHERE id=?')
     .bind(str(b.po ?? tk.po, 60), str(b.afe ?? tk.afe, 60), str(b.cost_code ?? tk.cost_code, 60), str(b.description ?? tk.description, 2000), b.start_at ?? tk.start_at, b.end_at ?? tk.end_at, num(b.km ?? tk.km), nowIso(), tk.id).run();
+  if (retax) { await db.prepare('UPDATE field_tickets SET tax_name=?, tax_rate=? WHERE id=?').bind(tax.name, tax.rate, tk.id).run(); await retotal(db, tk.id); }
   if (Array.isArray(b.lines)) {
-    const before = lineSummary(tk.lines), after = lineSummary(b.lines.map((l: any) => ({ ...l, qty: Math.round(num(l.qty) * 100) / 100, rate: money(num(l.rate)) })));
+    const before = lineSummary(tk.lines), after = lineSummary(b.lines.map((l: any) => ({ ...l, qty: Math.round(num(l.qty) * 100) / 100, rate: roundRate(num(l.rate)) })));
     if (before !== after) { await writeLines(db, tk.id, b.lines); changes.push(`Lines: ${after || 'none'}`); }
   }
   if (changes.length) {
@@ -544,7 +551,7 @@ tickets.get('/:id/photos/:pid', async c => {
 tickets.delete('/:id/photos/:pid', async c => {
   const t = need(c, 'tickets.write'); const tk = await full(t.db, c.req.param('id')); if (!tk || !EDITABLE.includes(tk.status)) throw new Error('Can’t change this work order.');
   if (!(await mayTouch(t, { ...tk, crew: JSON.stringify(tk.crew) }))) throw Object.assign(new Error('Not your work order.'), { status: 403 });
-  // Edits keep history (Rylee, 2026-12-07): the photo is copied, picture and all, before it leaves the work order. Restore from Settings, Removed records.
+  // Edits keep history: the photo is copied, picture and all, before it leaves the work order. Restore from Settings, Removed records.
   const ph = await t.db.prepare('SELECT id FROM ticket_photos WHERE id=? AND ticket_id=?').bind(c.req.param('pid'), tk.id).first<any>(); if (!ph) throw Object.assign(new Error('That photo is already gone.'), { status: 404 });
   await keepVersion(t.db, 'ticket_photos', ph.id, 'remove', t.actor, `Removed from ${tk.number}`);
   await t.db.prepare('DELETE FROM ticket_photos WHERE id=? AND ticket_id=?').bind(ph.id, tk.id).run(); await log(t.db, tk.id, t.actor, 'photo removed', 'a copy is kept');
@@ -571,7 +578,7 @@ tickets.post('/:id/sign', async c => {
   const { name, data } = await c.req.json<{ name: string; data: string }>();
   if (!data) throw new Error('Have the customer sign in the box.');
   await setSigned(t.db, tk, str(name, 80), data, 'onsite', t.actor);
-  await tellOffice(c.env, t, `Work order ${tk.number} signed`, `${tk.customer} · $${tk.total.toFixed(2)} · ${str(name, 40)}`, `/tickets/${tk.id}`);
+  await tellOffice(c.env, t, `Work order ${tk.number} signed`, `${tk.customer} · ${flat(tk.total)} · ${str(name, 40)}`, `/tickets/${tk.id}`);
   return c.json({ ok: true });
 });
 
@@ -590,8 +597,8 @@ tickets.post('/:id/submit', async c => {
   if (to && c.env.MAIL_FROM && !t.viewing) {
     try {
       await sendEmail(c.env, [to], `Work order ${tk.number} from ${t.company.name}: please approve`,
-        shell(`Work order ${tk.number}`, `<p>${esc(t.company.name)} sent you work order <b>${esc(tk.number)}</b> for ${esc(tk.work_date)}${tk.unit_no ? `, unit ${esc(tk.unit_no)}` : ''}${tk.job_number ? `, job ${esc(tk.job_number)}` : ''}.</p><p>Total <b>$${tk.total.toFixed(2)}</b> including GST.</p><p><a href="${esc(link)}" style="display:inline-block;background:#1B2FC4;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Review and approve</a></p><p style="color:#777;font-size:12px">You can approve or dispute it from that page. No sign-in needed.</p>`),
-        `${t.company.name} sent you work order ${tk.number} (${tk.work_date}), total $${tk.total.toFixed(2)}. Review and approve: ${link}`);
+        shell(`Work order ${tk.number}`, `<p>${esc(t.company.name)} sent you work order <b>${esc(tk.number)}</b> for ${esc(tk.work_date)}${tk.unit_no ? `, unit ${esc(tk.unit_no)}` : ''}${tk.job_number ? `, job ${esc(tk.job_number)}` : ''}.</p><p>Total <b>${flat(tk.total)}</b>${includingTax(taxOf(tk)) && ` ${esc(includingTax(taxOf(tk)))}`}.${amountsIn() && ` ${amountsIn()}`}</p><p><a href="${esc(link)}" style="display:inline-block;background:#1B2FC4;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Review and approve</a></p><p style="color:#777;font-size:12px">You can approve or dispute it from that page. No sign-in needed.</p>`),
+        `${t.company.name} sent you work order ${tk.number} (${tk.work_date}), total ${flat(tk.total)}.${amountsIn() && ` ${amountsIn()}`} Review and approve: ${link}`);
       emailed = true;
     } catch (e: any) { emailError = e.message.slice(0, 120); }
   }
@@ -639,42 +646,47 @@ invoices.get('/', async c => {
   const [list, ready] = await Promise.all([
     t.db.prepare(`SELECT i.*, c.name customer, (SELECT COUNT(*) FROM field_tickets ft WHERE ft.invoice_id=i.id) ntickets, (SELECT COUNT(*) FROM master_tickets m WHERE m.invoice_id=i.id) nmasters FROM invoices i JOIN customers c ON c.id=i.customer_id ORDER BY i.issue_date DESC, i.number DESC LIMIT 300`).all<any>().then(r => r.results),
     // Work orders on a project's jobs bill through the project's master work orders, so they are not offered one by one.
-    t.db.prepare(`SELECT t.id, t.number, t.work_date, t.total, t.po, t.afe, t.customer_id, c.name customer, u.unit_no, j.number job_number FROM field_tickets t JOIN customers c ON c.id=t.customer_id LEFT JOIN units u ON u.id=t.unit_id LEFT JOIN jobs j ON j.id=t.job_id WHERE t.status='approved' AND j.project_id IS NULL ORDER BY c.name, t.po, t.work_date`).all<any>().then(r => r.results),
+    t.db.prepare(`SELECT t.id, t.number, t.work_date, t.subtotal, t.total, t.tax_name, t.tax_rate, t.po, t.afe, t.customer_id, c.name customer, u.unit_no, j.number job_number FROM field_tickets t JOIN customers c ON c.id=t.customer_id LEFT JOIN units u ON u.id=t.unit_id LEFT JOIN jobs j ON j.id=t.job_id WHERE t.status='approved' AND j.project_id IS NULL ORDER BY c.name, t.po, t.work_date`).all<any>().then(r => r.results),
   ]);
-  const masters = (await t.db.prepare(`SELECT m.id, m.number, m.work_date, m.shift, m.subtotal, m.approved_by, p.id project_id, p.number project, p.name project_name, p.po, p.customer_id, c.name customer FROM master_tickets m JOIN projects p ON p.id=m.project_id JOIN customers c ON c.id=p.customer_id WHERE m.status='approved' AND m.invoice_id IS NULL ORDER BY c.name, p.number, m.work_date, m.shift`).all<any>()).results;
-  const { held } = await masterHolds(t.db, masters.map(m => m.id));
+  const masters = (await t.db.prepare(`SELECT m.id, m.number, m.work_date, m.shift, m.subtotal, m.tax_name, m.tax_rate, m.approved_by, p.id project_id, p.number project, p.name project_name, p.po, p.customer_id, c.name customer FROM master_tickets m JOIN projects p ON p.id=m.project_id JOIN customers c ON c.id=p.customer_id WHERE m.status='approved' AND m.invoice_id IS NULL ORDER BY c.name, p.number, m.work_date, m.shift`).all<any>()).results;
+  const { held } = await masterHolds(t.db, masters.map(m => m.id)), co = await companyTax(t);
   const today = localToday(t.company.timezone);
-  return c.json({ invoices: list.map(i => ({ ...i, overdue: i.status === 'sent' && i.due_date < today })), ready, masters: masters.map(m => ({ ...m, total: money(m.subtotal * (1 + GST)), held: held.get(m.id) ?? '' })), today });
+  return c.json({ invoices: list.map(i => ({ ...i, overdue: i.status === 'sent' && i.due_date < today })), ready: ready.map(({ subtotal, ...r }) => r.tax_rate == null ? { ...r, ...billAs(r, co), total: money(subtotal + taxOn(subtotal, billTax(r, co))) } : r), masters: masters.map(m => ({ ...m, ...billAs(m, co), total: money(m.subtotal * (1 + (billTax(m, co).rate ?? 0) / 100)), held: held.get(m.id) ?? '' })), today });
 });
 /** Approved work orders → one invoice per customer per PO/AFE (what a customer's accounts team expects). */
 invoices.post('/', async c => {
   const t = need(c, 'billing'); const { ticket_ids } = await c.req.json<{ ticket_ids: string[] }>();
   return c.json({ invoices: await makeInvoices(t, ticket_ids) });
 });
+/** An invoice has one tax: the one its tickets were made with. Tickets made under another go on an invoice of their
+ *  own. Tickets from before the owner said which tax they charge told the customer that tax wasn't included, so it is added here. */
+const billTax = (r: any, co: Tax): Tax => { const x = taxOf(r); return x.rate == null ? { name: co.name, rate: co.rate } : x; };
+const billAs = (r: any, co: Tax) => { const x = billTax(r, co); return { tax_name: x.name, tax_rate: x.rate }; };
+export const taxKey = (r: any, co: Tax) => { const x = billTax(r, co); return `${x.name}|${x.rate}`; };
 async function makeInvoices(t: Tenant, ticket_ids: string[]) {
-  const db = t.db;
+  const db = t.db, co = await companyTax(t);
   if (!ticket_ids?.length) throw new Error('Pick the approved work orders to invoice.');
   const all = (await db.prepare(`SELECT t.*, c.terms_days, j.project_id FROM field_tickets t JOIN customers c ON c.id=t.customer_id LEFT JOIN jobs j ON j.id=t.job_id WHERE t.status='approved' AND t.id IN (${ticket_ids.map(() => '?').join(',')})`).bind(...ticket_ids).all<any>()).results;
   const rows = all.filter(r => !r.project_id);
   if (!rows.length) throw new Error(all.length ? 'Those work orders are on a project. They go on an invoice with the project\'s approved master work orders.' : 'None of those work orders are approved.');
   const groups = new Map<string, any[]>();
-  for (const r of rows) { const k = `${r.customer_id}|${r.po}|${r.afe}`; groups.set(k, [...(groups.get(k) ?? []), r]); }
+  for (const r of rows) { const k = `${r.customer_id}|${r.po}|${r.afe}|${taxKey(r, co)}`; groups.set(k, [...(groups.get(k) ?? []), r]); }
   const today = localToday(t.company.timezone); const made: { id: string; number: string }[] = [];
   for (const g of groups.values()) {
-    const work = money(g.reduce((s, r) => s + r.subtotal, 0)), gst = money(work * GST);
+    const tax = billTax(g[0], co), work = money(g.reduce((s, r) => s + r.subtotal, 0)), gst = taxOn(work, tax);
     const { credits, off } = await depositCredits(db, g.map(r => r.job_id), work), sub = money(work - off);
     let number = ''; let id = '';
     for (let tries = 0; tries < 4 && !id; tries++) {
       number = await nextNumber(db, 'invoices', 'INV-', 5000); const cand = nid('inv'); const now = nowIso();
       try {
-        await db.prepare('INSERT INTO invoices (id,number,customer_id,status,issue_date,due_date,po,afe,subtotal,gst,total,extra,created_by,created_at,updated_at) VALUES (?,?,?,\'draft\',?,?,?,?,?,?,?,?,?,?,?)')
-          .bind(cand, number, g[0].customer_id, today, addDays(today, g[0].terms_days ?? 30), g[0].po, g[0].afe, sub, gst, money(sub + gst), credits.length ? JSON.stringify({ credits }) : '{}', t.actor, now, now).run();
+        await db.prepare('INSERT INTO invoices (id,number,customer_id,status,issue_date,due_date,po,afe,subtotal,gst,total,extra,created_by,created_at,updated_at,tax_name,tax_rate) VALUES (?,?,?,\'draft\',?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .bind(cand, number, g[0].customer_id, today, addDays(today, g[0].terms_days ?? 30), g[0].po, g[0].afe, sub, gst, money(sub + gst), credits.length ? JSON.stringify({ credits }) : '{}', t.actor, now, now, tax.name, tax.rate).run();
         id = cand;
       } catch (e: any) { if (!/unique|duplicate/i.test(e.message)) throw e; }
     }
     await db.batch(g.map(r => db.prepare(`UPDATE field_tickets SET status='invoiced', invoice_id=?, updated_at=? WHERE id=?`).bind(id, nowIso(), r.id)));
     for (const r of g) { await log(db, r.id, t.actor, 'invoiced', number); await markJob(db, r.job_id, 'invoiced'); }
-    await logEvent(db, { kind: 'invoice', actor: t.actor, title: `Invoice ${number}: ${g.length} ticket${g.length > 1 ? 's' : ''}, $${money(sub + gst).toFixed(2)}`, links: [['customer', g[0].customer_id], ...g.filter(r => r.job_id).map(r => ['job', r.job_id] as ['job', string])] });
+    await logEvent(db, { kind: 'invoice', actor: t.actor, title: `Invoice ${number}: ${g.length} ticket${g.length > 1 ? 's' : ''}, ${flat(money(sub + gst))}`, links: [['customer', g[0].customer_id], ...g.filter(r => r.job_id).map(r => ['job', r.job_id] as ['job', string])] });
     made.push({ id, number });
   }
   return made;
@@ -689,7 +701,7 @@ invoices.post('/masters', async c => {
   return c.json({ invoices: r.made, held: r.held });
 });
 async function makeMasterInvoices(t: Tenant, ids: string[]) {
-  const db = t.db;
+  const db = t.db, co = await companyTax(t);
   if (!ids.length) throw new Error('Pick the approved master work orders to invoice.');
   const ms = (await db.prepare(`SELECT m.*, p.number project, p.name project_name, p.po, p.customer_id, c.terms_days FROM master_tickets m JOIN projects p ON p.id=m.project_id JOIN customers c ON c.id=p.customer_id WHERE m.status='approved' AND m.invoice_id IS NULL AND m.id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all<any>()).results;
   if (!ms.length) throw new Error('None of those master work orders are approved and waiting to invoice.');
@@ -698,11 +710,11 @@ async function makeMasterInvoices(t: Tenant, ids: string[]) {
   const heldOut = ms.filter(m => held.has(m.id)).map(m => ({ number: m.number, why: held.get(m.id)! }));
   if (!ok.length) throw new Error(`Fix the work orders first. ${heldOut.slice(0, 3).map(h => `${h.number}: ${h.why}`).join(' ')}${heldOut.length > 3 ? ` And ${heldOut.length - 3} more held.` : ''}`);
   const groups = new Map<string, any[]>();
-  for (const m of ok) { const k = `${m.project_id}|${m.po}`; groups.set(k, [...(groups.get(k) ?? []), m]); }
+  for (const m of ok) { const k = `${m.project_id}|${m.po}|${taxKey(m, co)}`; groups.set(k, [...(groups.get(k) ?? []), m]); }
   const today = localToday(t.company.timezone); const made: { id: string; number: string }[] = [];
   for (const g of groups.values()) {
     g.sort((a, b) => a.work_date.localeCompare(b.work_date) || a.shift.localeCompare(b.shift));
-    const work = money(g.reduce((s, m) => s + (m.subtotal || 0), 0)), gst = money(work * GST);
+    const tax = billTax(g[0], co), work = money(g.reduce((s, m) => s + (m.subtotal || 0), 0)), gst = taxOn(work, tax);
     const onProject = (await db.prepare('SELECT id FROM jobs WHERE project_id=?').bind(g[0].project_id).all<any>()).results.map(x => x.id as string);
     const { credits, off } = await depositCredits(db, onProject, work), sub = money(work - off);
     const first = g[0].work_date, last = g[g.length - 1].work_date;
@@ -711,8 +723,8 @@ async function makeMasterInvoices(t: Tenant, ids: string[]) {
     for (let tries = 0; tries < 4 && !id; tries++) {
       number = await nextNumber(db, 'invoices', 'INV-', 5000); const cand = nid('inv'); const now = nowIso();
       try {
-        await db.prepare(`INSERT INTO invoices (id,number,customer_id,status,issue_date,due_date,po,afe,subtotal,gst,total,notes,extra,created_by,created_at,updated_at) VALUES (?,?,?,'draft',?,?,?,'',?,?,?,?,?,?,?,?)`)
-          .bind(cand, number, g[0].customer_id, today, addDays(today, g[0].terms_days ?? 30), g[0].po, sub, gst, money(sub + gst), notes, credits.length ? JSON.stringify({ credits }) : '{}', t.actor, now, now).run();
+        await db.prepare(`INSERT INTO invoices (id,number,customer_id,status,issue_date,due_date,po,afe,subtotal,gst,total,notes,extra,created_by,created_at,updated_at,tax_name,tax_rate) VALUES (?,?,?,'draft',?,?,?,'',?,?,?,?,?,?,?,?,?,?)`)
+          .bind(cand, number, g[0].customer_id, today, addDays(today, g[0].terms_days ?? 30), g[0].po, sub, gst, money(sub + gst), notes, credits.length ? JSON.stringify({ credits }) : '{}', t.actor, now, now, tax.name, tax.rate).run();
         id = cand;
       } catch (e: any) { if (!/unique|duplicate/i.test(e.message)) throw e; }
     }
@@ -723,7 +735,7 @@ async function makeMasterInvoices(t: Tenant, ids: string[]) {
     }
     while (st.length) await db.batch(st.splice(0, 200));
     for (const m of g) for (const tid of tix.get(m.id) ?? []) await log(db, tid, t.actor, 'invoiced', `${number} with ${m.number}`);
-    await logEvent(db, { kind: 'invoice', actor: t.actor, title: `Invoice ${number}: ${g.length} master work order${g.length > 1 ? 's' : ''} on ${g[0].project}, $${money(sub + gst).toFixed(2)}`, links: [['customer', g[0].customer_id], ['project', g[0].project_id]] } as any);
+    await logEvent(db, { kind: 'invoice', actor: t.actor, title: `Invoice ${number}: ${g.length} master work order${g.length > 1 ? 's' : ''} on ${g[0].project}, ${flat(money(sub + gst))}`, links: [['customer', g[0].customer_id], ['project', g[0].project_id]] } as any);
     made.push({ id, number });
   }
   return { made, held: heldOut };
@@ -751,25 +763,28 @@ async function masterTickets(db: D1Database, masterIds: string[]) {
   for (const l of lines) for (const s of JSON.parse(l.source || '[]') as [string, string, string][]) if (s[0] === 'ticket') { const set = tix.get(l.master_id) ?? new Set<string>(); set.add(s[1]); tix.set(l.master_id, set); }
   return tix;
 }
+/** What accounting software calls the tax on a line: the owner's own code for the tax they charge now, else its name. No tax, no code. */
+const taxCode = (r: any, co: CompanyTax) => { const x = taxOf(r); return !x.rate ? '' : r.untaxed ? 'Out of Scope' : co.code && sameTax(x, co) ? co.code : x.name; };
 invoices.get('/export.csv', async c => {
   const t = need(c, 'billing'); const ids = (c.req.query('ids') ?? '').split(',').filter(Boolean);
-  const rows = (await t.db.prepare(`SELECT i.number, i.issue_date, i.due_date, i.po, i.afe, c.name customer, c.terms_days, ft.number ticket, ft.work_date, l.code, l.label, l.qty, l.uom, l.rate, l.amount
+  const rows = (await t.db.prepare(`SELECT i.number, i.issue_date, i.due_date, i.po, i.afe, c.name customer, c.terms_days, ft.number ticket, ft.work_date, l.code, l.label, l.qty, l.uom, l.rate, l.amount, i.tax_name, i.tax_rate
     FROM invoices i JOIN customers c ON c.id=i.customer_id JOIN field_tickets ft ON ft.invoice_id=i.id JOIN ticket_lines l ON l.ticket_id=ft.id
     WHERE i.status<>'void' AND NOT EXISTS (SELECT 1 FROM master_tickets mx WHERE mx.invoice_id=i.id) ${ids.length ? `AND i.id IN (${ids.map(() => '?').join(',')})` : ''}
     UNION ALL
-    SELECT i.number, i.issue_date, i.due_date, i.po, i.afe, c.name customer, c.terms_days, m.number ticket, m.work_date, '' code, ml.label, ml.qty, ml.uom, ml.rate, ml.amount
+    SELECT i.number, i.issue_date, i.due_date, i.po, i.afe, c.name customer, c.terms_days, m.number ticket, m.work_date, '' code, ml.label, ml.qty, ml.uom, ml.rate, ml.amount, i.tax_name, i.tax_rate
     FROM invoices i JOIN customers c ON c.id=i.customer_id JOIN master_tickets m ON m.invoice_id=i.id JOIN master_ticket_lines ml ON ml.master_id=m.id
     WHERE i.status<>'void' AND ml.section<>'plan' AND ml.amount<>0 ${ids.length ? `AND i.id IN (${ids.map(() => '?').join(',')})` : ''}
     ORDER BY 1, 9, 8`).bind(...ids, ...ids).all<any>()).results;
-  // A deposit has no work order, and a deposit taken off a later invoice is a line of its own. Neither carries GST.
-  const own = (await t.db.prepare(`SELECT i.number, i.issue_date, i.due_date, i.po, i.afe, i.kind, i.subtotal, i.extra, c.name customer, c.terms_days FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.status<>'void' AND (i.kind='deposit' OR i.extra LIKE '%"credits"%') ${ids.length ? `AND i.id IN (${ids.map(() => '?').join(',')})` : ''}`).bind(...ids).all<any>()).results;
+  // A deposit has no work order, and a deposit taken off a later invoice is a line of its own. Neither carries tax.
+  const own = (await t.db.prepare(`SELECT i.number, i.issue_date, i.due_date, i.po, i.afe, i.kind, i.subtotal, i.extra, i.tax_name, i.tax_rate, c.name customer, c.terms_days FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.status<>'void' AND (i.kind='deposit' OR i.extra LIKE '%"credits"%') ${ids.length ? `AND i.id IN (${ids.map(() => '?').join(',')})` : ''}`).bind(...ids).all<any>()).results;
   for (const i of own) { const x = extraOf(i), l = (label: string, amount: number) => ({ ...i, ticket: '', code: 'DEPOSIT', label, qty: 1, uom: 'each', rate: amount, amount, work_date: i.issue_date, untaxed: true });
     if (i.kind === 'deposit') rows.push(l(x.label ?? 'Deposit', i.subtotal)); for (const k of x.credits ?? []) rows.push(l(`Less deposit ${k.number}`, -k.amount)); }
   rows.sort((a, b) => String(a.number).localeCompare(String(b.number)));   // the sort is stable: each invoice keeps its own line order
   if (ids.length) await t.db.prepare(`UPDATE invoices SET exported_at=? WHERE id IN (${ids.map(() => '?').join(',')})`).bind(nowIso(), ...ids).run();
+  const now = await companyTax(t);
   // Column names match the QuickBooks Online invoice import; Sage 50 and most others map them directly.
   return csv(c, `invoices-${localToday(t.company.timezone)}.csv`, ['InvoiceNo', 'Customer', 'InvoiceDate', 'DueDate', 'Terms', 'Memo', 'Item(Product/Service)', 'ItemDescription', 'ItemQuantity', 'ItemRate', 'ItemAmount', 'ItemTaxCode', 'ServiceDate'],
-    rows.map(r => [r.number, r.customer, r.issue_date, r.due_date, `Net ${r.terms_days}`, [r.po && (/^PO\b/i.test(r.po) ? r.po : `PO ${r.po}`), r.afe && (/^AFE\b/i.test(r.afe) ? r.afe : `reference ${r.afe}`)].filter(Boolean).join(' · '), r.code || r.label, r.ticket ? `${r.ticket} · ${r.label} (${r.uom})` : r.label, r.qty, r.rate, r.amount, r.untaxed ? 'Out of Scope' : 'GST', r.work_date]));
+    rows.map(r => [r.number, r.customer, r.issue_date, r.due_date, `Net ${r.terms_days}`, [r.po && (/^PO\b/i.test(r.po) ? r.po : `PO ${r.po}`), r.afe && (/^AFE\b/i.test(r.afe) ? r.afe : `reference ${r.afe}`)].filter(Boolean).join(' · '), r.code || r.label, r.ticket ? `${r.ticket} · ${r.label} (${r.uom})` : r.label, r.qty, r.rate, r.amount, taxCode(r, now), r.work_date]));
 });
 invoices.get('/:id', async c => {
   const t = need(c, 'billing'); const i = await t.db.prepare(`SELECT i.*, c.name customer, c.billing_email, c.terms_days FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=? OR i.number=?`).bind(c.req.param('id'), c.req.param('id')).first<any>();
@@ -781,11 +796,11 @@ invoices.get('/:id', async c => {
   const covered = await masterTickets(t.db, ms.map(m => m.id));
   const onMaster = new Map<string, string>(); for (const m of ms) for (const tid of covered.get(m.id) ?? []) onMaster.set(tid, m.number);
   const x = extraOf(i), from = i.quote_id ? await t.db.prepare('SELECT q.id, q.number, j.id job_id, j.number job_number FROM quotes q LEFT JOIN jobs j ON j.id=q.job_id WHERE q.id=?').bind(i.quote_id).first<any>() : null;
-  return c.json({ ...i, extra: undefined, company: t.company.name, own_line: i.kind === 'deposit' ? { label: x.label ?? 'Deposit', amount: i.subtotal } : null, credits: x.credits ?? [], from_quote: from,
+  return c.json({ ...i, extra: undefined, tax: taxOf(i), company: t.company.name, own_line: i.kind === 'deposit' ? { label: x.label ?? 'Deposit', amount: i.subtotal } : null, credits: x.credits ?? [], from_quote: from,
     masters: ms.map(m => ({ ...m, lines: mlines.filter(l => l.master_id === m.id), tickets: tks.filter(x => covered.get(m.id)?.has(x.id)).map(x => ({ id: x.id, number: x.number, unit_no: x.unit_no, subtotal: x.subtotal })) })),
     tickets: tks.filter(x => !onMaster.has(x.id)).map(x => ({ ...x, lines: lines.filter(l => l.ticket_id === x.id) })) });
 });
-// Edit an invoice (edits keep history, Rylee 2026-12-07). Dates, PO, reference and notes; the lines come from its work orders.
+// Edit an invoice. Dates, PO, reference and notes; the lines come from its work orders.
 // The invoice as it was (with its work orders and lines) is kept first, so a sent invoice stays visible as it was sent.
 invoices.patch('/:id', async c => {
   const t = need(c, 'billing'); const b = await c.req.json<any>();
@@ -868,15 +883,14 @@ export const approveLink = new Hono<{ Bindings: Env }>();
 async function byToken(env: Env, token: string) {
   const [companyId] = token.split('~');
   if (!companyId || token.length < 30) throw Object.assign(new Error('This link isn’t valid.'), { status: 404 });
-  const co = await env.DB.prepare('SELECT id, name, db_binding FROM companies WHERE id=?').bind(companyId).first<any>();
-  const db: D1Database | undefined = co ? companyDb(env, co.db_binding) : undefined;
+  const x = await openCompany(env, companyId), co: any = x?.co, db = x?.db;
   if (!db) throw Object.assign(new Error('This link isn’t valid.'), { status: 404 });
   const row = await db.prepare('SELECT id FROM field_tickets WHERE approval_token=?').bind(token).first<any>();
   if (!row) throw Object.assign(new Error('This link has expired or was replaced by a newer one.'), { status: 404 });
   return { db, company: co.name as string, companyId: co.id as string, tk: (await full(db, row.id))! };
 }
 approveLink.onError((e, c) => c.json({ error: e.message }, ((e as any).status ?? 400) as any));
-approveLink.get('/:token', async c => { const { company, tk } = await byToken(c.env, c.req.param('token')); return c.json({ company, ticket: publicView(tk) }); });
+approveLink.get('/:token', async c => { const { company, tk } = await byToken(c.env, c.req.param('token')); return c.json({ company, currency: cur(), ticket: publicView(tk) }); });
 approveLink.get('/:token/photos/:pid', async c => { const { db, tk } = await byToken(c.env, c.req.param('token')); const p = await db.prepare('SELECT data FROM ticket_photos WHERE id=? AND ticket_id=?').bind(c.req.param('pid'), tk.id).first<any>(); return p ? imgResponse(p.data) : c.text('Not found', 404); });
 approveLink.post('/:token', async c => {
   const { db, tk, companyId } = await byToken(c.env, c.req.param('token'));
@@ -930,7 +944,7 @@ export async function seedSampleTickets(t: Tenant) {
     if (!d.po) d.po = `PO-${4100 + (i * 37) % 900}`;
     if (i % 9 === 0 && d.lines[0]) d.lines[0].qty = Math.round((d.lines[0].qty + 1.5) * 4) / 4;    // hours that don't match the board
     if (i % 13 === 0 && d.lines[0]) d.lines[0].rate = d.lines[0].rate + 15;                         // a rate someone typed over
-    const r = await insertTicket(sys, d, null);
+    const r = await insertTicket(sys, { ...d, tax: GST5 }, null);
     const age = Math.round((Date.parse(today) - Date.parse(d.work_date)) / 86400_000);
     // Oldest third invoiced, then ready to invoice, then customer-approved; the newest still with the team or the customer.
     const pos = (i - 1) / Math.max(1, Math.min(70, bks.length) - 1);

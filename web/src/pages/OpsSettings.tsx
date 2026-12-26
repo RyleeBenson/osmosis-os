@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { api, setViewAs, leaveCompany, viewHeaders } from '../api';
 import { toast, Link, toastErr } from '../ui';
 import { useMeta, can, cap, ow, say, vw, inCanada, onTheRoad, addressHint } from '../ops';
+import { isGst5, taxNumber } from '../../../worker/src/ops/tax';
 import { INDUSTRIES } from './SetUpCompany';
 import { ZonePick } from '../zonepick';
 import { placeTo } from '../place';
@@ -77,7 +78,7 @@ function AddType({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** Sample data: one tap takes it out (Rylee, 2026-12-19: "get rid of the stupid sample data that nobody wants"). New
+/** Sample data: one tap takes it out. New
  *  workspaces start without it; loading it is a quiet choice here, never pushed on Home. Every sample row is marked, so
  *  removing it never touches what the company added itself, and it can be loaded again. */
 export function SampleData() {
@@ -106,7 +107,7 @@ export function SampleData() {
   );
 }
 
-/** Delete the whole workspace (Rylee, 2026-12-19). Owner only; the server checks it too (workspace.ts). Asked in place, not in a
+/** Delete the whole workspace. Owner only; the server checks it too (workspace.ts). Asked in place, not in a
  *  browser dialog, so it works in the Mac app. The name has to be typed, and an export is offered first. */
 export function DeleteWorkspace() {
   const { meta } = useMeta();
@@ -341,7 +342,7 @@ export function AuditLog() {
   );
 }
 
-/** Owner: the company's own name, address, GST number and terms for invoices, its logo and its time zone. */
+/** Owner: the company's own name, address, tax number and terms for invoices, its logo and its time zone. */
 export function CompanyDetailsCard() {
   const { meta, reload } = useMeta();
   const [d, setD] = useState<Record<string, string> | null>(null);
@@ -364,7 +365,7 @@ export function CompanyDetailsCard() {
     ['address', 'Mailing address', addressHint()],
     ['phone', 'Office phone', '212-555-0100'],
     ['email', 'Billing email', 'office@yourcompany.ca'],
-    ['gst', 'GST number', '123456789 RT0001'],
+    ['gst', taxNumber(meta.tax), isGst5(meta.tax) ? '123456789 RT0001' : ''],
     ['website', 'Website', 'yourcompany.ca'],
     ['terms', 'Payment terms and remit-to note', 'Net 30. E-transfer to office@yourcompany.ca or cheque to the address above.'],
   ];

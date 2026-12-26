@@ -3,7 +3,7 @@
 // phone, the office approves, and each pay period exports to payroll with overtime worked out: the greater of hours
 // over so many in a day or so many in a week. The starting numbers follow the province or state (overtime.ts); the owner's win.
 import { ZONE_DEFAULT } from '../zones';
-const roundTo = (n: number) => Math.round(n * 100) / 100, fixed = (n: number) => n.toFixed(2);
+import { roundTo, fixed } from './currency';
 import { Hono, type Context } from 'hono';
 import { keepVersion } from './versions';
 import type { Env, User } from '../env';
@@ -123,7 +123,7 @@ async function dayRecords(db: D1Database, tz: string, personId: string, date: st
     return { ...b, ws, we, work: hrs(ws, we), from_ticket: !!ts, travel: q(out + back), first: j ? L(j.depart_at) : '', last: j?.closed_at ? L(j.closed_at) : '' };
   });
 }
-/** Nothing booked that day, but they clocked in: the phone clock is the record (Rylee, 2026-12-16). One line with no job
+/** Nothing booked that day, but they clocked in: the phone clock is the record. One line with no job
  *  on it, flagged "Nothing booked that day" for the office, who can put it on the right job. */
 async function clockOnly(t: Tenant, personId: string, date: string, p: PaySettings) {
   const rows = (await t.db.prepare(`SELECT action, at, note FROM observations WHERE kind='clock' AND person_id=? AND work_date=? AND action IN ('start','end') ORDER BY at`).bind(personId, date).all<any>().catch(() => ({ results: [] as any[] }))).results;
@@ -141,7 +141,7 @@ export async function draftDay(t: Tenant, personId: string, date: string) {
   const p = paySettings(t); const recs = await dayRecords(t.db, t.company.timezone, personId, date);
   if (!recs.length) return clockOnly(t, personId, date, p);
   // Phone clock taps: each stretch from Start day to End day adds location time before its first job and after its last.
-  // A day reactivated after End day has a stoppage between the stretches, and it is never paid (Rylee 2026-12-13).
+  // A day reactivated after End day has a stoppage between the stretches, and it is never paid.
   const taps = await dayTaps(t.db, personId, date).catch(() => [] as Tap[]);
   const L = (iso: string) => utcToLocal(iso, t.company.timezone);
   const segs = segments(taps).map(x => ({ s: L(x.start), e: x.end ? L(x.end) : '' }));

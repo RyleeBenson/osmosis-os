@@ -2,6 +2,7 @@
 // figure comes from a record: where the vehicle finishes (its last booking that day), jobs nobody is booked on, the price
 // book, pay rates, the fuel card. The math is written out on each row, with what could not be counted. It only lists:
 // booking stays with the board or Ask's Book it, where every booking rule is checked.
+import { roundTo, signed } from './currency';
 import { Hono } from 'hono';
 import type { Env } from '../env';
 import { need, isCrew, can, type Tenant } from './tenant';
@@ -10,6 +11,8 @@ import { addDays, hourlyRate, revenueLines } from './finance';
 import { payRates, hourlyCost, paySettings } from './timesheets';
 import { driveTime, km } from './suggest';
 import { serviceState } from './rules';
+import { cardTax } from './tax';
+import { companyTax } from './companytax';
 
 type Ctx = { Bindings: Env; Variables: any };
 export const returns = new Hono<Ctx>();
@@ -17,7 +20,7 @@ export const returns = new Hono<Ctx>();
 const REACH_KM = 120, AHEAD = 7, WAITED = 30, PAIRS = 24;
 const spot = (r: any, a = 'lat', b = 'lon') => r && r[a] != null && r[b] != null ? { lat: Number(r[a]), lon: Number(r[b]) } : null;
 const later = (at: string, minutes: number) => new Date(Date.parse(at + ':00Z') + minutes * 60_000).toISOString().slice(0, 16);
-const cad = (n: number) => n.toLocaleString('en-CA', { style: 'currency', currency: 'CAD', minimumFractionDigits: 2 }), h1 = (n: number) => `${Math.round(n * 10) / 10} h`;
+const cad = (n: number) => signed(n), h1 = (n: number) => `${Math.round(n * 10) / 10} h`;
 
 export async function emptyReturns(env: Env, t: Tenant) {
   const db = t.db, today = localToday(t.company.timezone), end = addDays(today, AHEAD), money = can(t.role, 'finance');
@@ -35,9 +38,9 @@ export async function emptyReturns(env: Env, t: Tenant) {
   // Fuel for an hour of work, from each vehicle's card charges and work order hours over the last 90 days (before GST).
   const fuel = new Map<string, number>();
   if (money) {
-    const from = addDays(today, -90), hours = new Map<string, number>();
+    const from = addDays(today, -90), hours = new Map<string, number>(), inCard = cardTax(await companyTax(t));
     for (const l of await revenueLines(db, from, today)) if (l.src === 'app' && l.unit_id) hours.set(l.unit_id, (hours.get(l.unit_id) ?? 0) + (l.hours || 0));
-    for (const f of await all(`SELECT unit_id, SUM(amount) amount FROM card_transactions WHERE category='fuel' AND unit_id IS NOT NULL AND posted_at>=? GROUP BY unit_id`, from + 'T00:00').catch(() => [])) if ((hours.get(f.unit_id) ?? 0) >= 20) fuel.set(f.unit_id, Number(f.amount) / 1.05 / hours.get(f.unit_id)!);
+    for (const f of await all(`SELECT unit_id, SUM(amount) amount FROM card_transactions WHERE category='fuel' AND unit_id IS NOT NULL AND posted_at>=? GROUP BY unit_id`, from + 'T00:00').catch(() => [])) if ((hours.get(f.unit_id) ?? 0) >= 20) fuel.set(f.unit_id, Number(f.amount) / inCard / hours.get(f.unit_id)!);
   }
   // The last stop before home: a job with a place, and nothing else booked on that vehicle until another day.
   const legs = books.filter(b => b.job_id && spot(b) && b.start_at < end + 'T23:59' && !serviceState(b, b.end_at.slice(0, 10)).blocked && !books.some(x => x.unit_id === b.unit_id && x.booking_id !== b.booking_id && x.end_at > b.end_at && x.start_at.slice(0, 10) <= b.end_at.slice(0, 10)));
@@ -65,7 +68,7 @@ export async function emptyReturns(env: Env, t: Tenant) {
     if (!people.length) missing.push('staff pay, nobody is on the booking'); else if (priced.length < people.length) missing.push(`pay for ${people.length - priced.length} of ${people.length} staff, no hourly cost set`);
     if (!gas) missing.push('fuel, too little on the card for this vehicle'); if (extraMin === null) missing.push('the extra drive, the vehicle has no location on the map'); missing.push('overtime');
     if (!rate) return { ...row, math: `No price for this vehicle: set a day rate on ${b.unit_no} or an hourly price in the price book.` };
-    const margin = pays - wages - gas, r2 = (n: number) => Math.round(n * 100) / 100;
+    const margin = pays - wages - gas, r2 = (n: number) => roundTo(n);
     return { ...row, pays: r2(pays), extra_cost: r2(wages + gas), extra_margin: r2(margin), math: `${cad(pays)} (${h1(hrs)} at ${cad(rate)}/h)${out.length ? ' - ' + out.join(' - ') : ''} = ${cad(margin)}. Not counted: ${missing.join('; ')}.` };
   }))).filter((x): x is Record<string, any> => !!x);
   // One row per vehicle and waiting job. `best` pairs them off, nearest first: a trip home takes one job and a job goes to one

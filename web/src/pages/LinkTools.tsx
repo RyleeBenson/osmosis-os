@@ -185,7 +185,7 @@ function One({ l, d, can, on, toggle, onData }: { l: Linked; d: Data; can: boole
   );
 }
 
-/** How far Ask may go in a tool, picked by the owner (Rylee, 2026-12-20: the owner decides, up to the most the service allows). */
+/** How far Ask may go in a tool, picked by the owner. */
 function Levels({ d, name, value, disabled, onPick }: { d: Data; name: string; value: Level | ''; disabled?: boolean; onPick: (v: Level) => void }) {
   return <fieldset className="link-levels" disabled={disabled}><legend className="small"><b>How far {AGENT} may go in {name}</b></legend>
     {LEVELS.map(v => <label key={v} className={`link-lv ${value === v ? 'on' : ''}`}><input type="radio" name={`lv-${name}`} checked={value === v} onChange={() => onPick(v)} /><span><b className="small">{d.levels[v].label}</b><span className="tiny mute">{d.levels[v].says}</span></span></label>)}
@@ -239,7 +239,7 @@ export function LinkInline({ known, id, name, started, form, onChange, address }
   </div>;
 }
 
-// Auto-approve (Rylee, 2026-12-22): off unless an owner turns it on here, for this one link. The server decides each step
+// Auto-approve: off unless an owner turns it on here, for this one link. The server decides each step
 // (outside.ts autoBlock); this says plainly what it covers and what never goes without Confirm.
 function AutoApprove({ l, tools, can, busy, level, patch }: { l: Linked; tools: Offer[]; can: boolean; busy: string; level: string; patch: (key: string, json: object) => unknown }) {
   const [sure, setSure] = useState(false), covers = tools.filter(t => t.auto), on = !!l.auto, posts = covers.some(t => t.posts);

@@ -100,7 +100,7 @@ docs.patch('/:id', async c => {
   await t.db.prepare('UPDATE documents SET title=?, expires_on=?, retain_until=? WHERE id=?').bind(str(b.title ?? d.title, 200) || d.title, expires, d.personal ? addMonths(expires && expires > today ? expires : today, keepMonths(t)) : '', d.id).run();
   return c.json({ ok: true });
 });
-// Edits keep history (Rylee, 2026-12-07): a work document removed by hand keeps its copy and its file, so it can be
+// Edits keep history: a work document removed by hand keeps its copy and its file, so it can be
 // restored. Personal documents (licence, abstract, insurance) are owner-only private records: removing one deletes it,
 // file and all, the same as the nightly keep-period purge (privacy over history, PIPA).
 async function removeDoc(env: Env, db: D1Database, d: { id: string; file_id?: string | null; personal?: number }, actor?: string) {

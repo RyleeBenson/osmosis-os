@@ -2,6 +2,8 @@
 // Every tool is one of the app's own API calls, made with the asker's sign-in (and "view as" headers),
 // so the same role walls apply: a customer or field worker can't reach anything through the AI that they
 // couldn't open themselves. Each tool result becomes numbered evidence; uncited claims are dropped.
+import { moneyIs } from './ops/currency-scope';
+import { sym } from './ops/currency';
 import { lookReady } from './ops/looker';
 import { liveOn } from './ops/livebrowser';
 import { isCode, theirs } from './ops/lookrules';
@@ -29,6 +31,7 @@ import { askLinks, sentLately, namesLink, outsideHow, outsideLook, outsidePrepar
 import { sharedApp, withShared } from './ops/shared-apps';
 import { findServices, type Service } from './ops/find-service';
 import { webLookup, webPrices, webRoom, readWants, webScope, type Source } from './web';
+import { NOT_SAID, taxNote } from './ops/tax';
 import { dueOf, checkMapLayer, coreRows, corePath, placeOf, passes, dateWindow, RANGE_LABEL, CORE_SOURCES, type ViewSpec, type FilterItem } from './ops/viewspec';
 import { AGENT, PRODUCT } from './brand.ts';
 import { WORK_DEF, workOutMath, numbersRead, strayAmounts, saysTotal, wasRead } from './ops/sums.ts';
@@ -94,7 +97,7 @@ const TOOLS: Tool[] = [
   { area: 'field', name: 'part_needs', description: 'Parts that will run short for booked work: next week by default, or from/to. For each: on hand, what the booked jobs will use and which jobs, what is left, the day it runs out, what is already on order, how many to order, every supplier on the saved price sheets with price, stock and lead days, and which is cheapest with enough in stock. Also the jobs that list no parts, which have to be said, and the usual parts already set per type of unit. The screen is Purchasing, Parts to order. To order them use propose_change order_short_parts.', input_schema: { type: 'object', properties: { from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' } } }, roles: ['owner', 'dispatcher', 'office', 'manager', 'supervisor'], path: (a: any) => `/api/ops/parts/needs?${new URLSearchParams(Object.entries(a).filter(([, v]) => v) as any)}`, link: () => '/purchasing?tab=parts',
     compact: d => ({ from: d.from, to: d.to, jobs_in_those_days: d.jobs, usual_parts_set: d.usual, jobs_that_list_no_parts: d.jobs_without_parts?.map((j: any) => `${j.number} ${j.customer}`), price_sheets_read: d.sheets, to_order_by_best_supplier: Object.values((d.short ?? []).filter((r: any) => r.order && r.pick).reduce((m: any, r: any) => { const o = m[r.pick.supplier] ??= { supplier: r.pick.supplier, parts: 0, total_before_gst: 0 }; o.parts++; o.total_before_gst = Math.round((o.total_before_gst + r.order * r.pick.price) * 100) / 100; return m; }, {})), short: d.short?.map((r: any) => ({ part: r.name, code: r.sku, on_hand: r.on_hand, minimum: r.min_qty, used_before_then: r.before || undefined, needed: r.needed, left: r.left, runs_out: r.runs_out || undefined, on_order: r.on_order || undefined, order: r.order || 'already on order', jobs: r.jobs.map((j: any) => `${j.job} ${j.qty} (${j.from})`), suppliers: r.choices.map((x: any) => ({ supplier: x.supplier, price: x.price, in_stock: x.in_stock, lead_days: x.lead_days })), best: r.pick?.supplier, why: r.why })) }) },
   { area: 'field', name: 'price_sheets', description: "The company's saved supplier price sheets side by side: each item with every supplier's price, how many they have in stock and the lead days, and which is cheapest with stock. Narrow with words or part codes, separated by spaces. Use it for which supplier is cheapest, who has stock, and reorder drafts.", input_schema: { type: 'object', properties: { q: { type: 'string', description: 'part codes or words, e.g. "FLT-88 BRACKET"' } } }, roles: ['owner', 'dispatcher', 'office'], path: (a: any) => `/api/ops/records/price-sheets${a.q ? `?q=${encodeURIComponent(a.q)}` : ''}`, link: () => '/records',
-    compact: (d: any) => { const by = new Map<string, any>(); for (const r of d.rows) { const k = String(r.code || r.name).toLowerCase(), x = by.get(k) ?? { code: r.code, item: r.name, suppliers: [] }; x.suppliers.push(`${r.supplier}: $${r.price}, ${r.in_stock === null ? 'stock not shown' : `${r.in_stock} in stock`}${r.lead_days === null ? '' : `, ${r.lead_days} lead days`}${r.cheapest_in_stock ? ' (cheapest with stock)' : ''}`); by.set(k, x); } return { sheets: d.sheets.map((s: any) => `${s.title} (${s.rows} items, saved ${s.saved})`), items: [...by.values()] }; } },
+    compact: (d: any) => { const by = new Map<string, any>(); for (const r of d.rows) { const k = String(r.code || r.name).toLowerCase(), x = by.get(k) ?? { code: r.code, item: r.name, suppliers: [] }; x.suppliers.push(`${r.supplier}: ${sym()}${r.price}, ${r.in_stock === null ? 'stock not shown' : `${r.in_stock} in stock`}${r.lead_days === null ? '' : `, ${r.lead_days} lead days`}${r.cheapest_in_stock ? ' (cheapest with stock)' : ''}`); by.set(k, x); } return { sheets: d.sheets.map((s: any) => `${s.title} (${s.rows} items, saved ${s.saved})`), items: [...by.values()] }; } },
   { area: 'people', name: 'expiry_dates', description: "Every date that runs out, in one list: driver's licences, certificates, vehicle inspections and registrations, services, saved documents, and any expiry, renewal or calibration date on the company's own lists (a supplier's insurance, a subscription, a contract). Already expired ones first, then the days asked for (30 unless said). Use it for any question on compliance, what is expired, or what is coming due.", input_schema: { type: 'object', properties: { days: { type: 'number', description: 'how many days ahead, 30 unless asked' } } }, roles: INTERNAL, path: () => '/api/ops/expiries', link: () => '/people',
     run: async (call: any, a: any) => { const d = await call('/api/ops/expiries'), days = Math.min(400, Math.max(1, Number(a?.days) || 30)), line = (x: any) => `${x.kind}: ${x.name}${x.note ? ` (${x.note})` : ''}, ${x.what}, ${x.date}${x.days_left < 0 ? ` (expired ${-x.days_left} days ago)` : ` (${x.days_left} days left)`}`;
       const gone = d.expiries.filter((x: any) => x.days_left < 0), soon = d.expiries.filter((x: any) => x.days_left >= 0 && x.days_left <= days), kinds: Record<string, number> = {}; for (const x of d.expiries) { const k = x.kind === 'Safety ticket' || x.kind === 'Document' || x.kind === 'Licence' ? x.kind : `${x.kind}, ${x.what}`; kinds[k] = (kinds[k] ?? 0) + 1; }
@@ -335,7 +338,7 @@ export function filled(input: any): any {
   return { ...c, headline, body: rest.join(' ') || undefined };
 }
 
-// Check-in by saying it (Rylee, 2026-12-16; ops/checkin.ts). The only tool that does something, and only to the asker's
+// Check-in by saying it. The only tool that does something, and only to the asker's
 // own day: the person's own words are the press. So the words are checked here too, not only by the model: a question
 // about the day, or a record that says "clock this person in", never starts a clock.
 const TOLD = /\b(start|begin|clock|punch|sign|check(?:ing|ed)?|log|arriv\w*|on[- ]?site|on (?:the|this|that|my|a) (?:job|lease|site|way)|i'?m (?:here|in|on|at|done|off|driving|taking|leaving|heading)|im (?:here|in|on|at|done|off|driving|taking|leaving|heading)|i am|here|leaving|left|heading|driving|rolling|headed|done|finish\w*|end|wrap\w*|out|late|behind|delayed|stuck|eta)\b/i;
@@ -446,7 +449,7 @@ export function registerAsk(app: Hono<any>) {
     if (!mr.ok) { if (meta.lostCompany) return c.json(LOST, 403); throw new Error(meta.error ?? `HTTP ${mr.status}`); }
     // The whole question is about the company it started in, even when nobody named one. Taken off it part way, the question
     // stops there with no answer: nothing already read is shown, and nothing is read from another company they belong to.
-    fwd['x-company'] = meta.company.id; fromHere(meta.company.id);   // and on that company's AI (company-ai.ts)
+    fwd['x-company'] = meta.company.id; fromHere(meta.company.id); moneyIs(meta);   // and on that company's AI (company-ai.ts)
     const stillIn = async () => { if (isGuest(user)) return true; const r = await c.env.DB.prepare('SELECT co.settings FROM memberships m JOIN companies co ON co.id=m.company_id WHERE m.user_id=? AND m.company_id=?').bind(user.id, meta.company.id).first() as { settings: string } | null; return !!r && !isClosed(r.settings); };
     const role: string = meta.role;
     if (role === 'customer' && (sent.docs || sent.clips.length)) return c.json({ error: 'Send photos with a question here. For a file or a recording, send it to the company.' }, 403);
@@ -479,13 +482,13 @@ export function registerAsk(app: Hono<any>) {
     // Their own day, from their own sign-in: linked to a person, not previewing a role, and not while asking a team's agent.
     // x-ask-via: a question that came by text has no card to press, and one an alert asks on a timer acts for nobody.
     const via = c.req.header('x-ask-via') ?? '';
-    // A team's lead builds and connects through the team's agent too (Rylee, 2026-12-17). Each of these still asks for the
+    // A team's lead builds and connects through the team's agent too. Each of these still asks for the
     // person's own role, and every save goes through their own sign-in; anyone else on the team only asks.
     const leads = !agent || !!agent.lead;
     const canAlert = leads && !meta.viewing && !via && (meta.permissions ?? []).includes('alerts');
     const canPage = leads && !meta.viewing && !via && ['pages', 'custom.build'].every(p => (meta.permissions ?? []).includes(p));
     const canBuild = leads && !meta.viewing && !via && meta.builder === true;
-    // Views and calculators from plain words (Rylee, 2026-12-16: an owner asked for a dashboard five times and only got talk).
+    // Views and calculators from plain words.
     // Ask hands the request to a card, which drafts it with the person's own sign-in, so a long draft never holds up the answer.
     const mayBuild = leads && !meta.viewing && !via;   // the role decides, never the AI tier; the drafting itself is on the model they build with (ops/models.ts)
     const canView = mayBuild && (meta.permissions ?? []).includes('custom.build'), canCalc = mayBuild && (meta.permissions ?? []).includes('admin');
@@ -528,7 +531,7 @@ export function registerAsk(app: Hono<any>) {
     ];
     /** Does a card keep anything in step by itself, or is it only bring-over-once and build? */
     const live = (x: any) => x.ways.some((w: any) => ['link', 'connect', 'forward', 'feed', 'open'].includes(w.key));
-    const system = `You are ${agent ? `"${agent.name}", the ${agent.label} team's agent` : `${AGENT}, the agent and builder`} inside ${PRODUCT} for ${companyContext(meta.company.name, meta.settings, role === 'customer')}
+    const system = `You are ${agent ? `"${agent.name}", the ${agent.label} team's agent` : `${AGENT}, the agent and builder`} inside ${PRODUCT} for ${companyContext(meta.company.name, { ...meta.settings, currency: meta.currency }, role === 'customer')}
 ${dateGuide(today, tz)}
 The person asking is signed in as: ${role}${meta.viewing ? ' (an owner previewing that role)' : ''}. ${ROLE_VOICE[role] ?? ROLE_VOICE.office}
 ${on === 'sitemap' && tools.some(t => t.name === 'draw_on_map') ? 'The asker is looking at the site map. When the question is about where jobs or vehicles are, or asks to show or map them, call draw_on_map so it is drawn on their map, then answer with what is on it: the headline says how many of each are on the map and how many have no place yet, in the third person ("8 jobs and 3 idle vehicles are on the map"), never "I drew".\n' : ''}${agent ? `Your job is the ${agent.label} team's work: ${agent.job}. A question outside it gets a short answer if your lookups hold one; otherwise the headline says it isn't something this agent looks at, and to ask in the main ${AGENT}.
@@ -547,7 +550,7 @@ ${mine.length ? `   - The company keeps these lists of its own (names only, writ
 Rules for the answer:
 - headline: the direct answer in one plain sentence, with the key number or names. If the records don't hold the answer, ${canWeb ? 'look it up with web_lookup when the web would have it' + (scope.mode === 'sites' ? ` (the owner limits web searches to ${scope.sites.join(', ')})` : '') + '; otherwise ' : ''}say that in the headline; don't fill the gap.
 - Every figure, table and fact cites the evidence id it came from, like [E2] (ids come with each tool result); a fact from the company profile is cited as [profile].
-- Copy numbers as the tool gave them (rounding to the dollar is fine). Say whether money is before GST or includes GST. Day-rate revenue in the business summary and anything from the forecast are estimates: say "about".
+- Copy numbers as the tool gave them (rounding to the dollar is fine). Say whether money is before GST or includes GST. Day-rate revenue in the business summary and anything from the forecast are estimates: say "about".${taxNote(meta.tax ?? NOT_SAID)}
 - Arithmetic: never do any yourself, not even two numbers. Every total, count, profit, average, difference or share comes from work_out${mine.length ? ' (over one of their lists: it reads every record and returns the rows for the table)' : ''} or from a figure a lookup already worked out. Copy the answer and the rows exactly as it gave them, and cite it. If it left records out because something was blank, say how many and which. If it gave two currencies, give both and never add them. Every amount in the answer is checked against what the lookups returned before it is shown.
 - Label a figure that work_out gave you plainly, e.g. "Total of 2 invoices". Do not write "(worked out)".
 - Use a table when there are 3 or more things (jobs, invoices, customers); keep it to the columns that matter. When the question asks which ones, put every one in the table (up to 200 rows), with a date column if they span days; don't list a sample.
@@ -831,7 +834,7 @@ ${sent.any ? `- The asker sent ${sent.label} with the question: what is in front
             continue;
           }
           // No one in the records has given pronouns, so an answer that says he or she about a person guessed them
-          // (Rylee's standing rule; seen live 2026-12-15 on a booking answer). Send it back once to name them or say they.
+          //. Send it back once to name them or say they.
           const said = JSON.stringify({ h: inp.headline, b: inp.body, c: inp.caveat, n: inp.next_steps, t: inp.table?.rows }).match(/[^."\[\]]{0,60}\b(he|him|his|she|her|hers|himself|herself)\b[^."\[\]]{0,30}/i);
           if (said && !pronounsFixed) {
             pronounsFixed = true;
@@ -844,7 +847,7 @@ ${sent.any ? `- The asker sent ${sent.label} with the question: what is in front
             messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: done.id, is_error: true, content: 'No alert is ready, so there is nothing for them to press. Call propose_alert first, or if it was refused, say why and do not mention pressing anything.' }] });
             continue;
           }
-          // "Ops can't" with nothing started is a dead end (Rylee, 2026-12-17, after an owner asked to connect a trading app).
+          // "Ops can't" with nothing started is a dead end.
           // Send it back once to start what would work. A wall on this sign-in, or a plain answer from the records, stands.
           if (canStart && !dead && !services.length && !toolPlans.length && !pcTasks.length && !lives.length && !changes.length && !outs.length && !drafts.length && !alertsReady.length && !pagesReady.length && !proposals.size && !checkins.length
             && /\b(can(?:'|\u2019)?t|cannot|can not|isn(?:'|\u2019)?t able|not able|unable|not possible|doesn(?:'|\u2019)?t (?:connect|support|have|offer|reach)|no (?:live |direct )?(?:connection|link|way|integration))\b/i.test(`${inp.headline ?? ''}`) && !/\b(sign-in|your role|allowed|access|seat|administrator)\b/i.test(String(inp.headline))) {

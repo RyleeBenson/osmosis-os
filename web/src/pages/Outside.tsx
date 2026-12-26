@@ -1,6 +1,8 @@
 // A page a company made for people outside it: /p/<company>/<page> (public) or /l/<key> (one person's private link).
 // No sign-in. The server sends finished values only (worker/src/ops/pages.ts); this file draws them and sends answers back.
 // The same body is drawn inside Ops as the preview, where Send does nothing.
+import { setMoney } from '../ops';
+import { signed } from '../../../worker/src/ops/currency';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { readAttachment, type Pending } from '../attach';
@@ -12,7 +14,7 @@ const rid = () => { try { return crypto.randomUUID(); } catch { return `v${Date.
 const named = (l: string) => l.replace(/\s*\((optional|required)\)\s*$/i, '');
 export function Val({ type, v }: { type: string; v: any }) {
   if (v === undefined || v === null || v === '') return <span className="mute">Not given</span>;
-  if (type === 'money') return <span className="mono">{Number(v).toLocaleString('en-CA', { style: 'currency', currency: 'CAD' })}</span>;
+  if (type === 'money') return <span className="mono">{signed(Number(v))}</span>;
   if (type === 'number') return <span className="mono">{Number(v).toLocaleString('en-CA')}</span>;
   if (type === 'yesno') return <>{v === 'yes' ? 'Yes' : 'No'}</>;
   if (type === 'date') { const d = new Date(`${String(v).slice(0, 10)}T12:00:00`); return <>{isNaN(+d) ? String(v) : d.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</>; }
@@ -95,7 +97,7 @@ function Form({ b, solo, base, visit, pick, picked, onStart, onSent, onFail }: {
 
 export default function Outside({ base }: { base: string }) {
   const [d, setD] = useState<any>(null), [err, setErr] = useState(''), typing = useRef(false);
-  const load = () => api(base).then(x => { setD(x); setErr(''); }).catch(e => setErr(e.status ? e.message : 'This page did not load. Check your signal and try again.'));
+  const load = () => api(base).then(x => { setMoney(x.currency); setD(x); setErr(''); }).catch(e => setErr(e.status ? e.message : 'This page did not load. Check your signal and try again.'));
   useEffect(() => { load();
     // Someone who comes back to the tab sees today's status, unless they are part way through a form.
     const back = () => { if (document.visibilityState === 'visible' && !typing.current) load(); }; document.addEventListener('visibilitychange', back);

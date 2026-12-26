@@ -1,6 +1,7 @@
 // Company records: files and notes saved once, linked to what they're about, read by the AI so they can be found
 // and cited. Search covers saved records and the inbox, and every result is filtered by role on the server.
 // Today search matches words; once an embeddings deployment exists (Canada East), meaning-based search slots in here.
+import { bare } from './currency';
 import { Hono } from 'hono';
 import type { Env } from '../env';
 import { need, can, type Tenant } from './tenant';
@@ -117,9 +118,9 @@ export function tableOf(body: string): { headers: string[]; body: string[][]; cu
   const cut = body.length >= 20000; if (cut) out = out.slice(0, -1);
   return { headers, body: out, cut };
 }
-const num = (v: unknown) => { const m = String(v ?? '').replace(/[$,\s]/g, ''); return /^-?\d+(\.\d+)?$/.test(m) ? Number(m) : null; };
+const num = (v: unknown) => { const m = bare(v); return /^-?\d+(\.\d+)?$/.test(m) ? Number(m) : null; };
 const COLS: [string, RegExp][] = [['code', /^(sku|code|part ?(no|num|number|#)?|item ?(no|num|number|code|#)|product (code|no|number)|catalog(ue)? ?(no|number)?)$/], ['name', /^(name|item|description|desc|product|part (name|description)|item (name|description))$/],
-  ['price', /^(price|unit price|cost|unit cost|net|net price|price each|each|your price)( \(?(cad|\$)\)?)?$/], ['in_stock', /^(in stock|stock|qty|quantity|available|on hand|qty (on hand|available)|availability)$/], ['lead_days', /^(lead|lead days|lead time|lead time \(?days\)?|days)$/]];
+  ['price', /^(price|unit price|cost|unit cost|net|net price|price each|each|your price)( \(?([a-z]{3}|\p{Sc})\)?)?$/u], ['in_stock', /^(in stock|stock|qty|quantity|available|on hand|qty (on hand|available)|availability)$/], ['lead_days', /^(lead|lead days|lead time|lead time \(?days\)?|days)$/]];
 
 /** Supplier price lists saved in Records, as rows. Only tables with a price column and a part; rate sheets are the
  *  company's own prices and stay out. A record the asker's role can't open is not read. */

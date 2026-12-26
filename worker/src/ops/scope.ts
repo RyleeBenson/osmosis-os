@@ -1,6 +1,7 @@
 // Staff read scope (audit 2026-12-11, section 2). Field staff and supervisors work as one person: they open their own
 // jobs, their own record, the vehicles and the map. They don't read other teams' jobs, other people's phone numbers,
 // the price book or money. Enforced here on the server, before the route runs, for every path that names a job.
+import { moneyWords } from './currency';
 import type { Context, Next } from 'hono';
 import { can, isCrew, type Tenant } from './tenant';
 
@@ -46,9 +47,8 @@ export function personFor(t: Tenant, p: any) {
 /** Timeline money: invoice, quote, payroll and cost lines go, and dollar figures elsewhere read "(amount hidden)",
  *  for every role without billing (schedulers, sales, teams). Owners and office see them as before. */
 const MONEY_KINDS = new Set(['invoice', 'quote', 'payroll', 'cost', 'billing', 'spend']);
-const DOLLARS = /-?\$\s?\d[\d,]*(\.\d+)?/g;
-export const hideMoney = (text: string) => String(text ?? '').replace(DOLLARS, '(amount hidden)');
+export const hideMoney = (text: string) => String(text ?? '').replace(moneyWords(), '(amount hidden)');
 export function timelineFor<T extends { kind?: string; title?: string; body?: string }>(t: Tenant, rows: T[]): T[] {
   if (can(t.role, 'billing')) return rows;
-  return rows.filter(r => !MONEY_KINDS.has(String(r.kind))).map(r => ({ ...r, title: String(r.title ?? '').replace(DOLLARS, '(amount hidden)'), body: r.body == null ? r.body : String(r.body).replace(DOLLARS, '(amount hidden)') }));
+  return rows.filter(r => !MONEY_KINDS.has(String(r.kind))).map(r => ({ ...r, title: String(r.title ?? '').replace(moneyWords(), '(amount hidden)'), body: r.body == null ? r.body : String(r.body).replace(moneyWords(), '(amount hidden)') }));
 }

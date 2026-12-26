@@ -1,5 +1,7 @@
 // The morning brief: one personal report per person, built from their company's own records. Every number is read from the database. No AI writes the facts, so nothing in it can be made up.
 // The email is the short version; "Open the full brief" goes to /brief in the app, which rebuilds it live.
+import { cash0 } from './ops/currency';
+import { moneyIs } from './ops/currency-scope';
 import { lockedCompanies } from './ops/billing';
 import { Hono } from 'hono';
 import type { Env, User } from './env';
@@ -32,7 +34,7 @@ const ROLE_LABEL: Record<string, string> = { owner: 'Owner', dispatcher: 'Schedu
 export const BRIEF_ROLES: Role[] = ['owner', 'dispatcher', 'office', 'sales'];
 
 // ---------- helpers ----------
-const money = (n: number) => '$' + Math.round(n).toLocaleString('en-CA');
+const money = (n: number) => cash0(n);
 export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' });
 export const dayShort = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -249,7 +251,7 @@ const realEmail = (e: string) => !!e && !/\.invalid$|\.example$|@example\.com$/i
 
 export async function tenantFor(env: Env, row: { company_id: string; name: string; timezone: string; db_binding: string; settings: string; role: Role; person_id?: string | null }, actor: string): Promise<Tenant | null> {
   const db = companyDb(env, row.db_binding); if (!db) return null;
-  let settings = DEFAULT_SETTINGS; try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(row.settings || '{}') }; } catch { /* defaults */ }
+  let settings = DEFAULT_SETTINGS; try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(row.settings || '{}') }; } catch { /* defaults */ } moneyIs(settings);
   return { company: { id: row.company_id, name: row.name, timezone: row.timezone }, role: row.role, personId: row.person_id ?? null, customerId: null, viewing: null, db, settings, actor };
 }
 

@@ -1,6 +1,7 @@
 // Peek: a compact "listing card" for any person, vehicle, job or customer, shown when you hover or tap a link
 // anywhere in the app. Scoped by role like everything else: customers can't peek, field staff only see
 // vehicles and jobs, and contact details stay internal.
+import { cash0 } from './currency';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import type { Tenant } from './tenant';
@@ -68,7 +69,7 @@ peek.get('/:entity/:id', async c => {
         ['Last worked', act.working_now ? `working now on ${act.working_now.unit} until ${act.working_now.until.slice(11)}` : fmtW(act.last_worked)],
         ...(act.last_activity ? [['Last activity', `${act.last_activity.what} · ${act.last_activity.at.replace('T', ' ')}`]] : []),
         ['Hours, last 7 days', `${hours7} h`],
-        ...(spend ? [['Card spend, 30 days', `$${Math.round(spend.total).toLocaleString('en-CA')}${spend.flagged ? ` · ${spend.flagged} to review` : ''}`]] : []),
+        ...(spend ? [['Card spend, 30 days', `${cash0(spend.total)}${spend.flagged ? ` · ${spend.flagged} to review` : ''}`]] : []),
       ],
       alerts: [...expired.map(x => `${x.name} expired ${x.expires}`), ...soon.map(x => `${x.name} expires ${x.expires}`)],
       next: next.map(b => ({ when: `${b.start_at.slice(0, 10) === today ? 'Today' : b.start_at.slice(5, 10)} ${hm(b.start_at)}–${hm(b.end_at)}`, what: `${b.unit_no}${b.number ? ` · ${b.number} ${b.customer}` : ''}`, link: b.job_id ? `/jobs/${b.job_id}` : `/fleet/${b.unit_id}` })),
@@ -96,7 +97,7 @@ peek.get('/:entity/:id', async c => {
         ['Inspection', u.cvip_expiry ?? '—'], ['Odometer', u.odometer_km ? `${u.odometer_km.toLocaleString('en-CA')} km` : '—'], ['Engine hours', u.engine_hours ?? '—'],
         ['Utilization, 30 days', `${Math.round(hours / (30 * 10) * 100)}% · ${Math.round(hours)} h`],
         ...(insp ? [['Last inspection', `${insp.passed ? 'Passed' : 'Defects'} · ${String(insp.at).slice(0, 10)} · ${insp.author}`]] : []),
-        ...(fuel && fuel.total ? [['Fuel, 30 days', `$${Math.round(fuel.total).toLocaleString('en-CA')} · ${Math.round(fuel.litres)} L`]] : []),
+        ...(fuel && fuel.total ? [['Fuel, 30 days', `${cash0(fuel.total)} · ${Math.round(fuel.litres)} L`]] : []),
       ],
       alerts: [u.status_note, sv.blocked ? `Service: ${sv.blocked}` : null].filter(Boolean),
       next: next.map(b => ({ when: `${b.start_at.slice(0, 10) === today ? 'Today' : b.start_at.slice(5, 10)} ${hm(b.start_at)}–${hm(b.end_at)}`, what: b.kind === 'job' ? `${b.number} · ${b.customer}` : `Shop: ${b.note}`, link: b.job_id ? `/jobs/${b.job_id}` : null })),

@@ -1,4 +1,4 @@
-// The company's own AI key (Rylee, 2026-12-23): the owner's card in Settings, and what the rest of the app shows a free account
+// The company's own AI key: the owner's card in Settings, and what the rest of the app shows a free account
 // before it has one. Whose AI answers is the server's to decide (worker/src/company-ai.ts, ops/ai-key.ts); this only shows it.
 import { useEffect, useState } from 'react';
 import { api, when } from './api';

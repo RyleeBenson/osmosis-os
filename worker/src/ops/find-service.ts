@@ -1,5 +1,4 @@
-// Which outside service could give a company what it asked for (Rylee, 2026-12-17: the AI suggests reputable, verified
-// options, free or paid, and walks the owner through connecting). The web search does the finding; this file decides what may
+// Which outside service could give a company what it asked for. The web search does the finding; this file decides what may
 // be shown:
 //  - its documents and its price have to be pages the search really returned, or they are left out and that is said
 //  - the address the key would go to has to belong to the same site as those documents, or the owner types it in themselves
@@ -88,7 +87,7 @@ const KNOWN: { when: RegExp; /** Only offered where Service Road's own app for i
   renew: { url: 'https://{shop}.myshopify.com/admin/oauth/access_token', grant: 'client_credentials', send: 'body', extra: {} },
   parts: [{ name: 'read_store', title: 'Read from the store', graphql: true, method: 'POST', path: '/graphql.json', about: 'Shopify’s GraphQL Admin API, version 2026-10. Lists are connections: ask for nodes and pageInfo { hasNextPage endCursor }, with first (at most 100 here) and after. orders(first, query, sortKey, reverse) { nodes { id name createdAt displayFinancialStatus displayFulfillmentStatus totalPriceSet { shopMoney { amount currencyCode } } lineItems(first: 20) { nodes { title quantity sku } } } }. products(first, query) { nodes { id title status vendor totalInventory variants(first: 20) { nodes { sku price } } } }. locations(first) { nodes { name } }. query takes Shopify search words, like created_at:>=2026-12-01 or status:active.' }],
   requests: ['Read from the store (questions only, never a change)'], others: [], warn: [] } },
-// YouTube's private numbers (Rylee, 2026-12-22: click-through rate and watch time) need a sign-in, not a key. The owner makes the
+// YouTube's private numbers need a sign-in, not a key. The owner makes the
 // app in their own Google Cloud project, so Service Road's Google app, its 100-user cap and its review are not involved.
 // developers.google.com, read 2026-12-22: OAuth 2.0 web server flow (accounts.google.com/o/oauth2/v2/auth, oauth2.googleapis.com/token,
 // access_type=offline for a refresh token, PKCE S256), YouTube Analytics API v2 reports.query (ids=channel==MINE; needs
@@ -196,8 +195,7 @@ export async function findServices(env: Env, meter: Meter, today: string, need: 
   return { services, instead: services.length ? '' : str(d?.instead, 500) || `No service turned up that gives this with a key and that ${PRODUCT} could check.` };
 }
 
-// ---------------------------------------------------------------- finding a service's own MCP server (Rylee, 2026-12-20:
-// "why couldn't it find an MCP address on its own?"). Two places, both checked against who runs the service:
+// ---------------------------------------------------------------- finding a service's own MCP server. Two places, both checked against who runs the service:
 //  1. the services Ops already knows by name (outside.ts KNOWN_OUTSIDE), read from each one's documents;
 //  2. the official MCP Registry (registry.modelcontextprotocol.io, read 2026-12-20). A registry name like com.notion/mcp can
 //     only be published by whoever proves they own notion.com, so the name's domain, the server's address and the service's own

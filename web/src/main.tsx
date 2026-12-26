@@ -18,7 +18,7 @@ import { api, getViewAs, setViewAs, pinCompany, rememberCompany, type User } fro
 import LostCompany from './pages/LostCompany';
 import { Router, SessionCtx, useRoute, useSession, Link, Icon, Toaster } from './ui';
 import { AllowAi, ConfirmAi } from './pages/OwnAi';
-import { MetaCtx, type Meta, isCrew, setKind, setPlace, say } from './ops';
+import { MetaCtx, type Meta, isCrew, setKind, setTax, setMoney, setPlace, say } from './ops';
 import SignIn from './pages/SignIn';
 import TryDemo from './pages/TryDemo';
 import WorkspaceSignIn from './pages/WorkspaceSignIn';
@@ -120,7 +120,7 @@ function Shell() {
   // Taken off this company, or it was closed: one plain page, whatever was on the screen, with the name it had.
   const [lost, setLost] = useState(false);
   useEffect(() => { const f = () => setLost(true); addEventListener('sr:lost-company', f); return () => removeEventListener('sr:lost-company', f); }, []);
-  const loadMeta = () => api<Meta>('/api/ops/meta').then(m => { pinCompany(m.company.id); setKind(m.settings, m.counts.units); setPlace(m.company); setMeta(m); setMetaErr(''); }).catch(e => { if (e.data?.noCompany) { rememberCompany(''); setNoCompany(e.data); } setMetaErr(e.message); });
+  const loadMeta = () => api<Meta>('/api/ops/meta').then(m => { pinCompany(m.company.id); setKind(m.settings, m.counts.units); setTax(m.tax); setMoney(m.currency); setPlace(m.company); setMeta(m); setMetaErr(''); }).catch(e => { if (e.data?.noCompany) { rememberCompany(''); setNoCompany(e.data); } setMetaErr(e.message); });
   useEffect(() => { loadMeta(); }, []);
   // Collapsible sidebar, remembered per person on this device (review finding 3). Cmd/Ctrl + \ toggles it too.
   const sideKey = `side-min:${user?.id ?? ''}`;
@@ -382,7 +382,7 @@ function Shell() {
   );
 }
 
-// The Ask page was cut (Rylee, 2026-12-06): the Ask panel opens on every screen. Old links land on the start page with the panel open.
+// The Ask page was cut: the Ask panel opens on every screen. Old links land on the start page with the panel open.
 function AskPage() { const { go } = useRoute(); useEffect(() => { go('/'); setTimeout(() => openAsk(), 400); }, []); return null; }
 function Redirect({ to }: { to: string }) { const { go } = useRoute(); useEffect(() => { go(to); }, []); return null; }
 

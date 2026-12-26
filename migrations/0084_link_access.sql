@@ -1,4 +1,4 @@
--- How far each linked tool may go, picked by the owner (Rylee, 2026-12-20: the owner decides, up to the most the service allows):
+-- How far each linked tool may go, picked by the owner:
 -- look (lookups only), change (lookups, and adding and changing after Confirm), full (everything the service offers, deleting and
 -- money included, after Confirm). '' is a tool linked before this, which keeps working as it did. role_access: the most each role
 -- may do with it ({"office":"change"}); a role not named may only look. Control plane only (main database, public schema). Safe to run again.

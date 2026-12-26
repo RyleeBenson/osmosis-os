@@ -193,7 +193,7 @@ space.delete('/posts/:id', async c => {
   await channelFor(t, p.channel_id, c.get('user').id);
   if (p.user_id !== c.get('user').id && t.role !== 'owner') throw Object.assign(new Error('You can only remove your own posts.'), { status: 403 });
   for (const x of (await t.db.prepare('SELECT id FROM posts WHERE id=? OR parent_id=?').bind(p.id, p.id).all<any>()).results) await unsay(t, x.id);
-  // Edits keep history (Rylee, 2026-12-07): a post in a shared channel is copied with its replies and attachment rows,
+  // Edits keep history: a post in a shared channel is copied with its replies and attachment rows,
   // and its files stay. Direct and group messages are private to the people in them, so removing one removes it.
   const ch = await t.db.prepare('SELECT kind FROM channels WHERE id=?').bind(p.channel_id).first<any>();
   if ((ch?.kind ?? 'channel') === 'channel') {

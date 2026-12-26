@@ -1,4 +1,4 @@
-// Check-in (Rylee, 2026-12-16): one word from the person does everything that follows from it. "Start my timesheet",
+// Check-in: one word from the person does everything that follows from it. "Start my timesheet",
 // "I'm on this job", "I'm in V-104", "I'm done": the day starts, the job moves, the office is told, the timesheet drafts
 // and the pre-trip is filled in with what Ops knows. The button on My day, Ask in the app and Ask by text all come here.
 // - Only ever the signed-in person's own day. Never for someone else, never while viewing as another role.

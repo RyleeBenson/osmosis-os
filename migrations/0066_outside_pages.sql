@@ -1,4 +1,4 @@
--- Pages for people outside the company (Rylee, 2026-12-16): a public page, or a private link for one person about one
+-- Pages for people outside the company: a public page, or a private link for one person about one
 -- record. worker/src/ops/pages.ts. Nothing is open until an owner publishes it; visitors get only the fields in `live`.
 CREATE TABLE IF NOT EXISTS outside_pages (
   id TEXT PRIMARY KEY,

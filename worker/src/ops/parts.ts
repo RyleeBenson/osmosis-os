@@ -1,4 +1,4 @@
-// Parts, from the shelf to the supplier (Rylee, 2026-12-16): scan a part out to a unit or a job, see what next week's booked
+// Parts, from the shelf to the supplier: scan a part out to a unit or a job, see what next week's booked
 // work will run short of, compare the saved price sheets, and draft the orders for a person to approve.
 //   Scan     a part's own label (/t/<code>), the maker's barcode once it is linked, or the part number typed in.
 //   Out      one statement takes it off the shelf, so two people scanning at once can't both take the last one. More than the
@@ -6,6 +6,7 @@
 //   Needs    the load list of each booking, else the usual parts for that type of unit, else nothing, and those jobs are named.
 //   Compare  the cheapest supplier with ENOUGH for the order, not just some. Prices only come from a saved sheet or the last cost.
 //   Orders   drafts only. Approving and emailing one is a press on the purchase order (purchasing.ts).
+import { bare, cash0, flat, roundTo } from './currency';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, can, isCrew, type Tenant } from './tenant';
@@ -103,7 +104,7 @@ export async function takeOut(t: Tenant, it: any, b: { qty: unknown; from?: stri
   const id = nid('sm'), now = nowIso();
   await t.db.prepare("INSERT INTO stock_moves (id,item_id,from_place,to_place,qty,job_id,unit_id,person_id,kind,actor,note,at) VALUES (?,?,?,NULL,?,?,?,?,'use',?,?,?)").bind(id, it.id, from, qty, job?.id ?? null, unit?.id ?? null, t.personId, t.actor, words(b.note), now).run();
   const where = [unit?.unit_no, job?.number].filter(Boolean).join(', ');
-  await logEvent(t.db, { kind: 'stock', actor: t.actor, title: `${qty} ${it.uom === 'each' ? '' : `${it.uom} `}${it.name} used on ${where}`, body: words(b.note) || (it.unit_cost && can(t.role, 'billing') ? `$${Math.round(qty * it.unit_cost).toLocaleString('en-CA')} at cost` : ''), links: [['unit', unit?.id], ['job', job?.id], ['customer', job?.customer_id]] });
+  await logEvent(t.db, { kind: 'stock', actor: t.actor, title: `${qty} ${it.uom === 'each' ? '' : `${it.uom} `}${it.name} used on ${where}`, body: words(b.note) || (it.unit_cost && can(t.role, 'billing') ? `${cash0(qty * it.unit_cost)} at cost` : ''), links: [['unit', unit?.id], ['job', job?.id], ['customer', job?.customer_id]] });
   const card = await itemCard(t, it);
   return { id, qty, where, item: card, below_zero: card.stock.some(s => s.qty < 0) };
 }
@@ -146,7 +147,7 @@ parts.post('/items/:id/barcode', async c => {
 });
 parts.patch('/items/:id', async c => {
   const t = c.get('tenant'); if (!office(t)) throw fail('Only the owner, schedulers and office change a part.', 403);
-  const it = await itemBy(t, c.req.param('id')), b = await c.req.json<any>(), n = (v: unknown, d: number) => { if (v === undefined) return d; const x = Number(String(v).replace(/[$,\s]/g, '') || 0); if (!Number.isFinite(x) || x < 0 || x > 1e6) throw fail('Use a number, zero or more.'); return r2(x); };
+  const it = await itemBy(t, c.req.param('id')), b = await c.req.json<any>(), n = (v: unknown, d: number) => { if (v === undefined) return d; const x = Number(bare(v) || 0); if (!Number.isFinite(x) || x < 0 || x > 1e6) throw fail('Use a number, zero or more.'); return r2(x); };
   const name = b.name === undefined ? it.name : str(b.name, 120); if (!name) throw fail('Name the part.');
   const v = [str(b.sku ?? it.sku, 40), name, str(b.uom ?? it.uom, 20) || 'each', n(b.min_qty, it.min_qty), n(b.reorder_qty, it.reorder_qty), n(b.unit_cost, it.unit_cost), str(b.supplier ?? it.supplier, 120)];
   await keepVersion(t.db, 'items', it.id, 'edit', t.actor);
@@ -221,7 +222,7 @@ export function compare(i: any, qty: number, sheets: any[], today: string, by: s
   const choices = [...best.values()].sort((a, b) => a.price - b.price || (a.lead_days ?? 99) - (b.lead_days ?? 99)), full = choices.filter(x => x.enough);
   if (full.length) {
     const pick = full[0], skipped = choices.filter(x => x.price < pick.price && !x.enough), soon = pick.late ? full.find(x => !x.late && x.lead_days !== null) : null;
-    return { choices, pick, why: [`Cheapest with ${qty} in stock`, ...skipped.map(x => `${x.supplier} is cheaper but ${x.in_stock === null ? 'the sheet shows no stock count' : `has ${x.in_stock}`}`), ...(pick.late ? [`${pick.lead_days} days to arrive is after ${md(by)}${soon ? `; ${soon.supplier} can be here in time at $${soon.price.toFixed(2)}` : ''}`] : [])].join('. ') + '.' };
+    return { choices, pick, why: [`Cheapest with ${qty} in stock`, ...skipped.map(x => `${x.supplier} is cheaper but ${x.in_stock === null ? 'the sheet shows no stock count' : `has ${x.in_stock}`}`), ...(pick.late ? [`${pick.lead_days} days to arrive is after ${md(by)}${soon ? `; ${soon.supplier} can be here in time at ${flat(soon.price)}` : ''}`] : [])].join('. ') + '.' };
   }
   const maybe = choices.find(x => x.in_stock === null); if (maybe) return { choices, pick: maybe, why: `No sheet shows ${qty} in stock. ${maybe.supplier}'s sheet has no stock count, so ask them.` };
   if (choices.length) return { choices, pick: null, why: `No supplier shows ${qty} in stock. The most is ${[...choices].sort((a, b) => (b.in_stock ?? 0) - (a.in_stock ?? 0)).slice(0, 1).map(x => `${x.in_stock} at ${x.supplier}`)[0]}.` };
@@ -250,7 +251,7 @@ export async function draftOrders(t: Tenant, from: string, to: string, want?: { 
     if (!sid) { sid = nid('sup'); await t.db.prepare("INSERT INTO suppliers (id,name,kind,contact,phone,email,acct_id,active,created_at) VALUES (?,?,'supplier','','','','',1,?)").bind(sid, name, nowIso()).run(); }
     const po = await createPo(t, { supplier_id: sid, needed_by: ls.map(x => x.r.needed_by).sort()[0], notes: `Parts for ${md(from)} to ${md(to)}. ${[...new Set(ls.map(x => x.pick.sheet).filter(Boolean))].map(x => `Prices from ${x}`).join('. ') || 'Prices are the last cost: check them with the supplier'}.`,
       lines: ls.map(x => ({ category: 'materials', label: [x.r.sku, x.r.name].filter(Boolean).join(' '), qty: x.qty, uom: 'each', unit_cost: x.pick.price, billable: false, start_date: x.r.needed_by, item_id: x.r.id })) });
-    orders.push({ id: po.id, number: po.number, supplier: name, email: s?.email ?? '', total: r2(ls.reduce((m, x) => m + x.qty * x.pick.price, 0)), lines: ls.map(x => ({ item: x.r.name, qty: x.qty, price: x.pick.price, why: x.r.why })) });
+    orders.push({ id: po.id, number: po.number, supplier: name, email: s?.email ?? '', total: roundTo(ls.reduce((m, x) => m + x.qty * x.pick.price, 0)), lines: ls.map(x => ({ item: x.r.name, qty: x.qty, price: x.pick.price, why: x.r.why })) });
   }
   return { orders, left };
 }

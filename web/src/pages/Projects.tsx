@@ -2,6 +2,7 @@
 // today's people and units needed against assigned. A project page shows one day's staffing by shift, the short days
 // across the whole project, the budget (baseline as awarded, current, spent, forecast with the method), its jobs, the
 // people assigned directly and what it needs. Server: worker/src/ops/projects.ts. Money shows for owner and office only.
+import { cash0, sym } from '../../../worker/src/ops/currency';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api';
@@ -12,7 +13,7 @@ import { ProjectMasterList } from './MasterTickets';
 import { ProjectRoster, FillDialog, StretchExtras } from './Roster';
 import { NewPoDialog } from './Purchasing';
 
-const cad = (n: number | null | undefined) => n == null ? '—' : `$${Math.round(n).toLocaleString('en-CA')}`;
+const cad = (n: number | null | undefined) => n == null ? '—' : cash0(n);
 const shortDay = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const ROLE_LABEL: Record<string, string> = { supervisor: 'Supervisors', operator: 'Operators', get swamper() { return roleWord('swamper', true); }, labourer: 'Labourers' };
 const PEOPLE_ROLES = ['supervisor', 'operator', 'swamper', 'labourer'];
@@ -122,9 +123,9 @@ function ProjectDialog({ project, onClose, onDone }: { project?: any; onClose: (
       <div className="field"><label htmlFor="pj-shifts">Shifts</label><select id="pj-shifts" className="select" value={f.shifts} onChange={set('shifts')}><option value="day">Days only</option><option value="day_night">Days and nights</option></select></div>
       <div className="field"><label htmlFor="pj-po">Customer PO</label><input id="pj-po" className="input" value={f.po ?? ''} onChange={set('po')} /></div>
     </div>
-    {money && <div className="field"><label htmlFor="pj-cv">Contract value</label><input id="pj-cv" className="input" inputMode="decimal" value={f.contract_value ?? ''} onChange={set('contract_value')} placeholder="$0" /></div>}
+    {money && <div className="field"><label htmlFor="pj-cv">Contract value</label><input id="pj-cv" className="input" inputMode="decimal" value={f.contract_value ?? ''} onChange={set('contract_value')} placeholder={cash0(0)} /></div>}
     {money && !project && <><div className="small"><b>Budget as awarded</b> <span className="mute">(kept as the baseline; changes later need a reason)</span></div>
-      <div className="two">{['labour', 'equipment', 'rentals', 'other'].map(k => <div key={k} className="field"><label htmlFor={`pj-b-${k}`}>{CAT_LABEL[k]}</label><input id={`pj-b-${k}`} className="input" inputMode="decimal" value={f.budget?.[k] ?? ''} onChange={setB(k)} placeholder="$0" /></div>)}</div></>}
+      <div className="two">{['labour', 'equipment', 'rentals', 'other'].map(k => <div key={k} className="field"><label htmlFor={`pj-b-${k}`}>{CAT_LABEL[k]}</label><input id={`pj-b-${k}`} className="input" inputMode="decimal" value={f.budget?.[k] ?? ''} onChange={setB(k)} placeholder={cash0(0)} /></div>)}</div></>}
     <div className="field"><label htmlFor="pj-notes">Notes</label><textarea id="pj-notes" className="input" rows={2} value={f.notes ?? ''} onChange={set('notes')} /></div>
   </Modal>;
 }
@@ -375,11 +376,11 @@ function ChangeDialog({ p, onClose, onDone }: { p: any; onClose: () => void; onD
     <div className="field"><label htmlFor="co-t">What changed</label><input id="co-t" className="input" value={f.title} onChange={set('title')} placeholder="Extra staff for the second site" /></div>
     <div className="field"><label htmlFor="co-r">Why</label><textarea id="co-r" className="input" rows={2} value={f.reason} onChange={set('reason')} /></div>
     <div className="two">
-      <div className="field"><label htmlFor="co-p">Price change (contract)</label><input id="co-p" className="input" inputMode="decimal" value={f.price} onChange={set('price')} placeholder="+$0, or -$ for scope taken away" /></div>
+      <div className="field"><label htmlFor="co-p">Price change (contract)</label><input id="co-p" className="input" inputMode="decimal" value={f.price} onChange={set('price')} placeholder={`+${cash0(0)}, or -${sym().trim()} for scope taken away`} /></div>
       <div className="field"><label htmlFor="co-ref">Customer's change or work order number</label><input id="co-ref" className="input" value={f.customer_ref} onChange={set('customer_ref')} /></div>
     </div>
     <div className="small"><b>Cost budget change</b> <span className="mute">by category</span></div>
-    <div className="two">{['labour', 'equipment', 'rentals', 'other'].map(k => <div key={k} className="field"><label htmlFor={`co-${k}`}>{CAT_LABEL[k]}</label><input id={`co-${k}`} className="input" inputMode="decimal" value={f.amounts[k] ?? ''} onChange={setA(k)} placeholder="$0" /></div>)}</div>
+    <div className="two">{['labour', 'equipment', 'rentals', 'other'].map(k => <div key={k} className="field"><label htmlFor={`co-${k}`}>{CAT_LABEL[k]}</label><input id={`co-${k}`} className="input" inputMode="decimal" value={f.amounts[k] ?? ''} onChange={setA(k)} placeholder={cash0(0)} /></div>)}</div>
     <p className="tiny mute" style={{ margin: 0 }}>Someone other than you approves it. Approved, the current budget and the contract value move; the baseline stays as awarded.</p>
   </Modal>;
 }

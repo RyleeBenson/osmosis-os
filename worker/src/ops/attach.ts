@@ -129,7 +129,7 @@ attach.delete('/item/:aid', async c => {
   const a = await c.get('tenant').db.prepare('SELECT id, owner, owner_id, file_id FROM attachments WHERE id=?').bind(c.req.param('aid')).first<any>();
   if (!a || (a.owner !== 'record' && !Object.prototype.hasOwnProperty.call(ON, a.owner))) throw fail('Not found', 404);
   const { t, owner } = await onRecord(c, a.owner, a.owner_id, true);
-  // Edits keep history (Rylee, 2026-12-07): the attachment row is copied and its file stays, so it can be restored.
+  // Edits keep history: the attachment row is copied and its file stays, so it can be restored.
   await keepVersion(t.db, 'attachments', a.id, 'remove', t.actor, 'Removed');
   await t.db.prepare('DELETE FROM attachments WHERE id=?').bind(a.id).run();
   return c.json({ attachments: await onList(t, owner, a.owner_id), can_change: true });

@@ -1,5 +1,4 @@
-// Calculators (Mac app review finding 12c; accepted without a Service Road review since 2026-12-16, Rylee: "we shouldn't
-// ever have to review a calculator request"). The owner describes a calculator in plain words, the AI drafts it as inputs
+// Calculators. The owner describes a calculator in plain words, the AI drafts it as inputs
 // and formulas, the server checks it by itself, and the owner tries it and adds it. Nobody at Service Road is asked. A
 // calculator is a description (see calcEval.ts), so it cannot read company data: prices it needs are copied in when drafted. Every one a company makes is shown as
 // Experimental and says Service Road has not checked it. Rows live in the control database, one company each.
@@ -14,6 +13,7 @@ import { isGuest } from '../guest';
 import { paced } from '../limits';
 import { checkSpec, runCalc, type CalcSpec } from './calcEval';
 import { localToday } from './sample';
+import { companyTax } from './companytax';
 import { PRODUCT } from '../brand.ts';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
@@ -93,12 +93,12 @@ calc.post('/draft', async c => {
   if (request.length < 12) throw fail('Describe what it should work out, with the rule and the numbers.');
   await paced(c.env, `calc:draft:${u.id}`, 200, 'calculators drafted by one person');
   const held = await holdBuild(c, (b as any).model);   // counted with the month's builds
-  const meter = newMeter();
+  const meter = newMeter(), tax = await companyTax(t);
   const system = `You draft small calculators for ${companyContext(t.company.name, t.settings)}. A calculator is a list of inputs and a list of results, each result a formula over the inputs.
 Formulas may use: numbers, the input keys, + - * / ^, brackets, comparisons (< > <= >= == !=), and min, max, abs, sqrt, ceil, floor, round(x, places), if(test, then, else), and pi. A result with a key can be used by later results. Nothing else exists: no text, no lookups, no company data, no dates.
 Rules:
 - Use ONLY the rule and the numbers the owner wrote, the prices on file given with the request, plus standard unit conversions and plain geometry. Never invent an engineering constant, a rating, a chart value or a safety factor.
-- Build it whenever you can. A number the owner did not give (a price, a rate, a percent, a size, a distance) is an input the person types in, not a reason to stop. Everyday arithmetic everyone agrees on (cost plus markup, hours times rate, GST at 5%, distance over speed) needs no rule from the owner. When the ask leaves an ordinary choice open (rounding, units, the order of things), pick the usual one and say so in notes.
+- Build it whenever you can. A number the owner did not give (a price, a rate, a percent, a size, a distance) is an input the person types in, not a reason to stop. Everyday arithmetic everyone agrees on (cost plus markup, hours times rate, ${tax.rate ? `${tax.name} at ${tax.rate}%` : 'a tax at a given rate'}, distance over speed) needs no rule from the owner. When the ask leaves an ordinary choice open (rounding, units, the order of things), pick the usual one and say so in notes.
 - Only when the result rests on a rule, rating, chart or safety limit the owner did not give, and it can't be typed in as a number, build nothing: return empty inputs and outputs, and ask for exactly that in questions, at most 3, each one short and answerable in a sentence.
 - A small fixed table can be a choice input (each choice carries its number) or nested if(). To pick an item that has several prices, number the choices 1, 2, 3 and look each price up with nested if() on that number.
 - When the owner points at their own prices, rates or rental list, use the ones on file, exactly as they are, and never ask for them. Take only the ones the request is about. Say in notes that they were copied from the company's records on ${localToday(t.company.timezone)}, so a later price change needs a new calculator.
@@ -167,7 +167,7 @@ calc.patch('/:id', async c => {
 });
 calc.delete('/:id', async c => {
   const t = need(c, 'admin');
-  // Edits keep history (Rylee, 2026-12-07): calculators live in the control database; the copy goes to this company's history.
+  // Edits keep history: calculators live in the control database; the copy goes to this company's history.
   const row = await c.env.DB.prepare('SELECT * FROM calculators WHERE id=? AND company_id=?').bind(c.req.param('id'), t.company.id).first<any>();
   if (row) await keepCopy(t.db, 'calculators', row, 'remove', t.actor, 'Removed');
   const r = await c.env.DB.prepare('DELETE FROM calculators WHERE id=? AND company_id=?').bind(c.req.param('id'), t.company.id).run();

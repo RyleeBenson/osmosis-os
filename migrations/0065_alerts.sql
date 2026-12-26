@@ -1,4 +1,4 @@
--- Alerts and timed messages people set up by asking (Rylee, 2026-12-16): "text me at 6 with today's jobs", "tell me when a
+-- Alerts and timed messages people set up by asking: "text me at 6 with today's jobs", "tell me when a
 -- truck goes down". One row per alert; one alert_runs row per person it told, which is also what the Alerts screen shows.
 CREATE TABLE IF NOT EXISTS alerts (
   id TEXT PRIMARY KEY,

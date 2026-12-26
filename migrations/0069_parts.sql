@@ -1,5 +1,5 @@
 -- Parts scanned out to a unit or a job, what next week's jobs will use, and purchase orders emailed once a person
--- approves them (Rylee, 2026-12-16). worker/src/ops/parts.ts, purchasing.ts. Safe to run again.
+-- approves them. worker/src/ops/parts.ts, purchasing.ts. Safe to run again.
 ALTER TABLE items ADD COLUMN IF NOT EXISTS code TEXT NOT NULL DEFAULT '';            -- printed on the part's own label; opens /t/<code>
 CREATE INDEX IF NOT EXISTS items_code ON items(code);
 -- The barcodes already printed on the box, by whoever makes or sells it. One part can have several.

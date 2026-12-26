@@ -1,4 +1,4 @@
-// Who needs a pre-trip today, what is on it, and what Ops already knows about it (Rylee, 2026-12-16).
+// Who needs a pre-trip today, what is on it, and what Ops already knows about it.
 // The vehicle's type decides, one unit can go against its type, and a person in their own vehicle has none to do.
 // Ops fills in everything on record: driver, vehicle, plate, job, last odometer, what the last check found. The person
 // still marks each check, because a pre-trip that passes itself would be a false safety record.

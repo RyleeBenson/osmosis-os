@@ -1,6 +1,5 @@
 import { PRODUCT } from '../../worker/src/brand';
-// Signing in to another service without leaving the conversation (Rylee, 2026-12-18: link Stripe, Calendly, Google and the
-// rest right in setup, Ask and the builder). The service's own page opens in a small window of its own; when it sends the
+// Signing in to another service without leaving the conversation. The service's own page opens in a small window of its own; when it sends the
 // person back to Ops, that window tells the conversation what happened and closes, and the card carries on in place.
 //
 // The window always opens on an Ops page first (/link-wait), so the Mac app keeps it inside the app as one of its own

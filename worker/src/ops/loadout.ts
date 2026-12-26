@@ -6,13 +6,12 @@
 // changes lands on the job thread and reaches the office.
 import { Hono } from 'hono';
 import type { Env } from '../env';
-import { need, can, type Tenant, isCrew } from './tenant';
+import { need, can, openCompany, type Tenant, isCrew } from './tenant';
 import { logEvent } from './timeline';
 import { keepVersion } from './versions';
 import { sendSms, onSmsReply, notifyDispatch } from '../sms';
 import { pushToUser } from '../push';
 import { localToday } from './sample';
-import { companyDb } from '../db/companies';
 
 type Ctx = { Bindings: Env; Variables: any };
 export const loadout = new Hono<Ctx>();
@@ -303,10 +302,8 @@ async function requestChange(env: Env, db: D1Database, companyId: string, bookin
 
 /** Texts: YES accepts, NO declines, anything else is a change request (or, after accepting, a note for the office). */
 async function loadoutCompanyDb(env: Env, companyId: string) {
-  const co = await env.DB.prepare('SELECT id, name, timezone, db_binding FROM companies WHERE id=?').bind(companyId).first<any>();
-  const db = co ? companyDb(env, co.db_binding) : undefined;
-  if (!co || !db) throw fail('Company not found', 404);
-  return db;
+  const x = await openCompany(env, companyId); if (!x) throw fail('Company not found', 404);
+  return x.db;
 }
 onSmsReply('gear', async (env, r) => {
   const db = await loadoutCompanyDb(env, r.companyId);

@@ -1,4 +1,4 @@
--- Real company mailboxes (Rylee, 2026-12-05): Microsoft 365 / Outlook and Google / Gmail by sign-in, or any
+-- Real company mailboxes: Microsoft 365 / Outlook and Google / Gmail by sign-in, or any
 -- email system by a private forwarding address. Control plane only (main database, public schema): one sync job
 -- reads every company's mailboxes. Apply with scripts/pg-migrate.sh, not -all.
 -- Tokens are encrypted with MAIL_TOKEN_KEY (AES-GCM) before they are stored. Read-only mail scopes only.

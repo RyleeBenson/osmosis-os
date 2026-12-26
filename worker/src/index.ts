@@ -1,3 +1,4 @@
+import { moneySlot } from './ops/currency-scope';
 import { freshRate } from './fx';
 import { isClosed } from './ops/tenant';
 import { syncAllSeats } from './ops/billing';
@@ -63,6 +64,8 @@ const app = new Hono<Ctx>();
 
 // Nothing a stranger can reach reads a body with no end (toobig.ts).
 app.use('/api/*', sizeGuard);
+// Whose money amounts are written in, once the company is known (ops/currency-scope.ts).
+app.use('*', (_c, next) => moneySlot(next));   // every address: a person's own AI comes in at /mcp, not under /api
 app.use('/api/*', async (c, next) => {
   await next();
   c.header('cache-control', c.res.headers.get('cache-control') ?? 'private, no-store');
@@ -324,26 +327,27 @@ async function purgePositions(env: Env) {
 export default {
   fetch: app.fetch,
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    const later = (work: () => Promise<unknown>) => ctx.waitUntil(moneySlot(work));   // each task goes through companies on its own
     const quarter = event.cron === '*/15 * * * *';
-    if (quarter || event.cron === '15 13 * * *') ctx.waitUntil(morningBrief(env));
-    if (quarter || event.cron === '0 14 * * 1') ctx.waitUntil(mondayReports(env));
-    if (quarter || event.cron === '0 2 * * *') ctx.waitUntil(eveningSheets(env));
-    if (event.cron === '*/15 * * * *') { ctx.waitUntil(runDueReports(env).then(r => r.length && console.log('reports', JSON.stringify(r)))); ctx.waitUntil(remindTasks(env)); ctx.waitUntil(wipeSandboxes(env)); } // scheduled reports, follow-up reminders
-    if (event.cron === '*/15 * * * *') ctx.waitUntil(tidyLives(env).catch(e => console.error('live browsers', (e as Error).message)));
-    if (event.cron === '*/15 * * * *') ctx.waitUntil(tidyComputers(env).then(n => n && console.log(`computer requests past 30 days deleted: ${n}`)));
-    if (event.cron === '*/15 * * * *') ctx.waitUntil(freshenAll(env).then(n => n && console.log(`linked numbers refreshed for built tools: ${n}`)));
-    if (event.cron === '*/5 * * * *') ctx.waitUntil(journeyWatch(env)); // missed trip check-ins
-    if (event.cron === '*/5 * * * *') ctx.waitUntil(runAlerts(env).then(n => n && console.log(`alerts: told ${n}`))); // alerts and timed messages people set up
-    if (event.cron === '*/5 * * * *') ctx.waitUntil(syncMailboxes(env).then(r => r.added && console.log('mail sync', JSON.stringify(r)))); // connected Microsoft and Google mailboxes
-    if (event.cron === '*/5 * * * *') ctx.waitUntil(syncAircallCalls(env).then(r => r.added && console.log('aircall catch-up', JSON.stringify(r)), e => { throw new Error(`aircall catch-up: ${e.message}`); })); // calls the webhook missed
-    if (event.cron === '*/5 * * * *') ctx.waitUntil(catchUpCalls(env).then(n => n && console.log(`calls written out late: ${n}`))); // call write-ups that didn't finish
-    if (event.cron === '0 8 * * *') ctx.waitUntil(finishPaidSignups(env).then(() => syncAllSeats(env)).then(n => n && console.log(`seat counts checked with Stripe: ${n}`)).finally(() => freshRate(env, true).then(() => billBuilding(env)).then(n => n && console.log(`building added to bills: ${n}`))));
-    if (event.cron === '0 8 * * *') ctx.waitUntil(purgeRecordings(env).then(n => n && console.log(`call recordings deleted: ${n}`))); // past the days the owner picked
-    if (event.cron === '0 8 * * *') ctx.waitUntil(tidyOwnAi(env)); // people's own AI: spent requests, dead keys, lookups past 90 days
-    if (event.cron === '0 8 * * *') ctx.waitUntil(anchorAuditChains(env)); // audit chains checked, heads written to the log (outside the database)
-    if (event.cron === '0 8 * * *') ctx.waitUntil(leavingReminder(env).then(r => r.due && console.log('leaving reminder', JSON.stringify(r)))); // privacy promise: removals due within a week or late
-    if (event.cron === '0 8 * * *') ctx.waitUntil(tidyLimits(env)); // counts behind the limits that nobody needs any more
-    if (event.cron === '0 8 * * *') ctx.waitUntil(purgePositions(env)); // field signals: drop exact positions past the retention period
-    if (event.cron === '0 8 * * *') ctx.waitUntil(rollDemo(env).then(r => r.length && console.log('demo rolled', JSON.stringify(r)))); // demo companies move to today
+    if (quarter || event.cron === '15 13 * * *') later(() => morningBrief(env));
+    if (quarter || event.cron === '0 14 * * 1') later(() => mondayReports(env));
+    if (quarter || event.cron === '0 2 * * *') later(() => eveningSheets(env));
+    if (event.cron === '*/15 * * * *') { later(() => runDueReports(env).then(r => r.length && console.log('reports', JSON.stringify(r)))); later(() => remindTasks(env)); later(() => wipeSandboxes(env)); } // scheduled reports, follow-up reminders
+    if (event.cron === '*/15 * * * *') later(() => tidyLives(env).catch(e => console.error('live browsers', (e as Error).message)));
+    if (event.cron === '*/15 * * * *') later(() => tidyComputers(env).then(n => n && console.log(`computer requests past 30 days deleted: ${n}`)));
+    if (event.cron === '*/15 * * * *') later(() => freshenAll(env).then(n => n && console.log(`linked numbers refreshed for built tools: ${n}`)));
+    if (event.cron === '*/5 * * * *') later(() => journeyWatch(env)); // missed trip check-ins
+    if (event.cron === '*/5 * * * *') later(() => runAlerts(env).then(n => n && console.log(`alerts: told ${n}`))); // alerts and timed messages people set up
+    if (event.cron === '*/5 * * * *') later(() => syncMailboxes(env).then(r => r.added && console.log('mail sync', JSON.stringify(r)))); // connected Microsoft and Google mailboxes
+    if (event.cron === '*/5 * * * *') later(() => syncAircallCalls(env).then(r => r.added && console.log('aircall catch-up', JSON.stringify(r)), e => { throw new Error(`aircall catch-up: ${e.message}`); })); // calls the webhook missed
+    if (event.cron === '*/5 * * * *') later(() => catchUpCalls(env).then(n => n && console.log(`calls written out late: ${n}`))); // call write-ups that didn't finish
+    if (event.cron === '0 8 * * *') later(() => finishPaidSignups(env).then(() => syncAllSeats(env)).then(n => n && console.log(`seat counts checked with Stripe: ${n}`)).finally(() => freshRate(env, true).then(() => billBuilding(env)).then(n => n && console.log(`building added to bills: ${n}`))));
+    if (event.cron === '0 8 * * *') later(() => purgeRecordings(env).then(n => n && console.log(`call recordings deleted: ${n}`))); // past the days the owner picked
+    if (event.cron === '0 8 * * *') later(() => tidyOwnAi(env)); // people's own AI: spent requests, dead keys, lookups past 90 days
+    if (event.cron === '0 8 * * *') later(() => anchorAuditChains(env)); // audit chains checked, heads written to the log (outside the database)
+    if (event.cron === '0 8 * * *') later(() => leavingReminder(env).then(r => r.due && console.log('leaving reminder', JSON.stringify(r)))); // privacy promise: removals due within a week or late
+    if (event.cron === '0 8 * * *') later(() => tidyLimits(env)); // counts behind the limits that nobody needs any more
+    if (event.cron === '0 8 * * *') later(() => purgePositions(env)); // field signals: drop exact positions past the retention period
+    if (event.cron === '0 8 * * *') later(() => rollDemo(env).then(r => r.length && console.log('demo rolled', JSON.stringify(r)))); // demo companies move to today
   },
 } satisfies ExportedHandler<Env>;

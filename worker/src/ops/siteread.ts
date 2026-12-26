@@ -241,7 +241,7 @@ const reason = (e: any) => e?.plain ? String(e.message) : e?.code === 'ENOTFOUND
  *  or a long one in between. A single repeated line is content ("per day" under every item, the headings of each price table),
  *  and so is any line with a price or table cells. Adds this page's lines to `seen`. */
 export function unrepeated(page: string[], seen: Set<string>): string[] {
-  const old = page.map(l => seen.has(l.toLowerCase()) && !/[$€£]\s?\d| \| |^\|/.test(l)), out: string[] = [];
+  const old = page.map(l => seen.has(l.toLowerCase()) && !/\p{Sc}\s?\d| \| |^\|/u.test(l)), out: string[] = [];
   for (let i = 0; i < page.length;) {
     let j = i; while (j < page.length && old[j]) j++;
     if (j > i && i > 0 && j < page.length && j - i < 6) out.push(...page.slice(i, j));

@@ -1,5 +1,4 @@
-// Approves named company sign-ups as they arrive, for a set time, then exits (2026-12-14, the flagship ad films five
-// real sign-ups and Rylee is on camera, so Service Road's approval can't wait for his phone). Only "Set up your company"
+// Approves named company sign-ups as they arrive, for a set time, then exits. Only "Set up your company"
 // requests (plan 'team') from the exact addresses given; anything else is left for the admin screen. Same function as
 // /explore/admin's Approve, so the company, owner, booking address, email and platform audit are identical.
 //   APPROVE_EMAILS=a@x,b@x APPROVE_UNTIL=2026-12-14T20:50:00Z node dist/jobs.mjs approve-signups

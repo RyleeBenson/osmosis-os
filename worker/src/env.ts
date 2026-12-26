@@ -91,7 +91,7 @@ export interface Env {
   TRIAL_BUILD_CAD?: string;       // custom building in the free days, Canadian dollars (default 5)
   FX_URL?: string;                // tests only: a stand-in for the Bank of Canada's rate
   SIGNUP_DAILY?: string;          // set only to hold sign-ups back: past this many in a day (0: all of them) they wait for a person
-  STRIPE_LIVE?: string;           // '1' allows a live key; set only with Rylee's yes
+  STRIPE_LIVE?: string;           // '1' allows a live key
   STRIPE_API_BASE?: string;       // only for tests: a local stand-in for https://api.stripe.com // company id that gets calls from numbers we have never texted or spoken to
   // The builder agent (ops/builder): its sealed computers in Azure, and the companies it is on for, by id, or 'all'.
   BUILDER_GROUP?: string; BUILDER_IMAGE?: string; BUILDER_REGION?: string; BUILDER_CLIENT_ID?: string; BUILDER_COMPANIES?: string;

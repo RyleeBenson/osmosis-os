@@ -1,4 +1,4 @@
-// Scan parts: the phone screen for taking a part off the shelf (Rylee, 2026-12-16). Point the camera at the part's label, say
+// Scan parts: the phone screen for taking a part off the shelf. Point the camera at the part's label, say
 // which unit or job it is for, press once. The unit and job stay picked, so the next part is one scan and one press.
 // Server: worker/src/ops/parts.ts.
 import { useEffect, useRef, useState } from 'react';

@@ -1,4 +1,5 @@
 // Fleet: a week of availability at a glance, the unit list, and each unit's page.
+import { cash0, sym } from '../../../worker/src/ops/currency';
 import { EditedMark } from '../history';
 import { placeTo } from '../place';
 import { useEffect, useState } from 'react';
@@ -247,7 +248,7 @@ export function UnitPage({ id }: { id: string }) {
               ['Next by km', u.service_interval_km && u.last_service_km != null && u.odometer_km != null ? <KmLeft left={u.last_service_km + u.service_interval_km - u.odometer_km} unit="km" /> : null],
               ['Next by hours', u.service_interval_hours && u.last_service_hours != null && u.engine_hours != null ? <KmLeft left={u.last_service_hours + u.service_interval_hours - u.engine_hours} unit="h" /> : null],
               ['Last service', u.last_service_date ? `${u.last_service_date}${u.last_service_km ? ` · ${fmtInt(u.last_service_km)} km` : ''}` : null],
-              ['Day rate', u.day_rate ? `$${fmtInt(u.day_rate)}` : null], ['Location', <span className="mute">Last job site · telematics not connected</span>],
+              ['Day rate', u.day_rate ? cash0(u.day_rate) : null], ['Location', <span className="mute">Last job site · telematics not connected</span>],
             ]} />
           </div>
         </div>
@@ -285,7 +286,7 @@ export function UnitForm({ unit, onClose, onSaved }: { unit?: any; onClose: () =
         <div className="two">{F('odometer_km', 'Odometer (km)', 'number')}{F('engine_hours', 'Engine hours', 'number')}</div>
         <div className="two">{F('service_interval_days', 'Service every (days)', 'number')}{F('service_due_date', 'Next service due', 'date')}</div>
         <div className="two">{F('service_interval_km', 'or every (km)', 'number', '25000')}{F('service_interval_hours', 'or every (engine hours)', 'number', '500')}</div>
-        <div className="two">{F('capacity', 'Capacity', 'text', '16 m³')}{F('day_rate', 'Day rate ($)', 'number')}</div>
+        <div className="two">{F('capacity', 'Capacity', 'text', '16 m³')}{F('day_rate', `Day rate (${sym().trim()})`, 'number')}</div>
         <div className="two">{F('gvw_kg', 'Registered gross weight (kg)', 'number', '26000')}
           <div className="field"><label htmlFor="uf-pretrip">Pre-trip</label><select id="uf-pretrip" className="select" value={f.pretrip ?? ''} onChange={set('pretrip')}><option value="">Same as its type</option><option value="yes">Always needed</option><option value="no">Not needed</option></select></div></div>
       </div>
@@ -377,7 +378,7 @@ function RepairPanel({ u, d, write, onDone }: { u: any; d: any; write: boolean; 
             {d.cleared ? <div className="cf ok"><i>✓</i><span>Passed {d.cleared.author ? `${d.cleared.author}’s ` : ''}inspection {new Date(d.cleared.at).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.</span></div>
               : <div className="row wrap"><span className="mute">Needs a passed pre-trip after the repair.</span><button className="btn ghost sm" onClick={() => setPretrip(true)}>Run pre-trip</button></div>}
             <textarea className="input" rows={2} placeholder="What was done to fix it" value={f.work_done ?? ''} onChange={set('work_done')} />
-            <div className="row wrap"><input className="input" style={{ flex: 1 }} inputMode="decimal" placeholder="Parts $ (optional)" value={f.parts_cost ?? ''} onChange={set('parts_cost')} /><input className="input" style={{ flex: 1 }} inputMode="decimal" placeholder="Labour $ (optional)" value={f.labour_cost ?? ''} onChange={set('labour_cost')} /></div>
+            <div className="row wrap"><input className="input" style={{ flex: 1 }} inputMode="decimal" placeholder={`Parts ${sym().trim()} (optional)`} value={f.parts_cost ?? ''} onChange={set('parts_cost')} /><input className="input" style={{ flex: 1 }} inputMode="decimal" placeholder={`Labour ${sym().trim()} (optional)`} value={f.labour_cost ?? ''} onChange={set('labour_cost')} /></div>
             <div className="row"><button className="btn sm" disabled={busy || !d.cleared || !(f.work_done ?? '').trim()} onClick={back}>Back in service</button></div>
           </>}
         </>}

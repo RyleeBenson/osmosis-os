@@ -1,4 +1,4 @@
-// Files (Rylee, 2026-12-19): every company file in one place, like a Finder running behind Ops.
+// Files: every company file in one place, like a Finder running behind Ops.
 //
 // Two kinds of place:
 // - Places Ops fills by itself. Every conversation, job, customer, vehicle, person, quote, invoice, own-list record and
@@ -509,7 +509,7 @@ vault.post('/items/:id/replace', async c => {
 });
 vault.delete('/items/:id', async c => {
   const id = c.req.param('id'); const { t } = await itemCtx(c, id, 'edit');
-  // Edits keep history (Rylee, 2026-12-07): the row is copied and its stored file stays, so it can be put back.
+  // Edits keep history: the row is copied and its stored file stays, so it can be put back.
   await keepVersion(t.db, 'vault_files', id, 'remove', t.actor, 'Removed');
   await t.db.prepare('DELETE FROM vault_files WHERE id=?').bind(id).run();
   return c.json({ ok: true });

@@ -4,6 +4,7 @@
 // people assigned to it directly (supervisors and hands who are not on a vehicle). Assigned units and staff come from
 // the board: bookings on the project's jobs. Actual cost and revenue come from finance.ts for the project's jobs,
 // so every number opens down to work orders, timesheets and costs. Nothing here approves money: people edit the budget.
+import { bare, cash0, roundTo } from './currency';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, can, divisionScope, type Tenant } from './tenant';
@@ -240,7 +241,7 @@ projects.put('/:id/budget/:category', async c => {
   const now = nowIso();
   if (row) { await keepVersion(t.db, 'project_budget', row.id, 'edit', t.actor, note); await t.db.prepare('UPDATE project_budget SET current=?, note=?, updated_at=? WHERE id=?').bind(amt, note, now, row.id).run(); }
   else await t.db.prepare('INSERT INTO project_budget (id,project_id,category,baseline,current,note,updated_at) VALUES (?,?,?,?,?,?,?)').bind(nid('pb'), p.id, cat, amt, amt, note, now).run();
-  await logEvent(t.db, { kind: 'note', actor: t.actor, title: `${p.number} ${cat} budget now $${r0(amt).toLocaleString('en-CA')}`, body: note, links: [['project', p.id]] } as any);
+  await logEvent(t.db, { kind: 'note', actor: t.actor, title: `${p.number} ${cat} budget now ${cash0(amt)}`, body: note, links: [['project', p.id]] } as any);
   return c.json({ ok: true });
 });
 
@@ -252,15 +253,15 @@ projects.post('/:id/changes', async c => {
   const p = await getProject(t, c.req.param('id')); const b = await c.req.json<any>();
   const title = str(b.title, 160); if (!title) throw fail('Say what changed in the scope.');
   const amounts: Record<string, number> = {};
-  for (const cat of CATEGORIES) { const v = Number(String(b.amounts?.[cat] ?? 0).replace(/[$,\s]/g, '')); if (!Number.isFinite(v) || Math.abs(v) > 1e8) throw fail(`Type the ${cat} change as a number.`); if (v) amounts[cat] = Math.round(v * 100) / 100; }
-  const price = Number(String(b.price ?? 0).replace(/[$,\s]/g, ''));
+  for (const cat of CATEGORIES) { const v = Number(bare(b.amounts?.[cat] ?? 0)); if (!Number.isFinite(v) || Math.abs(v) > 1e8) throw fail(`Type the ${cat} change as a number.`); if (v) amounts[cat] = roundTo(v); }
+  const price = Number(bare(b.price ?? 0));
   if (!Number.isFinite(price) || Math.abs(price) > 1e9) throw fail('Type the price change as a number.');
   if (!price && !Object.keys(amounts).length) throw fail('Put in the cost change, the price change or both.');
   const n = (await t.db.prepare('SELECT COUNT(*) n FROM project_changes WHERE project_id=?').bind(p.id).first<any>())?.n ?? 0;
   const number = `CO-${n + 1}`;
   await t.db.prepare('INSERT INTO project_changes (id,project_id,number,title,reason,amounts,price,customer_ref,status,requested_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
     .bind(nid('pco'), p.id, number, title, words(b.reason), JSON.stringify(amounts), price, str(b.customer_ref, 60), 'pending', t.actor, nowIso()).run();
-  await logEvent(t.db, { kind: 'note', actor: t.actor, title: `${p.number} ${number} requested: ${title}`, body: `Price ${price >= 0 ? '+' : '-'}$${r0(Math.abs(price)).toLocaleString('en-CA')}`, links: [['project', p.id]] } as any);
+  await logEvent(t.db, { kind: 'note', actor: t.actor, title: `${p.number} ${number} requested: ${title}`, body: `Price ${price >= 0 ? '+' : '-'}${cash0(Math.abs(price))}`, links: [['project', p.id]] } as any);
   return c.json({ ok: true, number });
 });
 projects.post('/:id/changes/:cid/decide', async c => {

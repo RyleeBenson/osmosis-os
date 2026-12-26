@@ -6,6 +6,7 @@
 // - Day report: AI drafts it from the day's photos and records; a person approves; the office shares it to the portal.
 // - Tags: QR/NFC labels on vehicles, trailers, tools, bins and lockboxes; scanning shows the thing and one-tap actions.
 // - Inventory: items, stock per place, and every movement, with low-stock flags.
+import { cash0, moneyWords } from './currency';
 import { Hono, type Context } from 'hono';
 import { keepVersion } from './versions';
 import { addStock, takeOut, ensureSampleParts } from './parts';
@@ -117,7 +118,7 @@ export async function clockTap(c: Context<any>, t: Tenant, b: any, extra: { data
     const y = addDays(date, -1), yt = await dayTaps(t.db, t.personId, y), open = openSegment(yt);
     if (open && open.start <= at && Date.parse(at) - Date.parse(open.start) < CARRY_MS) { date = y; taps = yt; }
   }
-  // Server rule (Rylee 2026-12-13): after End day, Start day reactivates the same day; the gap is an unpaid stoppage.
+  // Server rule: after End day, Start day reactivates the same day; the gap is an unpaid stoppage.
   // Stretches of one day never overlap, so a start inside time already worked, or before the day began, is refused.
   const segs = segments(taps), hm = (iso: string) => local(t, iso).slice(11, 16);
   let reopened: Seg | null = null;
@@ -229,7 +230,7 @@ export async function jobStory(t: Tenant, jobId: string): Promise<{ job: any; en
   // Work order and invoice events are covered by their own entries below; skip their money lines for roles that can't see money.
   for (const e of events) {
     const cat = CAT[e.kind] ?? (/ticket|invoice|paid|billed/i.test(e.title) ? 'money' : /flha|hazard|incident|near miss|safety/i.test(e.title) ? 'safety' : 'work');
-    if (cat === 'money' && !money && /\$\d/.test(`${e.title} ${e.body}`)) continue;
+    if (cat === 'money' && !money && moneyWords().test(`${e.title} ${e.body}`)) continue;
     // Teams never get a dollar figure, whatever line it sits on (scope.ts timelineFor).
     const [title, body] = fieldRole ? timelineFor(t, [{ kind: e.kind, title: e.title, body: e.body || '' }]).map(x => [x.title, x.body])[0] ?? ['', ''] : [e.title, e.body];
     if (fieldRole && !title) continue;
@@ -242,7 +243,7 @@ export async function jobStory(t: Tenant, jobId: string): Promise<{ job: any; en
   }
   for (const p of photos) out.push({ id: `p${p.id}`, at: p.taken_at, cat: 'field', kind: 'photo', title: `Photo by ${p.author || 'crew'}`, body: p.caption || undefined, file_id: p.file_id });
   for (const tk of tickets) {
-    out.push({ id: `t${tk.id}`, at: tk.created_at, cat: 'money', kind: 'ticket', title: `Work order ${tk.number} ${tk.status}`, body: `${tk.start_at?.slice(11, 16) ?? ''}–${tk.end_at?.slice(11, 16) ?? ''} on ${tk.work_date}${money || !fieldRole ? ` · $${Math.round(tk.total).toLocaleString('en-CA')}` : ''}`, href: `/tickets/${tk.id}` });
+    out.push({ id: `t${tk.id}`, at: tk.created_at, cat: 'money', kind: 'ticket', title: `Work order ${tk.number} ${tk.status}`, body: `${tk.start_at?.slice(11, 16) ?? ''}–${tk.end_at?.slice(11, 16) ?? ''} on ${tk.work_date}${money || !fieldRole ? ` · ${cash0(tk.total)}` : ''}`, href: `/tickets/${tk.id}` });
     if (tk.signed_at) out.push({ id: `ts${tk.id}`, at: tk.signed_at.length === 16 ? tk.signed_at + ':00.000Z' : tk.signed_at, cat: 'money', kind: 'ticket', title: `${tk.number} signed by ${tk.signed_name || 'the customer'}`, href: `/tickets/${tk.id}` });
   }
   for (const f of forms) out.push({ id: `s${f.id}`, at: f.created_at, cat: 'safety', kind: 'safety', title: `${f.kind === 'flha' ? 'Hazard assessment' : f.kind === 'incident' ? 'Incident report' : f.kind === 'near_miss' ? 'Near miss' : 'Safety form'} ${f.number}${f.title ? `: ${f.title}` : ''}`, body: f.author ? `by ${f.author}` : undefined, href: `/safety/${f.id}` });
@@ -252,7 +253,7 @@ export async function jobStory(t: Tenant, jobId: string): Promise<{ job: any; en
     if (j.closed_at) out.push({ id: `jc${j.id}`, at: j.closed_at, cat: 'field', kind: 'journey', title: `${j.name} back safe` });
   }
   for (const i of invoices) {
-    out.push({ id: `i${i.id}`, at: i.created_at, cat: 'money', kind: 'invoice', title: `Invoice ${i.number} ${i.status}`, body: `$${Math.round(i.total).toLocaleString('en-CA')} · issued ${i.issue_date}`, href: `/invoices/${i.id}` });
+    out.push({ id: `i${i.id}`, at: i.created_at, cat: 'money', kind: 'invoice', title: `Invoice ${i.number} ${i.status}`, body: `${cash0(i.total)} · issued ${i.issue_date}`, href: `/invoices/${i.id}` });
     if (i.paid_at) out.push({ id: `ip${i.id}`, at: i.paid_at.length === 10 ? i.paid_at + 'T20:00:00.000Z' : i.paid_at, cat: 'money', kind: 'invoice', title: `Invoice ${i.number} paid` });
   }
   // The job log: what the team logged as it happened, with its photos and files.

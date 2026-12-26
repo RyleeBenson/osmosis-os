@@ -5,7 +5,8 @@
 // and the earlier version is kept. A lead never gets more than their role allows: perm is the same permission the
 // route asks for. Purchase orders and invoices are made as drafts: approving, issuing and sending them stay on their own
 // screens. Not here on purpose: rates, pay, messages to anyone, sign-ins and settings.
-import { priceList } from './tickets';
+import { bare, cash, roundTo } from './currency';
+import { priceList, taxKey } from './tickets';
 import { cleanOptions, costOf, totalsOf, hoursOf, daysOf, tidyOnSign, signDefault, checkOnSign } from './quotesign';
 import { byName, CALC_HELP } from './workedout';
 import { companyTypes, needsText } from './unitneeds';
@@ -16,12 +17,14 @@ import { localToday } from './sample';
 import { addDays } from './finance';
 import { AGENT, PRODUCT } from '../brand.ts';
 import { ACCESS } from './access';
+import { relabel, vocab } from './words';
+import { taxWords } from './tax';
+import { companyTax } from './companytax';
 
 const fail = (m: string, status = 400) => Object.assign(new Error(m), { status });
 const DAY = /^\d{4}-\d{2}-\d{2}$/, TIME = /^([01]\d|2[0-3]):[0-5]\d$/, STAMP = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
 type V = Record<string, any>;
 /** The company's own lists as the asker may see them (custom.ts, handed in by agents.ts). */
-import { relabel, vocab } from './words';
 export interface Lists { /** Everyone who signs in here, and whether their role has the Follow-ups screen. */ people?: () => Promise<{ id: string; name: string; holds: boolean }[]>; all: () => Promise<{ id: string; name: string; slug: string; fields: ListField[] }[]>; read: (fields: ListField[], raw: V, partial: boolean) => V; may: (recordId: string) => Promise<boolean>; /** Check the fields of a list that is being made. */ make: (raw: unknown) => ListField[]; button: (listId: string, raw: V) => Promise<{ button: V; lines: Prepared['lines']; before: string }>;
   /** While a list button is being planned: what its earlier steps will have made by then. */ soon?: { suppliers: string[]; job: boolean } }
 /** Stands for the job a button's earlier step makes. */
@@ -88,7 +91,7 @@ async function needsOf(t: Tenant, v: unknown) {
 const without = (f: V, ...keys: string[]) => Object.fromEntries(Object.entries(f).filter(([k]) => !keys.includes(k)));
 
 // ---- purchase orders, invoices and the company's own lists (2026-12-16) ----
-const cad = (n: number) => `$${(Math.round(n * 100) / 100).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const cad = (n: number) => cash(roundTo(n));
 const supplier = (t: Tenant, n: string) => pick(t, 'supplier', n, 'SELECT * FROM suppliers WHERE LOWER(name) @@ AND active=1 ORDER BY name LIMIT 12', r => r.name);
 /** What would be ordered, as one string: the same parts, suppliers, counts and prices, or it has to be looked at again. */
 const orderKey = (n: Awaited<ReturnType<typeof partNeeds>>) => n.short.filter(r => r.order && r.pick).map(r => `${r.id}:${r.order}:${r.pick!.supplier}:${r.pick!.price}`).sort().join('|');
@@ -105,7 +108,7 @@ function poLines(v: unknown) {
   if (raw.length > 500) throw fail('Five hundred lines at most on one order.');
   return raw.map((x: any) => {
     const label = String(x?.what ?? '').trim().slice(0, 120); if (!label) throw fail('Each line needs what is being bought.');
-    const qty = Number(x.qty ?? 1), price = Number(String(x.unit_cost ?? '').replace(/[$,\s]/g, '') || NaN);
+    const qty = Number(x.qty ?? 1), price = Number(bare(x.unit_cost) || NaN);
     if (!(qty > 0 && qty <= 100000)) throw fail(`${label}: how many has to be more than zero.`);
     if (!Number.isFinite(price) || price < 0) throw fail(`${label} has no price. Look it up in the supplier's price sheet or ask the person. Never make one up.`);
     const category = CATS.includes(x.category) ? x.category : 'other', start = DAY.test(x.start_date ?? '') ? x.start_date : '', end = DAY.test(x.end_date ?? '') ? x.end_date : '';
@@ -128,7 +131,7 @@ async function quoteLines(t: Tenant, v: unknown, needs: { type: string; qty: num
     const said = String(x?.item ?? x?.what ?? '').trim(); if (!said) throw fail('Each line needs item: what is being charged for.');
     const s = said.toLowerCase(), hit = book.filter(p => p.code.toLowerCase() === s || p.label.toLowerCase() === s), near = hit.length ? hit : book.filter(p => p.label.toLowerCase().includes(s) || s.includes(p.label.toLowerCase()));
     const qty = Number(x.qty ?? 1); if (!(qty > 0 && qty <= 100000)) throw fail(`${said}: how many has to be more than zero.`);
-    const typed = x.rate === undefined || x.rate === null || x.rate === '' ? NaN : Number(String(x.rate).replace(/[$,\s]/g, '')); if (typed < 0) throw fail(`${said}: a price can't be less than zero.`);
+    const typed = x.rate === undefined || x.rate === null || x.rate === '' ? NaN : Number(bare(x.rate)); if (typed < 0) throw fail(`${said}: a price can't be less than zero.`);
     if (near.length > 1) throw fail(`More than one price book item matches "${said}": ${near.slice(0, 8).map(p => `${p.label} (${p.code})`).join('; ')}. Give the code.`, 409);
     if (near.length) { if (Number.isFinite(typed) && Math.abs(typed - near[0].rate) > 0.005) notes.push(`${near[0].label} at ${cad(typed)}, price book ${cad(near[0].rate)}`); return line(near[0], qty, Number.isFinite(typed) ? typed : near[0].rate); }
     if (!Number.isFinite(typed)) throw fail(`"${said}" is not in the price book. Look in a saved rate sheet or ask the person for the price. Never make one up.`);
@@ -139,7 +142,7 @@ async function quoteLines(t: Tenant, v: unknown, needs: { type: string; qty: num
 const line = (p: V, qty: number, rate: number) => ({ price_item_id: p.id, code: p.code, label: p.label, kind: p.kind, uom: p.uom, qty, rate, book_rate: p.rate });
 async function buildQuote(t: Tenant, f: V): Promise<Built> {
   if (!f.customer && !f.deal) throw fail('Say which customer or deal the quote is for.');
-  const cu = f.customer ? await customer(t, f.customer) : null, dl = cu ? null : await deal(t, f.deal), book = await priceList(t.db, cu?.id ?? dl?.row.customer_id ?? ''), notes: string[] = [];
+  const cu = f.customer ? await customer(t, f.customer) : null, dl = cu ? null : await deal(t, f.deal), book = await priceList(t.db, cu?.id ?? dl?.row.customer_id ?? ''), notes: string[] = [], tax = await companyTax(t);
   const one = async (x: V) => { const needs = x.needs ? await needsOf(t, x.needs) : [], hours = hoursOf(x.hours ?? f.hours), days = daysOf(x.days ?? f.days); return { hours, days, needs, lines: needs.length || x.lines ? await quoteLines(t, x.lines, needs, hours, days, book, notes) : [] }; };
   const raw = Array.isArray(f.options) ? f.options as V[] : [], types = await companyTypes(t.db); if (raw.some(x => !x || typeof x !== 'object')) throw fail('Each option needs a name, its units and its lines.');
   const picks = []; for (const o of raw) picks.push({ name: String(o.name ?? '').trim(), blurb: String(o.about ?? o.blurb ?? '').trim(), best: o.suggested === true, ...await one(o) });
@@ -148,9 +151,9 @@ async function buildQuote(t: Tenant, f: V): Promise<Built> {
   const a = f.after_signing && typeof f.after_signing === 'object' ? f.after_signing as V : null, on = a ? checkOnSign(t, tidyOnSign({ job: a.job, hold: a.hold, deposit_pct: a.deposit_percent ?? a.deposit_pct }), signDefault(t)) : signDefault(t);
   if (on.hold && !f.est_date) notes.push('No start day yet: give one, or no units can be held');
   const body = { title: f.title, scope: f.scope, est_date: f.est_date, valid_until: f.valid_until, on_sign: on, ...(cu ? { customer_id: cu.id } : { opportunity_id: dl!.id }), ...(options.length ? { options } : single) };
-  const costs = permissions(t.role, t.settings).includes('payroll') ? await costOf(t, (options.length ? options : [{ id: '', ...single! }]).map(o => ({ id: o.id, needs: o.needs, hours: o.hours, days: o.days, subtotal: totalsOf(o.lines).subtotal }))) : null;
-  const say = (id: string, o: V) => { const c = costs?.find(x => x.id === id), x = totalsOf(o.lines);
-    return [String(o.blurb ?? ''), `${cad(x.subtotal)} before GST, ${cad(x.total)} with it`, o.needs.length ? `${needsText(types, o.needs)}, ${o.hours} h a day${o.days > 1 ? `, ${o.days} days` : ''}` : '', o.lines.map((l: V) => `${l.qty} ${l.uom} ${l.label} at ${cad(l.rate)}`).join(', '), c && !c.missing.length ? `People and equipment cost about ${cad(c.cost)}, leaving ${c.pct}%` : ''].filter(Boolean).join('. '); };
+  const costs = permissions(t.role, t.settings).includes('payroll') ? await costOf(t, (options.length ? options : [{ id: '', ...single! }]).map(o => ({ id: o.id, needs: o.needs, hours: o.hours, days: o.days, subtotal: totalsOf(o.lines, tax).subtotal }))) : null;
+  const say = (id: string, o: V) => { const c = costs?.find(x => x.id === id), x = totalsOf(o.lines, tax);
+    return [String(o.blurb ?? ''), tax.rate ? `${cad(x.subtotal)} before ${tax.name}, ${cad(x.total)} with it` : `${cad(x.subtotal)}${tax.rate == null ? ' before tax' : ''}`, o.needs.length ? `${needsText(types, o.needs)}, ${o.hours} h a day${o.days > 1 ? `, ${o.days} days` : ''}` : '', o.lines.map((l: V) => `${l.qty} ${l.uom} ${l.label} at ${cad(l.rate)}`).join(', '), c && !c.missing.length ? `People and equipment cost about ${cad(c.cost)}, leaving ${c.pct}%` : ''].filter(Boolean).join('. '); };
   const after = [on.job ? 'make the job' : '', on.hold ? 'hold free vehicles and equipment, nobody assigned yet' : '', on.deposit_pct ? `draft a ${on.deposit_pct}% deposit invoice` : ''].filter(Boolean).join(', ');
   return { method: 'POST', path: '/api/ops/quotes', body, title: `Add draft quote: ${f.title}`, lines: [{ label: cu ? 'Customer' : 'Deal', to: cu?.name ?? dl!.name }, ...(f.scope ? [{ label: 'Scope', to: f.scope }] : []), ...(f.est_date ? [{ label: 'Start', to: f.est_date }] : []), { label: 'Good until', to: f.valid_until || '30 days from today' },
     ...(options.length ? options.map(o => ({ label: `${o.name}${o.best ? ' (suggested)' : ''}`, to: say(o.id, o) })) : single!.lines.length ? [{ label: 'Price', to: say('', single!) }] : [{ label: 'Price', to: 'No lines yet' }]), { label: 'When signed', to: after ? `${after[0].toUpperCase()}${after.slice(1)}` : 'Nothing happens by itself' }, ...(notes.length ? [{ label: 'Check', to: [...new Set(notes)].join('. ') }] : [])] };
@@ -262,9 +265,9 @@ export const KINDS: Record<string, Kind> = {
       if (f.tickets) { const want = (Array.isArray(f.tickets) ? f.tickets : String(f.tickets).split(/[,\s]+/)).map((x: unknown) => String(x).trim().toUpperCase()).filter(Boolean), miss = want.filter((n: string) => !rows.some(x => x.number.toUpperCase() === n)); if (miss.length) throw fail(`${miss.join(', ')}: not approved work for ${cu.name} that is waiting to be invoiced.`, 409); rows = rows.filter(x => want.includes(x.number.toUpperCase())); }
       if (!rows.length) throw fail(`${cu.name} has no approved work waiting to be invoiced${f.from || f.to ? ' for those days' : ''}. Work is approved on the ${relabel(vocab(t.settings), 'Work orders')} screen first.`, 409);
       if (rows.length > 500) throw fail('That is more than 500 pieces of work. Give from and to so it is done in parts.');
-      const sub = rows.reduce((n, x) => n + x.subtotal, 0), n = new Set(rows.map(x => `${x.po}|${x.afe}`)).size;
-      return { method: 'POST', path: '/api/ops/invoices', body: { ticket_ids: rows.map(x => x.id) }, before: { subtotal: sub }, title: `Add ${n === 1 ? 'a draft invoice' : `${n} draft invoices`}: ${cu.name}, ${cad(sub)} before GST`,
-        lines: [{ label: 'Customer', to: cu.name }, ...rows.slice(0, 15).map(x => ({ label: x.number, to: `${x.work_date}, ${cad(x.subtotal)}${x.po ? `, PO ${String(x.po).replace(/^PO\s*/i, '')}` : ''}` })), ...(rows.length > 15 ? [{ label: 'And', to: `${rows.length - 15} more` }] : []), ...(n > 1 ? [{ label: 'Invoices', to: `${n}, one for each PO or cost reference` }] : []), { label: 'Before GST', to: cad(sub) }] };
+      const sub = rows.reduce((n, x) => n + x.subtotal, 0), co = await companyTax(t), n = new Set(rows.map(x => `${x.po}|${x.afe}|${taxKey(x, co)}`)).size, before = taxWords(co, ' before GST');
+      return { method: 'POST', path: '/api/ops/invoices', body: { ticket_ids: rows.map(x => x.id) }, before: { subtotal: sub }, title: `Add ${n === 1 ? 'a draft invoice' : `${n} draft invoices`}: ${cu.name}, ${cad(sub)}${before}`,
+        lines: [{ label: 'Customer', to: cu.name }, ...rows.slice(0, 15).map(x => ({ label: x.number, to: `${x.work_date}, ${cad(x.subtotal)}${x.po ? `, PO ${String(x.po).replace(/^PO\s*/i, '')}` : ''}` })), ...(rows.length > 15 ? [{ label: 'And', to: `${rows.length - 15} more` }] : []), ...(n > 1 ? [{ label: 'Invoices', to: `${n}, one for each PO or cost reference` }] : []), { label: before ? `B${before.slice(2)}` : 'Total', to: cad(sub) }] };
     } },
   add_list: { teams: EVERY_TEAM, perm: 'custom.build', verb: 'Add', noun: 'list', opens: '', says: `a new list of the company's own records (holdings, resumes, tool loans, anything), with its first rows if you have them, like the ones read off a photo or screenshot. Only the person and the people above them see it, unless team is true. It works for everyone who can make lists, so use it when no ${PRODUCT} screen, own list or built tool keeps these records. Not when one of their lists already does: add_record there`,
     fields: { name: { d: 'name of the list', req: true }, columns: { d: `3 to 14 columns, most useful first: [{"label":"Symbol","type":"text"}]. Types: text, longtext, number, money, date, yesno, choice (with options), email, phone, link, calc (with formula). For calc: ${CALC_HELP}`, req: true, any: true }, rows: { d: 'the first records, up to 500: [{"Symbol":"SU","Shares":100}], using the column labels. Leave out a value you do not have', any: true }, about: { d: 'one sentence on what it is for' }, team: { d: 'true when they said the team, everyone or other people here should see it and fill it in. Never for private details about people, like applicants or pay', any: true } },

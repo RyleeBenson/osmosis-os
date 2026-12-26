@@ -2,12 +2,13 @@
 // from timesheets, units from work orders, rentals, extras) checked against the plan, with missing items flagged.
 // The supervisor checks it, the office reviews it, the office approves the rates. Server: worker/src/ops/master.ts,
 // which enforces every step and hides rates from roles without billing.
+import { cash } from '../../../worker/src/ops/currency';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { toast, toastErr, Skeleton, Link, useRoute } from '../ui';
 import { useMeta, can, isCrew, typeLabel, roleWord } from '../ops';
 
-const cad = (n: number | null | undefined) => n == null ? '—' : `$${(Math.round(n * 100) / 100).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const cad = (n: number | null | undefined) => n == null ? '—' : cash(n);
 const num = (n: number) => (Math.round(n * 100) / 100).toLocaleString('en-CA');
 const longDay = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 const ROLE: Record<string, string> = { supervisor: 'Supervisor', operator: 'Operator', get swamper() { return roleWord('swamper'); }, labourer: 'Labourer' };

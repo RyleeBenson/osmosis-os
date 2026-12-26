@@ -1,4 +1,4 @@
-// Answering an email from the Inbox (Rylee, 2026-12-15). Off unless the owner turned it on for that mailbox
+// Answering an email from the Inbox. Off unless the owner turned it on for that mailbox
 // (mailbox.ts, Connections). A person writes or fixes the words and presses Send every time: nothing here sends on a
 // schedule, from a rule or from the AI. The server decides who it goes to (the email's own Reply-To, else its sender),
 // so the screen can't be used to write to anyone else. It can't archive, label, move or delete anything.

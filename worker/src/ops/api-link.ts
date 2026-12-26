@@ -1,5 +1,5 @@
 import { PRODUCT } from '../brand.ts';
-// A linked tool that is a plain web API, used with the key from the owner's own account (Rylee, 2026-12-17). Each request it
+// A linked tool that is a plain web API, used with the key from the owner's own account. Each request it
 // may make is written down as a named part with a fixed method and path, so nothing that uses it can make up an address:
 // values only ever fill the blanks. ops/outside.ts keeps the key, the roles, the log and the Confirm.
 const fail = (m: string) => Object.assign(new Error(m), { status: 400, ours: true });
@@ -14,7 +14,7 @@ export interface ApiHow { base: string; key: 'bearer' | 'header' | 'query' | 'no
  *  PayPal, checked 2026-12-17). extra: what else it wants in that request, like an account ID. */
 export interface Renew { url: string; grant: 'client_credentials' | 'account_credentials'; send: 'body' | 'basic'; extra: Record<string, string> }
 /** A service people sign in to (OAuth 2.0 authorization code), with an app made in the owner's own account there: YouTube's
- *  private analytics, Meta, and any other API that gives no key (Rylee, 2026-12-22: anything with an API can be linked). The
+ *  private analytics, Meta, and any other API that gives no key. The
  *  owner pastes their app's client ID and secret and signs in on the service's own page; Ops keeps what it hands back.
  *  RFC 6749 4.1 and 6, RFC 7636 (PKCE S256). exchange: Meta gives no refresh token, only a token that lasts about 60 days in
  *  return for the first one (developers.facebook.com, Access Tokens, read 2026-12-22). */

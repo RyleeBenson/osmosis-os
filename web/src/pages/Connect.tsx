@@ -1,5 +1,6 @@
 // Connections, Inbox and Spend: the plug-in layer. Every outside system plugs into the same pipeline:
 // live once connected, from an uploaded file, or on demo data until the company connects its own.
+import { big, cash, cash0 } from '../../../worker/src/ops/currency';
 import { Costs } from './Capture';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
@@ -97,8 +98,7 @@ export const MAILCOPY = {
   forward: `Forwarded mail passes through Cloudflare on its way to ${PRODUCT}.`,
   gmailTesting: `Google has not finished reviewing ${SIGN_IN_NAME}, so it shows a warning page during Gmail sign-in. Forwarding works with any Gmail account and skips that page.`,
 };
-// Shown to the owner before replies are turned on for a mailbox. Nobody sees this until MAIL_SEND names a provider, and that
-// waits for Rylee's yes to these words (and to MAILCOPY and serviceroad.ca/privacy, which say Ops never sends).
+// Shown to the owner before replies are turned on for a mailbox. Nobody sees this until MAIL_SEND names a provider.
 // Change the words, change `version` here and SEND_VERSION in worker/src/connectors/mailbox.ts.
 export const SENDCOPY = {
   version: 'replies-2026-12-15',
@@ -285,7 +285,7 @@ export function Inbox() {
           <div className={`kpi ${d.stats.urgent ? 'red' : ''}`}><b>{d.stats.urgent}</b><span>urgent</span></div>
           <div className={`kpi ${d.stats.needsReply ? 'amber' : ''}`}><b>{d.stats.needsReply}</b><span>need a reply</span></div>
           <div className="kpi"><b>{d.stats.requests}</b><span>work requests</span></div>
-          <div className="kpi"><b>${Math.round(d.stats.invoices).toLocaleString('en-CA')}</b><span>in invoices received</span></div>
+          <div className="kpi"><b>{cash0(d.stats.invoices)}</b><span>in invoices received</span></div>
         </div>
         <div className="filters">{[['open', 'Open'], ['urgent', 'Urgent'], ['reply', 'Needs reply'], ['request', 'Requests'], ['quote', 'Quotes'], ['complaint', 'Complaints'], ['safety', 'Safety'], ['invoice', 'Invoices'], ['all', 'All']].map(([k, l]) => <button key={k} className={`fchip ${f === k ? 'on' : ''}`} onClick={() => setF(k)}>{l}</button>)}</div>
         <div className="sheet">
@@ -294,7 +294,7 @@ export function Inbox() {
               <div className="row"><b className="small">{m.from_name || m.from_addr}</b>{m.urgency === 'urgent' && <span className="pill red">Urgent</span>}<span className={`pill ${CAT[m.category]?.[1]}`}>{CAT[m.category]?.[0]}</span>{m.needs_reply ? <span className="pill amber">Reply</span> : null}<span className="sp" /><span className="tiny mute">{new Date(m.received_at).toLocaleString('en-CA', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span></div>
               <div className="small" style={{ fontWeight: 600 }}>{m.subject}</div>
               <div className="small mute">{m.summary}</div>
-              <div className="tiny" style={{ marginTop: 3 }}>{m.routed_to && m.routed_to !== '-' && <span className="mail-tag fwd">Forwarded to {m.routed_to}</span>}{m.draft_id && <span className="mail-tag fwd">{m.draft_status === 'review' ? 'Job draft in Capture' : m.draft_status === 'applied' ? 'Booked from Capture' : 'Draft discarded'}</span>}{m.customer && <span className="mail-tag">{m.customer}</span>}{m.job_number && <span className="mail-tag">{m.job_number}</span>}{m.amount ? <span className="mail-tag">${Number(m.amount).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span> : null}{m.action && <span style={{ color: 'var(--ink-2)' }}>→ {m.action}</span>}</div>
+              <div className="tiny" style={{ marginTop: 3 }}>{m.routed_to && m.routed_to !== '-' && <span className="mail-tag fwd">Forwarded to {m.routed_to}</span>}{m.draft_id && <span className="mail-tag fwd">{m.draft_status === 'review' ? 'Job draft in Capture' : m.draft_status === 'applied' ? 'Booked from Capture' : 'Draft discarded'}</span>}{m.customer && <span className="mail-tag">{m.customer}</span>}{m.job_number && <span className="mail-tag">{m.job_number}</span>}{m.amount ? <span className="mail-tag">{cash(Number(m.amount))}</span> : null}{m.action && <span style={{ color: 'var(--ink-2)' }}>→ {m.action}</span>}</div>
             </div>
           ))}
         </div>
@@ -321,7 +321,7 @@ export function Inbox() {
   );
 }
 
-// Money going out is one screen with two tabs (Rylee, 2026-12-06): card and fuel charges, and supplier invoices and receipts.
+// Money going out is one screen with two tabs: card and fuel charges, and supplier invoices and receipts.
 export function Spend() {
   const [tab, setTab] = useState<'cards' | 'costs'>(() => new URLSearchParams(location.search).get('tab') === 'costs' ? 'costs' : 'cards');
   const pick = (k: 'cards' | 'costs') => { setTab(k); history.replaceState(null, '', k === 'costs' ? '/spend?tab=costs' : '/spend'); };
@@ -342,7 +342,7 @@ function CardSpend() {
   useEffect(() => { load(); }, []);
   if (!meta) return null;
   async function review(x: any, state: string) { const note = state === 'query' ? prompt('What do you want to ask them?') ?? '' : ''; await api(`/api/ops/connect/spend/${x.id}`, { method: 'PATCH', json: { review: state, note } }); load(); }
-  const $ = (n: number) => `$${n.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const $ = (n: number) => cash(n);
   const flagged = (d?.transactions ?? []).filter((x: any) => x.flags.length && x.review === 'open');
   const group = view === 'person' ? d?.byPerson : view === 'unit' ? d?.byUnit : view === 'job' ? d?.byJob : null;
   return (
@@ -367,7 +367,7 @@ function CardSpend() {
           <tbody>{group.map((g: any) => <tr key={g.key}><td><b>{g.key}</b></td><td className="n">{g.n}</td><td className="n">{$(g.fuel)}</td><td className="n">{g.litres || '—'}</td><td className="n"><b>{$(g.total)}</b></td><td className="n">{g.flagged ? <span className="pill red">{g.flagged}</span> : ''}</td></tr>)}</tbody></table></div>}
         {view === 'all' && <div className="sheet scroll-x"><table className="log"><thead><tr><th>When</th><th>Who / vehicle</th><th>Merchant</th><th>Job</th><th className="n">Litres</th><th className="n">Amount</th></tr></thead>
           <tbody>{d.transactions.map((x: any) => <tr key={x.id} className={x.job_id ? 'click' : ''} onClick={() => x.job_id && go(`/jobs/${x.job_id}`)}><td className="small">{x.posted_at.replace('T', ' ')}</td><td className="small">{x.person ?? x.cardholder}<div className="tiny mute">{x.unit_no ?? ''} · card {x.card}</div></td><td className="small">{x.merchant}<div className="tiny mute">{x.category}</div></td><td className="small">{x.job_number ?? '—'}</td><td className="n small">{x.litres ? Math.round(x.litres) : ''}</td><td className="n">{$(x.amount)}{x.flags.length ? <span className="dot" style={{ background: x.review === 'open' ? 'var(--red)' : 'var(--faint)', marginLeft: 6 }} /> : null}</td></tr>)}</tbody></table></div>}
-        <p className="tiny faint" style={{ marginTop: 8 }}>Checks: card not assigned to anyone, no work booked that day, purchases before 5 AM or after 10 PM, more litres than the vehicle's tank, two fills within 3 hours, merchants that look personal, and single charges over $1,500.</p>
+        <p className="tiny faint" style={{ marginTop: 8 }}>Checks: card not assigned to anyone, no work booked that day, purchases before 5 AM or after 10 PM, more litres than the vehicle's tank, two fills within 3 hours, merchants that look personal, and single charges over {cash0(big(1500))}.</p>
       </>}
     </>
   );

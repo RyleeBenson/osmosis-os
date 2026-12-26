@@ -1,6 +1,8 @@
 // Accounts: the people at each customer or prospect, follow-up tasks with reminders, email filed against the
 // account automatically, account health from the records, and a cited "next step" the AI suggests (a person
 // decides whether it becomes a task).
+import { moneyIs } from './currency-scope';
+import { cash0 } from './currency';
 import { Hono, type Context } from 'hono';
 import { keepVersion } from './versions';
 import { companyContext, demoMembers, need, can, DEFAULT_SETTINGS, isClosed, type Tenant } from './tenant';
@@ -13,6 +15,8 @@ import { pushToUser } from '../push';
 import { companyDb } from '../db/companies';
 import { checkAttachments, saveAttachments, attachmentsFor, attachmentFile } from './attach';
 import { typed, words } from '../asktext';
+import { taxNote, taxWords } from './tax';
+import { companyTax } from './companytax';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const accounts = new Hono<Ctx>();
@@ -147,6 +151,7 @@ export async function remindTasks(env: Env) {
   for (const co of cos) {
     if (isClosed(co.settings)) continue;   // deleted by its owner
     const db = companyDb(env, co.db_binding); if (!db) continue;
+    moneyIs(co.settings);
     const hour = Number(new Intl.DateTimeFormat('en-CA', { timeZone: co.timezone, hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
     const today = localToday(co.timezone), now = localNow(co.timezone), day = hour >= 7 && hour <= 19;
     // Untimed follow-ups: the morning they are due (7 am to 7 pm). Timed ones: at their time, whatever the hour.
@@ -231,7 +236,7 @@ export async function healthAll(t: Tenant, only?: string): Promise<Health[]> {
     const reasons: string[] = []; let risk = 0;
     if (trend != null && trend <= -30) { risk += 2; reasons.push(`Revenue down ${-trend}% on the 90 days before`); } else if (trend != null && trend <= -15) { risk++; reasons.push(`Revenue down ${-trend}%`); }
     const disp = Number(D.get(cu.id)?.n) || 0; if (disp >= 2) { risk += 2; reasons.push(`${disp} disputed work orders in 90 days`); } else if (disp === 1) { risk++; reasons.push('1 disputed work order in 90 days'); }
-    if (oldest > 60) { risk += 2; reasons.push(`$${r0(overdue).toLocaleString('en-CA')} overdue, oldest ${oldest} days late`); } else if (oldest > 30) { risk++; reasons.push(`$${r0(overdue).toLocaleString('en-CA')} overdue, oldest ${oldest} days late`); }
+    if (oldest > 60) { risk += 2; reasons.push(`${cash0(overdue)} overdue, oldest ${oldest} days late`); } else if (oldest > 30) { risk++; reasons.push(`${cash0(overdue)} overdue, oldest ${oldest} days late`); }
     const sinceTouch = lastTouch ? daysBetween(lastTouch.slice(0, 10), today) : null;
     if (r90 > 0 && (sinceTouch == null || sinceTouch > 30)) { risk++; reasons.push(sinceTouch == null ? 'No sales contact on record' : `No sales contact in ${sinceTouch} days`); }
     if (j.last_job && daysBetween(j.last_job, today) > 45 && !j.next_job) { risk++; reasons.push(`No work since ${j.last_job} and nothing booked`); }
@@ -246,7 +251,8 @@ accounts.get('/health', async c => {
   const t = need(c, 'crm');
   const all = await healthAll(t);
   const rank = { at_risk: 0, watch: 1, healthy: 2, new: 3 };
-  return c.json({ accounts: all.sort((a, b) => rank[a.status] - rank[b.status] || b.revenue90 - a.revenue90), method: 'Revenue: work orders (and imported ones) before GST, last 90 days against the 90 before. At risk: two or more of revenue down 30%, disputes, invoices over 60 days late, no sales contact in 30 days, no work booked since a recent job.' });
+  const tax = await companyTax(t);
+  return c.json({ accounts: all.sort((a, b) => rank[a.status] - rank[b.status] || b.revenue90 - a.revenue90), method: taxWords(tax, 'Revenue: work orders (and imported ones) before GST, last 90 days against the 90 before. At risk: two or more of revenue down 30%, disputes, invoices over 60 days late, no sales contact in 30 days, no work booked since a recent job.') });
 });
 accounts.get('/health/:id', async c => {
   const t = need(c, 'crm');
@@ -297,7 +303,7 @@ accounts.post('/health/:id/next', async c => {
   try {
     const r = await claude(c.env, newMeter(), 'sr-haiku', {
       max_tokens: 800, thinking: { type: 'disabled' },
-      system: `You suggest the single best next sales step for an account of ${companyContext(t.company.name, t.settings)}. Use ONLY the JSON facts. Return ONLY JSON: {"action": "<one imperative sentence, at most 25 words, naming the contact if one fits>", "why": "<one or two sentences with the facts behind it, each fact followed by its [S#] ref>", "contact_id": "<id from contacts or null>", "due_in_days": <0-14>}. Never invent people, numbers or wells. Never guess pronouns from names.`,
+      system: `You suggest the single best next sales step for an account of ${companyContext(t.company.name, t.settings)}. Use ONLY the JSON facts. Return ONLY JSON: {"action": "<one imperative sentence, at most 25 words, naming the contact if one fits>", "why": "<one or two sentences with the facts behind it, each fact followed by its [S#] ref>", "contact_id": "<id from contacts or null>", "due_in_days": <0-14>}. Never invent people, numbers or wells. Never guess pronouns from names.${taxNote(await companyTax(t))}`,
       messages: [{ role: 'user', content: JSON.stringify(facts) }],
     });
     const text = r.content.filter((x: any) => x.type === 'text').map((x: any) => x.text).join('');

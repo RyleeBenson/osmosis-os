@@ -1,4 +1,4 @@
-// Pages for people outside the company (Rylee, 2026-12-16): a public page anyone can open, or a private link for one
+// Pages for people outside the company: a public page anyone can open, or a private link for one
 // person about one job or record. What a page may be made of is in pagespec.ts.
 //
 // The rules, all enforced here:
@@ -8,6 +8,8 @@
 //   be good for one answer.
 // - A form makes a new record in one list, or asks for a change to the linked record that a person here accepts.
 // - Checks before a form (insurance not expired) run here against the record, not in the visitor's browser.
+import { currencySays, cur } from './currency';
+import { moneyIs } from './currency-scope';
 import { Hono } from 'hono';
 import { PLAIN, ownWords } from './words';
 import type { Env, User } from '../env';
@@ -296,7 +298,7 @@ pages.post('/draft', async c => {
   const t = need(c, 'pages'); need(c, 'custom.build'); noGuest(c);
   const b = await c.req.json<any>(), ask = askText(b.ask); if (ask.length < 4) throw fail('Say what the page is for and who it is for.');
   const ctx = await seenCtx(c), was = b.page_id ? (await pageFor(c, String(b.page_id))).draft : null;
-  const system = `You design one page that ${t.company.name} gives to people outside the company: customers, clients, suppliers, contractors, auditors. Use only these blocks. Nothing else can be drawn and nothing runs as code.
+  const system = `You design one page that ${t.company.name} gives to people outside the company: customers, clients, suppliers, contractors, auditors.${currencySays()} Use only these blocks. Nothing else can be drawn and nothing runs as code.
 ${pagePrompt()}
 
 This company's lists (use the id exactly; keys are field names):
@@ -326,7 +328,7 @@ interface Open { co: any; db: D1Database; p: any; def: PageDef; ctx: PageCtx; li
 const GONE = 'This link is not open. It may have run out or been cancelled. Ask the person who sent it for a new one.';
 
 export async function company(env: Env, col: 'id' | 'slug', v: string) {
-  const co = await env.DB.prepare(`SELECT id, name, timezone, db_binding, settings FROM companies WHERE ${col === 'id' ? 'id' : 'COALESCE(slug, id)'}=?`).bind(v).first<any>();
+  const co = await env.DB.prepare(`SELECT id, name, timezone, db_binding, settings FROM companies WHERE ${col === 'id' ? 'id' : 'COALESCE(slug, id)'}=?`).bind(v).first<any>(); if (co) moneyIs(co.settings);
   const db = co && !isClosed(co.settings) ? companyDb(env, co.db_binding) : undefined; return co && db ? { co, db } : null;
 }
 async function finish(co: any, db: D1Database, p: any, link: any | null): Promise<Open> {
@@ -369,7 +371,7 @@ export function checkBytes(a: AttachIn) {
   if (!ok) throw fail('One of those files is not a photo or a PDF.');
 }
 
-const show = async (c: any, o: Open) => c.json({ company: o.co.name, done: used(o) || undefined, page: used(o) ? { heading: o.def.heading, intro: '', blocks: [] } : await fillPage(o.db, o.def, o.ctx, o.linked, o.today) }, 200, { 'cache-control': 'no-store', 'x-robots-tag': o.link ? 'noindex, nofollow' : 'all' });
+const show = async (c: any, o: Open) => c.json({ company: o.co.name, currency: cur(), done: used(o) || undefined, page: used(o) ? { heading: o.def.heading, intro: '', blocks: [] } : await fillPage(o.db, o.def, o.ctx, o.linked, o.today) }, 200, { 'cache-control': 'no-store', 'x-robots-tag': o.link ? 'noindex, nofollow' : 'all' });
 outsidePage.get('/link/:token', async c => { await slow(c, 'open', 240); return show(c, await openPrivate(c.env, c.req.param('token'))); });
 outsidePage.get('/pub/:co/:slug', async c => { await slow(c, 'open', 240); return show(c, await openPublic(c.env, c.req.param('co'), c.req.param('slug'))); });
 

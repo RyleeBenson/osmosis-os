@@ -1,5 +1,6 @@
 // CRM: the pipeline board, who to call (ranked from AER activity near the locations), logged sales touches,
 // and the AI-written weekly sales report.
+import { sym } from '../../../worker/src/ops/currency';
 import { EditedMark } from '../history';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, fmtInt } from '../api';
@@ -11,7 +12,7 @@ const STAGE: Record<string, { label: string; tone: string }> = {
   prospect: { label: 'Prospect', tone: '' }, contacted: { label: 'Contacted', tone: 'blue' }, meeting: { label: 'Meeting', tone: 'blue' },
   quoted: { label: 'Quoted', tone: 'amber' }, won: { label: 'Won', tone: 'green' }, lost: { label: 'Lost', tone: 'red' },
 };
-const money = (n: number | null) => n ? `$${n >= 1000 ? `${Math.round(n / 1000)}k` : fmtInt(n)}` : '—';
+const money = (n: number | null) => n ? n >= 1000 ? `${sym()}${Math.round(n / 1000)}k` : `${sym()}${fmtInt(n)}` : '—';
 const pretty = (op: string) => op.toLowerCase().replace(/\b([a-z])/g, s => s.toUpperCase()).replace(/\s+(Inc|Ltd|Corp|Ulc|Limited)\.?$/i, '').trim();
 
 export default function Crm() {
@@ -146,7 +147,7 @@ function OppPanel({ opp, onClose, onSaved }: { opp: any; onClose: () => void; on
       <div className="panel">
         <div className="panel-h"><div><div className="eyebrow">{STAGE[opp.stage]?.label} · {opp.source === 'aer' ? 'found from AER activity' : opp.source}</div><div className="row wrap" style={{ gap: 8 }}><h2>{opp.name}</h2><EditedMark tbl="opportunities" id={opp.id} bump={opp.updated_at} current={opp} /></div>{opp.customer_id && <Link to={`/customers/${opp.customer_id}`} className="small">Open customer</Link>}</div><button className="x" onClick={onClose}>×</button></div>
         <div className="panel-b">
-          <div className="two"><div className="field"><label>Name</label><input className="input" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></div><div className="field"><label>Est. value ($)</label><input className="input" type="number" value={f.value} onChange={e => setF({ ...f, value: e.target.value })} /></div></div>
+          <div className="two"><div className="field"><label>Name</label><input className="input" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></div><div className="field"><label>Est. value ({sym().trim()})</label><input className="input" type="number" value={f.value} onChange={e => setF({ ...f, value: e.target.value })} /></div></div>
           <div className="field"><label>Owner</label><input className="input" value={f.owner} onChange={e => setF({ ...f, owner: e.target.value })} /></div>
           <div className="two"><div className="field"><label>Next step</label><input className="input" value={f.next_step} onChange={e => setF({ ...f, next_step: e.target.value })} /></div><div className="field"><label>By</label><input className="input" type="date" value={f.next_date} onChange={e => setF({ ...f, next_date: e.target.value })} /></div></div>
           <div className="field"><label>Notes</label><textarea className="input" value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} /></div>

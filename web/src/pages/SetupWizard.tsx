@@ -1,6 +1,7 @@
 // The setup assistant (worker/src/ops/wizard.ts). A new company's owner sees SetupStart first; choosing the assistant opens
 // SetupWizard: the interview on the left, how far along the company is on the right. "Build my company" drafts every
 // part at once with its progress on screen, then one review shows the whole company; nothing is added until Finish setup.
+import { sym } from '../../../worker/src/ops/currency';
 import { TooLong, overLimit } from '../askbox';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
@@ -727,7 +728,7 @@ function PartRows({ part, draft, choices, onChange, flag }: { part: Part; draft:
             {r.found && <span className="tiny mute wz-from">Found in {r.found}</span>}
             <div className="wz-fields">{part.fields.map(f => (
               <div key={f.key} className={`field ${f.type === 'long' || f.type === 'logo' ? 'wide' : ''} ${f.type === 'bool' ? 'bool' : ''}`}>
-                <label htmlFor={`${part.key}-${i}-${f.key}`}>{f.label}{f.required ? ' *' : ''}</label>
+                <label htmlFor={`${part.key}-${i}-${f.key}`}>{f.label.replace('($)', () => `(${sym().trim()})`)}{f.required ? ' *' : ''}</label>
                 {input(f, r[f.key], v => set(i, f.key, v), `${part.key}-${i}-${f.key}`, flag && keep[i] && missing(part, r, choices).some(m => m.key === f.key))}
               </div>))}</div>
             {part.subs.map(s => (

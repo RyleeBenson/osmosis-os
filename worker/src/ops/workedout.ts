@@ -2,6 +2,7 @@
 // over the record's own fields, read by calcEval.ts, never code. The answer is worked out each time a record is read and
 // is never stored or typed in, so it can't go stale. One blank field in the formula leaves the answer blank: a margin
 // without a bid is not zero. Shared by the server and the screens.
+import { bare, decimals, signed } from './currency.ts';
 import { CALC_WORDS, MixError, evalKinds, type Kind } from './calcEval.ts';
 import type { Field } from './viewspec';
 
@@ -19,7 +20,7 @@ const dayOf = (n: number) => { const d = new Date(Math.floor(n) * 86400_000); re
 const round = (n: number, d: number) => { const k = 10 ** d, r = Math.round((n + Math.sign(n) * 1e-9) * k) / k; return r === 0 ? 0 : r; };
 function plain(f: Field, v: unknown): number | null {
   if (v === undefined || v === null || v === '') return null;
-  const n = f.type === 'date' ? dayNo(v) : f.type === 'yesno' ? (v === 'yes' || v === true ? 1 : 0) : Number(String(v).replace(/[$,\s]/g, ''));
+  const n = f.type === 'date' ? dayNo(v) : f.type === 'yesno' ? (v === 'yes' || v === true ? 1 : 0) : Number(bare(v));
   return Number.isFinite(n) ? n : null;
 }
 /** The fields a stored formula names, in order. A word before a bracket is a function, not a field. */
@@ -42,7 +43,7 @@ function raw(f: Field, fields: Field[], row: Row, today: string, depth = 0): num
 /** One field's answer on one record, as it is shown and filtered: 22.9 for 22.9%, a YYYY-MM-DD date, yes or no. Null when it can't be worked out. */
 export function workOut(f: Field, fields: Field[], row: Row, today: string): number | string | null {
   const n = raw(f, fields, row, today); if (n === null) return null;
-  return f.shows === 'percent' ? round(n, 1) : f.shows === 'date' ? dayOf(n) : f.shows === 'yesno' ? (n ? 'yes' : 'no') : round(n, 2);
+  return f.shows === 'percent' ? round(n, 1) : f.shows === 'date' ? dayOf(n) : f.shows === 'yesno' ? (n ? 'yes' : 'no') : round(n, f.shows === 'money' ? Math.max(2, decimals()) : 2);
 }
 /** The same before rounding, for adding many records up: percents in points, dates in days (a list's totals, sums.ts). */
 export const workRaw = (f: Field, fields: Field[], row: Row, today: string) => raw(f, fields, row, today);
@@ -61,7 +62,7 @@ export function withWorkedOut<T extends Row>(fields: Field[], row: T, today: str
 /** How views, filters and Ask read a worked-out field: as a plain number, money, date or yes/no. */
 export const asShown = (f: Field): Field => f.formula ? { ...f, required: undefined, type: f.shows === 'money' ? 'money' : f.shows === 'date' ? 'date' : f.shows === 'yesno' ? 'yesno' : 'number', ...(f.shows === 'percent' ? { unit: '%' } : {}) } : f;
 
-const num = (n: number) => n.toLocaleString('en-CA', { maximumFractionDigits: 2 }), cad = (n: number) => n.toLocaleString('en-CA', { style: 'currency', currency: 'CAD', minimumFractionDigits: 2 });
+const num = (n: number) => n.toLocaleString('en-CA', { maximumFractionDigits: 2 }), cad = (n: number) => signed(n);
 export const sayShown = (f: Field, v: number | string | null) => v === null || v === '' ? '' : f.shows === 'money' ? cad(Number(v)) : f.shows === 'percent' ? `${num(Number(v))}%` : f.shows === 'yesno' ? (v === 'yes' ? 'Yes' : 'No') : typeof v === 'number' ? num(v) : v;
 /** The math behind an answer with the record's own figures in it, or what is still blank. */
 export function mathOf(f: Field, fields: Field[], row: Row, today: string): string {

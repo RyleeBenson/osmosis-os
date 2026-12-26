@@ -233,7 +233,7 @@ loadout.delete('/checks/:id', async c => {
   const st = [t.db.prepare('DELETE FROM load_checks WHERE id=?').bind(k.id), t.db.prepare(`DELETE FROM attachments WHERE owner='load' AND owner_id=?`).bind(k.id)];
   if (Number.isInteger(ev)) st.push(t.db.prepare('DELETE FROM event_links WHERE event_id=?').bind(ev), t.db.prepare('DELETE FROM events WHERE id=?').bind(ev));
   const atts = (await t.db.prepare(`SELECT * FROM attachments WHERE owner='load' AND owner_id=?`).bind(k.id).all<any>()).results;
-  await keepVersion(t.db, 'load_checks', k.id, 'remove', t.actor, 'Taken back', { attachments: atts });   // edits keep history (Rylee, 2026-12-07): the copy and the photo files stay
+  await keepVersion(t.db, 'load_checks', k.id, 'remove', t.actor, 'Taken back', { attachments: atts });   // edits keep history: the copy and the photo files stay
   await t.db.batch(st); return c.json(await view(t, k.booking_id));
 });
 

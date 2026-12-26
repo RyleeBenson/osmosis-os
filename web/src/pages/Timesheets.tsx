@@ -1,5 +1,6 @@
 // Timesheets: each day drafted from the board, the work order and trip check-ins; the team confirms it on
 // the phone, the office approves, and the pay period exports to payroll with overtime worked out by the rule where the company is.
+import { cash, sym } from '../../../worker/src/ops/currency';
 import { EditedMark } from '../history';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -11,14 +12,14 @@ const KIND: Record<string, string> = { work: 'On the job', travel: 'Travel', sta
 const ST: Record<string, [string, string]> = { draft: ['Not submitted', ''], submitted: ['Submitted', 'amber'], approved: ['Approved', 'green'], exported: ['Paid / exported', 'blue'] };
 const h = (n: number) => (Math.round(n * 100) / 100).toString();
 const short = (d: string) => dayLabel(d, { weekday: 'short', month: 'short', day: 'numeric' });
-const money = (n: number) => `$${n.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (n: number) => cash(n);
 const days = (start: string, len: number) => Array.from({ length: len }, (_, i) => addDays(start, i));
 // How a person is paid. Only hourly people earn overtime; for everyone else hours are optional.
 const PAY: Record<string, { label: string; unit: string; note: string }> = {
-  hourly: { label: 'Hourly', unit: '$ an hour', note: '' },
-  salary: { label: 'Salary', unit: '$ a year', note: 'On salary. No timesheet is needed; add a day only for a living-out allowance or to put time on a job.' },
-  day: { label: 'Day rate', unit: '$ a day', note: 'Paid by the day. Confirm the day; hours are optional and only used for job costing.' },
-  job: { label: 'Per job', unit: '$ a job', note: 'Paid by the job. Confirm the day and its jobs; hours are optional and only used for job costing.' },
+  hourly: { label: 'Hourly', get unit() { return `${sym().trim()} an hour`; }, note: '' },
+  salary: { label: 'Salary', get unit() { return `${sym().trim()} a year`; }, note: 'On salary. No timesheet is needed; add a day only for a living-out allowance or to put time on a job.' },
+  day: { label: 'Day rate', get unit() { return `${sym().trim()} a day`; }, note: 'Paid by the day. Confirm the day; hours are optional and only used for job costing.' },
+  job: { label: 'Per job', get unit() { return `${sym().trim()} a job`; }, note: 'Paid by the job. Confirm the day and its jobs; hours are optional and only used for job costing.' },
 };
 
 // ---------------- one day ----------------
@@ -249,7 +250,7 @@ function PaySettings({ pay, onClose }: { pay: any; onClose: () => void }) {
     <div className="field"><label htmlFor="ot-place">{places.length ? `Overtime rule: the ${word} your people work in` : 'Overtime rule'}</label>
       <select id="ot-place" className="select" value={rule ? p.place : p.otSet ? 'own' : ''} onChange={e => pick(e.target.value)}><option value="" disabled>{places.length ? `Pick a ${word}` : 'Pick one'}</option>{places.map(([k, name]) => <option key={k} value={k}>{name}</option>)}<option value="own">Our own rule</option></select>
       <div className="tiny mute">{rule ? `${rule.name}: ${overtimeWords({ otDaily: rule.daily, otWeekly: rule.weekly, otDouble: rule.double })}.${rule.note ? ` ${rule.note}` : ''}` : p.otSet ? 'Type your own hours below.' : 'Until you pick, overtime isn’t worked out.'}</div></div>
-    <div className="grid g2" style={{ gap: 10 }}>{numbers && <>{N('otDaily', 'Overtime after (hours a day)', '24 = no daily rule')}{N('otWeekly', 'Overtime after (hours a week)')}</>}{N('otRate', 'Overtime rate', '1.5 = time and a half')}{N('loaRate', 'Living-out allowance ($ a day)')}{N('breakAfter', 'Break expected after (hours)')}{N('breakMin', 'Default unpaid break (min)')}</div>
+    <div className="grid g2" style={{ gap: 10 }}>{numbers && <>{N('otDaily', 'Overtime after (hours a day)', '24 = no daily rule')}{N('otWeekly', 'Overtime after (hours a week)')}</>}{N('otRate', 'Overtime rate', '1.5 = time and a half')}{N('loaRate', `Living-out allowance (${sym().trim()} a day)`)}{N('breakAfter', 'Break expected after (hours)')}{N('breakMin', 'Default unpaid break (min)')}</div>
     <div className="tiny mute">Some industries and averaging agreements have different overtime rules, and laws change. Check yours and set the hours to match; general holiday pay eligibility is still checked by payroll.</div>
   </div><div className="panel-f"><span className="sp" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={async () => { try { await api('/api/ops/timesheets/settings', { method: 'PATCH', json: body() }); toast('Saved.'); onClose(); } catch (e: any) { toastErr(e.message); } }}>Save</button></div></Panel>;
 }

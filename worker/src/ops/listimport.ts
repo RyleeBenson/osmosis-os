@@ -2,6 +2,7 @@
 // in Excel; typing them in one at a time is not a move anyone makes. Columns are matched by name, the person decides where
 // each one goes, every row is checked before anything is saved, and the same sheet again updates instead of doubling.
 import { headerAt, parseCsv, parseDate, yes } from './importer';
+import { bare } from './currency';
 import type { Field } from './viewspec';
 
 /** What a list holds and shows, and so the most a file may bring it to. */
@@ -34,10 +35,11 @@ export function matchColumns(headers: string[], fields: Field[]): string[] {
 }
 
 /** A new field's type, from what the column holds. Anything mixed stays text, so nothing is lost. */
+const NUMBER = /^-?\d+(\.\d+)?$/;
 function typeOf(values: string[]): Field['type'] {
   const v = values.filter(Boolean); if (!v.length) return 'text';
   if (v.every(x => /^\d{4}-\d{1,2}-\d{1,2}|^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$|^[a-z]{3,9}\.? \d{1,2},? \d{4}$/i.test(x) && parseDate(x))) return 'date';
-  if (v.every(x => /^\$\s?-?[\d,]+(\.\d+)?$/.test(x))) return 'money';
+  if (v.every(x => /[^\d\s.,-]/.test(x) && NUMBER.test(bare(x)))) return 'money';
   return v.some(x => x.length > 1000) ? 'longtext' : 'text';
 }
 
@@ -72,7 +74,7 @@ export function planList(csv: string, fields: Field[], existing: { id: string; d
     for (const [i, f] of at) {
       const v = f.type === 'longtext' ? String(r[i] ?? '').trim() : clean(r[i]); if (!v) continue;
       if (f.type === 'date') { const d = parseDate(v); if (d) data[f.key] = d; else errors.push(`${f.label}: "${v.slice(0, 40)}" is not a date`); }
-      else if (f.type === 'number' || f.type === 'money') { if (Number.isFinite(Number(v.replace(/[$,\s]/g, '')))) data[f.key] = v; else errors.push(`${f.label}: "${v.slice(0, 40)}" is not a number`); }
+      else if (f.type === 'number' || f.type === 'money') { if (Number.isFinite(Number(bare(v)))) data[f.key] = v; else errors.push(`${f.label}: "${v.slice(0, 40)}" is not a number`); }
       else if (f.type === 'yesno') data[f.key] = yes(v) ? 'yes' : 'no';
       else if (f.type === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) errors.push(`${f.label}: "${v.slice(0, 40)}" is not an email address`);
       else if (f.type === 'link' && !/^https?:\/\/\S+$/i.test(v)) errors.push(`${f.label}: "${v.slice(0, 40)}" must start with https://`);
@@ -102,7 +104,7 @@ export function planList(csv: string, fields: Field[], existing: { id: string; d
       else if (k) {
         seen.set(k, r.line); const hits = by.get(k) ?? [];
         if (hits.length > 1) r.errors.push(`${label} ${r.data[match]} is on ${hits.length} records already`);
-        else if (hits[0]) { r.id = hits[0].id; r.does = Object.entries(r.data).some(([f, v]) => clean(hits[0].data[f]) !== clean(v) && !(Number(String(v).replace(/[$,\s]/g, '')) === Number(hits[0].data[f] || NaN))) ? 'update' : 'same'; }
+        else if (hits[0]) { r.id = hits[0].id; r.does = Object.entries(r.data).some(([f, v]) => clean(hits[0].data[f]) !== clean(v) && !(Number(bare(v)) === Number(hits[0].data[f] || NaN))) ? 'update' : 'same'; }
       }
     } else if (!r.errors.length && had.has(whole(r.data))) r.does = 'same';
     // A record that is already here keeps what a blank cell leaves out; a new one needs its required fields.

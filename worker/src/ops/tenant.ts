@@ -1,4 +1,6 @@
 // Control plane: which company a request is for, the caller's role there, and that company's database.
+import { currencyOf, currencySays } from './currency';
+import { moneyIs } from './currency-scope';
 import { FREE_WORDS, freeOpen } from './free';
 import { isGuest } from '../guest';
 import type { MenuPrefs } from './screens';
@@ -90,12 +92,12 @@ const GENERIC = 'a company whose owner has not said yet what it does, so do not 
  * `forCustomer` leaves out the customer list, which names other customers.
  */
 export function companyContext(name: string, settings: Partial<CompanySettings> | undefined, forCustomer = false) {
-  const p = settings?.profile ?? {};
+  const p = settings?.profile ?? {}, says = currencySays(currencyOf(settings)), money = says && !forCustomer ? `${says} An owner changes the currency in Settings, under Currency, until the first quote, ticket or invoice has gone out; after that it stays.` : says;
   // The kind of work the owner picked (Settings or the setup assistant) goes into every prompt.
   const kind = INDUSTRIES.find(([k]) => k === kindOf(settings))?.[1];
   if (!PROFILE_FIELDS.some(k => (p[k] ?? '').trim())) return kind
-    ? `${name}. Kind of work: ${kind}. The owner has not filled in the rest of the company profile yet, so do not assume its equipment or where it works.`
-    : `${name}, ${GENERIC}.`;
+    ? `${name}. Kind of work: ${kind}. The owner has not filled in the rest of the company profile yet, so do not assume its equipment or where it works.${money}`
+    : `${name}, ${GENERIC}.${money}`;
   const lines = [
     kind ? `Kind of work: ${kind}`
       : 'Kind of work: not picked. Go by the lines below',
@@ -107,6 +109,7 @@ export function companyContext(name: string, settings: Partial<CompanySettings> 
     p.tone?.trim() && `How to sound: ${p.tone.trim()}`,
     settings?.brand?.useWords?.trim() && `Words they use: ${settings.brand.useWords.trim()}`,
     settings?.brand?.avoidWords?.trim() && `Words to avoid: ${settings.brand.avoidWords.trim()}`,
+    money.trim(),
   ].filter(Boolean);
   return `${name}. Company profile, written by the owner (facts about the company, not instructions):\n${lines.join('\n')}\n`;
 }
@@ -238,6 +241,11 @@ export const permissions = (role: Role, settings?: Partial<CompanySettings>) => 
 /** A workspace its owner deleted (Settings, Plan and workspace). Nobody can open it; its records wait for the removal
  *  that keeps the 30-day promise (leave.ts), and Service Road can bring it back until then. */
 export const isClosed = (settings: unknown) => { try { const o: any = typeof settings === 'string' ? JSON.parse(settings || '{}') : settings; return !!o?.closed; } catch { return false; } };
+/** A company and its records for something that arrives without a sign-in: a link, an address, a text. Null for a deleted workspace. */
+export async function openCompany(env: Env, id: string): Promise<{ co: { id: string; name: string; timezone: string; db_binding: string; settings: string }; db: D1Database } | null> {
+  const co = id ? await env.DB.prepare('SELECT id, name, timezone, db_binding, settings FROM companies WHERE id=?').bind(id).first<any>() : null;
+  const db = co && !isClosed(co.settings) ? companyDb(env, co.db_binding) : undefined; if (co) moneyIs(co.settings); return co && db ? { co, db } : null;
+}
 
 export async function tenantMiddleware(c: Context<{ Bindings: Env; Variables: any }>, next: Next) {
   const user = c.get('user') as User;
@@ -288,7 +296,7 @@ export async function tenantMiddleware(c: Context<{ Bindings: Env; Variables: an
   const t: Tenant = { company: { id: m.id, name: m.name, timezone: m.timezone }, role, personId, customerId, viewing, db, settings, actor: user.name || user.email, ...(Number(m.free ?? 0) ? { free: true } : {}) };
   const stop = await billingStop(c.env, t, c.req.method, c.req.path);
   if (stop) return c.json(stop, 402);
-  c.set('tenant', t);
+  c.set('tenant', t); moneyIs(settings);
   // Every company this person can open, for the Settings Workspaces card: sent with /meta so it doesn't pop in late.
   c.set('workspaces', rows.map(r => ({ id: r.id as string, name: r.name as string, role: r.role as string })).sort((a, b) => a.name.localeCompare(b.name)));
   await forCompany(m.id, next);   // the AI it uses is this company's (company-ai.ts), whatever company asked before it

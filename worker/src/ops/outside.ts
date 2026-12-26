@@ -1,4 +1,4 @@
-// Outside tools an owner links to Ask themselves (Rylee, 2026-12-17): any service that offers an MCP address (Model Context
+// Outside tools an owner links to Ask themselves: any service that offers an MCP address (Model Context
 // Protocol, revision 2026-07-28 and the older ones, through the official client library).
 //
 // Who decides what:
@@ -56,8 +56,7 @@ const LIMIT = { links: 12, tools: 250, args: 12_000, look: 4_000, back: 20_000, 
  *  harmless lookup is made when the key is pasted, and the answer is thrown away. */
 /** how: what the owner does to get the key, shown under the box. GitHub: GitHub's own MCP server with every toolset (`/x/all`,
  *  github/github-mcp-server docs/remote-server.md, read 2026-12-20). Look only uses its read-only address (`/x/all/readonly`);
- *  Look and change and Full access use the whole server, and what Ops may then do is set per level below (Rylee, 2026-12-20:
- *  the owner decides, up to the most GitHub allows). The token's own permissions are the most GitHub itself will let through.
+ *  Look and change and Full access use the whole server, and what Ops may then do is set per level below. The token's own permissions are the most GitHub itself will let through.
  *  `wide`: the address for Look and change and Full access, when the service has a narrower one for Look only. */
 export const KNOWN_OUTSIDE: Record<string, { name: string; url: string; wide?: string; app?: boolean; key?: string; check?: string; how?: string }> = {
   github: { name: 'GitHub', url: 'https://api.githubcopilot.com/mcp/x/all/readonly', wide: 'https://api.githubcopilot.com/mcp/x/all', key: 'personal access token', check: 'get_me', how: `On GitHub, open Settings, Developer settings, Fine-grained tokens, Generate new token. Pick the repositories ${AGENT} may work in. For Look only, give it Read-only access to Contents, Issues, Pull requests and Metadata. To let ${AGENT} open issues and prepare pull requests, give Contents, Issues and Pull requests Read and write. GitHub never lets ${PRODUCT} do more than the token allows.` },
@@ -174,7 +173,7 @@ export function readOffers(list: any[], before: Offer[] = [], api = false): Offe
   }
   return out;
 }
-// ---------------------------------------------------------------- how far Ask may go (Rylee, 2026-12-20: the owner decides)
+// ---------------------------------------------------------------- how far Ask may go
 /** Keys and IDs never hold spaces, so whatever came along with a paste (a line break, a no-break or zero-width space from a copy button or a password manager) is taken out, not refused. */
 const clean = (v: unknown) => String(v ?? '').replace(/[\s\u200b-\u200d\u2060\ufeff]/g, '');
 const KILL = /(^|[^a-z])(delete|deletes|destroy|drop|purge|remove|erase|wipe|revoke|terminate|uninstall|force push|dismiss|merge|merges)([^a-z]|$)/;
@@ -199,7 +198,7 @@ export function levelFor(l: Pick<Link, 'access' | 'role_access'> & { kind?: stri
   const r = parse<Record<string, string>>(l.role_access, {})[role]; const mine = isAccess(r) ? r : 'look';
   return RANK[mine] <= RANK[a] ? mine : a;
 }
-// ---------------------------------------------------------------- auto-approve (Rylee, 2026-12-22)
+// ---------------------------------------------------------------- auto-approve
 // An owner can let Ask carry on through a job in one linked tool without a Confirm on each step. What may go without Confirm is
 // decided here, on the server, from the part's own name and what is being sent, never from what the AI or the service says:
 //  - only a part the person may already use with Confirm (their level, the owner's per-part choice);
@@ -250,7 +249,7 @@ export function autoBlock(o: Pick<Offer, 'name' | 'says' | 'kill' | 'mode' | 'ap
   if (o.says === 'money' || MONEY.test(words(o.name))) return 'it moves money';
   if (o.kill || KILL.test(words(o.name))) return 'it deletes, merges or undoes something';
   // Posting to the company's own accounts, on a card Service Road wrote (never a service's own word for it): the owner's switch
-  // covers it, and says that posts go out unchecked (Rylee, 2026-12-22).
+  // covers it, and says that posts go out unchecked.
   if (posts(o)) return '';
   const w = autoWords(o.name);
   if (AUTO_CHARGES.test(w)) return CHARGES;
@@ -748,7 +747,7 @@ outsideHooks.get('/back', async c => {
   } catch (e: any) { console.error(JSON.stringify({ level: 'ERROR', message: 'outside tool sign-in failed', host: l.host, error: e?.ours || e?.plain ? String(e.message) : String(e?.name ?? 'error') })); return to(`outside=${e?.short ? 'short' : 'failed'}&name=${encodeURIComponent(l.name)}`); }
 });
 
-// ---------------------------------------------------------------- tools on a person's own computer (local MCP, Rylee 2026-12-22)
+// ---------------------------------------------------------------- tools on a person's own computer
 // A tool server that runs only on someone's own computer reaches Ops through the desktop app, the same way computer access does:
 // Ops never connects in; the app asks for work (computers.ts device /next) and carries out one step at a time. Only the person
 // whose computer it is turns a server on, in the app; only then does it appear here, and only an owner can turn it on for Ask.

@@ -11,6 +11,7 @@
 //
 // Exceptions block the download and say what to fix: a customer with no Intacct ID, a project with no division or a
 // division with no codes, an account not mapped, a person with no employee number or pay rate.
+import { flat, roundTo, decimals } from './currency';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, type Tenant } from './tenant';
@@ -21,13 +22,16 @@ import { logEvent } from './timeline';
 import { sha256 } from '../auth';
 
 import { extraOf } from './deposits';
+import { isGst5, taxLabel, taxOf } from './tax';
+import { companyTax } from './companytax';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const accounting = new Hono<Ctx>();
 const fail = (m: string, status = 400) => Object.assign(new Error(m), { status });
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ACCT = /^[A-Za-z0-9._-]{1,24}$/;
-const c2 = (n: number) => Math.round(n * 100) / 100;
+const q2 = (n: number) => Math.round(n * 100) / 100;   // hours and quantities
+const c2 = (n: number) => roundTo(n);
 const nowIso = () => new Date().toISOString();
 
 /** Work order line kinds and master work order sections, each mapped to a revenue account. */
@@ -51,7 +55,7 @@ export const intacctSettings = (t: Tenant): IntacctSettings => { const s = (t.se
 const fmtDate = (d: string, f: IntacctSettings['dateFormat']) => { const [y, m, dd] = d.split('-'); return f === 'YYYY-MM-DD' ? d : f === 'DD/MM/YYYY' ? `${dd}/${m}/${y}` : `${m}/${dd}/${y}`; };
 /** Intacct rejects commas inside fields and stray spaces; quotes and new lines are cleaned too. */
 const clean = (v: unknown, max = 1000) => String(v ?? '').replace(/[,\r\n"]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-const toCsv = (head: string[], rows: (string | number)[][]) => [head, ...rows].map(r => r.map(v => typeof v === 'number' ? v.toFixed(2) : clean(v)).join(',')).join('\r\n') + '\r\n';
+const toCsv = (head: string[], rows: (string | number)[][]) => [head, ...rows].map(r => r.map(v => typeof v === 'number' ? v.toFixed(Math.max(2, decimals())) : clean(v)).join(',')).join('\r\n') + '\r\n';
 
 // ---------------- AR invoices ----------------
 type Exc = { what: string; fix: string; link?: string; customer_id?: string };
@@ -88,7 +92,7 @@ async function arData(t: Tenant, from: string, to: string, mode: Mode | boolean)
     const ls = lines.get(i.id) ?? [];
     const fp = await fingerprint([i.number, i.po ?? '', i.acct_id ?? '', i.issue_date, i.due_date, c2(Number(i.total) || 0), c2(Number(i.subtotal) || 0), i.gst ?? null,
       ls.map(l => [l.key, l.label, c2(l.amount), l.project ?? '', l.division ?? ''])]);
-    const row = { id: i.id, number: i.number, customer: i.customer, acct_id: i.acct_id, issue_date: i.issue_date, due_date: i.due_date, po: i.po, total: i.total, status: i.status, lines: ls.length, batch: i.intacct_batch ?? null, fp, problems: [] as string[] };
+    const row = { id: i.id, number: i.number, customer: i.customer, acct_id: i.acct_id, issue_date: i.issue_date, due_date: i.due_date, po: i.po, total: i.total, tax: taxLabel(taxOf(i)), status: i.status, lines: ls.length, batch: i.intacct_batch ?? null, fp, problems: [] as string[] };
     // Drafts are not in accounts receivable yet: they wait until the office marks them sent.
     if (i.status === 'draft') { drafts.push(row); continue; }
     // Exported, then edited: Intacct holds the old version. Never skipped quietly: listed, and sent as a correction.
@@ -99,7 +103,7 @@ async function arData(t: Tenant, from: string, to: string, mode: Mode | boolean)
     if (!i.acct_id) { row.problems.push('Customer has no Intacct customer ID'); exc(`cust-${i.customer_id}`, { what: `${i.customer} has no Intacct customer ID`, fix: 'Type the ID exactly as it is in Intacct (case matters).', customer_id: i.customer_id }); }
     if (!ls.length) row.problems.push('No lines to send (nothing billed on it)');
     const sum = c2(ls.reduce((n, l) => n + l.amount, 0));
-    if (ls.length && Math.abs(sum - c2(i.subtotal)) > 0.01) row.problems.push(`Lines add up to $${sum.toFixed(2)}, the invoice says $${Number(i.subtotal).toFixed(2)} before GST`);
+    if (ls.length && Math.abs(sum - c2(i.subtotal)) > 0.01) row.problems.push(`Lines add up to ${flat(sum)}, the invoice says ${flat(Number(i.subtotal))} before ${isGst5(taxOf(i)) ? 'GST' : 'tax'}`);
     for (const l of ls) if (l.project) {
       const d = l.division ? divs.get(l.division) : null;
       if (!d) { row.problems.push(`Project ${l.project} has no division`); exc(`pd-${l.project}`, { what: `Project ${l.project} has no division, so its lines have no department or location`, fix: 'Set the division on the project.', link: `/projects/${l.project}` }); }
@@ -110,7 +114,7 @@ async function arData(t: Tenant, from: string, to: string, mode: Mode | boolean)
     if (own.length) exceptions.push({ what: `${i.number}: ${own.join('; ')}`, fix: 'Fix the invoice or its work orders, or void it.', link: `/invoices/${i.id}` });
   }
   for (const key of new Set(ready.flatMap(r => (lines.get(r.id) ?? []).map(l => l.key)))) if (!ACCT.test(s.revenue[key] ?? '')) exc(`rev-${key}`, { what: `No revenue account for ${REVENUE_LABEL[key].toLowerCase()}`, fix: 'Set it under Accounts on this page.' });
-  if (ready.some(r => inv.find(i => i.id === r.id)?.gst) && !ACCT.test(s.gst)) exc('gst', { what: 'No GST account', fix: 'Set the GST collected account under Accounts on this page.' });
+  if (ready.some(r => inv.find(i => i.id === r.id)?.gst) && !ACCT.test(s.gst)) { const gst = isGst5(await companyTax(t)) ? 'GST' : 'tax'; exc('gst', { what: `No ${gst} account`, fix: `Set the ${gst} collected account under Accounts on this page.` }); }
   return { s, ready, already, drafts, changed, exceptions, lines, divs };
 }
 
@@ -120,9 +124,9 @@ function arCsv(d: Awaited<ReturnType<typeof arData>>) {
   const rows: (string | number)[][] = []; let total = 0;
   for (const i of d.ready) {
     const ls = d.lines.get(i.id) ?? [];
-    // GST is its own line to the GST account, so the lines always add up to TOTAL_DUE to the cent.
+    // Tax is its own line to the tax account, so the lines always add up to TOTAL_DUE to the cent.
     const sub = c2(ls.reduce((n, l) => n + c2(l.amount), 0)); const gst = c2(i.total - sub);
-    const all = [...ls.map(l => ({ acct: s.revenue[l.key], amount: c2(l.amount), memo: l.label, project: l.project, division: l.division })), ...(gst ? [{ acct: s.gst, amount: gst, memo: 'GST 5%', project: '', division: '' }] : [])];
+    const all = [...ls.map(l => ({ acct: s.revenue[l.key], amount: c2(l.amount), memo: l.label, project: l.project, division: l.division })), ...(gst ? [{ acct: s.gst, amount: gst, memo: i.tax || 'Tax', project: '', division: '' }] : [])];
     all.forEach((l, n) => {
       const first = n === 0 || s.repeatHeader; const dv = l.division ? d.divs.get(l.division) : null;
       rows.push(['', first ? i.number : '', first ? i.po : '', first ? i.acct_id : '', first ? fmtDate(i.issue_date, s.dateFormat) : '', first ? fmtDate(i.due_date, s.dateFormat) : '', first ? c2(i.total) : '', '', first ? `${i.number} ${i.customer}` : '',
@@ -242,7 +246,7 @@ accounting.get('/', async c => {
     settings: intacctSettings(t), revenueKeys: REVENUE_KEYS.map(k => ({ key: k, label: REVENUE_LABEL[k] })),
     ar: { ready: ar.ready, already: ar.already, drafts: ar.drafts.length, changed: ar.changed, exceptions: ar.exceptions, total: c2(ar.ready.reduce((n, i) => n + i.total, 0)) },
     gl: { entries: glPreview.entries, total: glPreview.total, timesheets: gl.used.length, waiting: gl.waiting, already: gl.already, changed: gl.changed, exceptions: gl.exceptions,
-      projects: [...gl.entries].map(([pid, m]) => ({ number: gl.projects.get(pid)?.number, name: gl.projects.get(pid)?.name, people: m.size, hours: c2([...m.values()].reduce((n, e) => n + e.hours, 0)), cost: c2([...m.values()].reduce((n, e) => n + e.wages + e.burden, 0)) })) },
+      projects: [...gl.entries].map(([pid, m]) => ({ number: gl.projects.get(pid)?.number, name: gl.projects.get(pid)?.name, people: m.size, hours: q2([...m.values()].reduce((n, e) => n + e.hours, 0)), cost: c2([...m.values()].reduce((n, e) => n + e.wages + e.burden, 0)) })) },
     batches,
     source: 'Sage Intacct help, checked 2026-12-08: CSV import AR invoices and GL journal entries. Header names must match the template your Intacct company downloads; check them against it before the first import.' });
 });
@@ -255,7 +259,7 @@ accounting.put('/settings', async c => {
   const journal = String(b.journal ?? '').trim().toUpperCase(); if (journal && !/^[A-Z0-9]{1,4}$/.test(journal)) throw fail('The journal symbol is up to 4 letters or numbers, as in Intacct.');
   const col = String(b.arProjectColumn ?? '').trim(); if (col && !/^[A-Z][A-Z0-9_]{1,40}$/.test(col)) throw fail('The project column name is the header from your Intacct template, in capitals, for example PROJECTID.');
   const next: IntacctSettings = { dateFormat: ['MM/DD/YYYY', 'YYYY-MM-DD', 'DD/MM/YYYY'].includes(b.dateFormat) ? b.dateFormat : 'MM/DD/YYYY', repeatHeader: !!b.repeatHeader, arProjectColumn: col, revenue,
-    gst: acct(b.gst, 'GST'), labourCost: acct(b.labourCost, 'Labour cost'), wagesAccrual: acct(b.wagesAccrual, 'Accrued wages'), burdenAccrual: acct(b.burdenAccrual, 'Accrued burden'), journal, employeeDim: b.employeeDim !== false };
+    gst: acct(b.gst, isGst5(await companyTax(t)) ? 'GST' : 'Tax collected'), labourCost: acct(b.labourCost, 'Labour cost'), wagesAccrual: acct(b.wagesAccrual, 'Accrued wages'), burdenAccrual: acct(b.burdenAccrual, 'Accrued burden'), journal, employeeDim: b.employeeDim !== false };
   const row = await c.env.DB.prepare('SELECT settings FROM companies WHERE id=?').bind(t.company.id).first<any>();
   let cur: any = {}; try { cur = JSON.parse(row?.settings || '{}'); } catch { /* start fresh */ }
   await c.env.DB.prepare('UPDATE companies SET settings=? WHERE id=?').bind(JSON.stringify({ ...cur, intacct: next }), t.company.id).run();
@@ -343,7 +347,7 @@ accounting.post('/export', async c => {
     if (e?.code === '23505' && /request_key/.test(String(e?.constraint ?? e?.message))) { const p = await prior(); if (p) return repeat(p); }
     throw e;
   }
-  await logEvent(t.db, { kind: 'invoice', actor: t.actor, title: `Sage Intacct ${kind === 'ar_invoices' ? 'AR invoices' : 'labour journal'} for ${from} to ${to}: ${items} ${kind === 'ar_invoices' ? 'invoices' : 'entries'}, $${total.toFixed(2)}${mode === 'again' ? ' (sent again)' : mode === 'corrections' ? ' (corrections)' : ''}`, links: [] } as any).catch(() => 0);
+  await logEvent(t.db, { kind: 'invoice', actor: t.actor, title: `Sage Intacct ${kind === 'ar_invoices' ? 'AR invoices' : 'labour journal'} for ${from} to ${to}: ${items} ${kind === 'ar_invoices' ? 'invoices' : 'entries'}, ${flat(total)}${mode === 'again' ? ' (sent again)' : mode === 'corrections' ? ' (corrections)' : ''}`, links: [] } as any).catch(() => 0);
   return c.json({ id, filename, items, lines: lineCount, total });
 });
 

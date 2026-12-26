@@ -1,4 +1,4 @@
-// Files of any ordinary kind on records and messages (Rylee, 2026-12-16: photos, video, audio and the rest). The app sends a
+// Files of any ordinary kind on records and messages. The app sends a
 // file in pieces and each piece goes straight on to file storage, so a 400 MB video never sits in the server's memory.
 // An upload belongs to the person who made it until they attach it to something; one that never is gets emptied a day later.
 import { roomForFile } from './free';

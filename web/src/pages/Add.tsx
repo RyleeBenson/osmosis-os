@@ -1,5 +1,4 @@
-// Add: every screen that is not on the company's menu yet, in the menu's own sections, then Create your own (Rylee,
-// 2026-12-16: a new company's menu starts short, with the options here instead of down the side). An owner puts a screen on
+// Add: every screen that is not on the company's menu yet, in the menu's own sections, then Create your own. An owner puts a screen on
 // the menu for everyone; other people can open what their role allows. Lists: worker/src/ops/screens.ts.
 import { useMemo, useState } from 'react';
 import { api } from '../api';

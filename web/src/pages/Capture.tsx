@@ -1,15 +1,16 @@
 // Capture: photograph or paste anything and the AI turns it into a draft record to check, then create.
 // Paper work orders → work orders. Supplier invoices and receipts → costs. The shop whiteboard → bookings.
 // Customer work orders, POs, emails and texts → jobs. "Kyle off Thursday" → time off. Nothing saves until Create.
+import { cash } from '../../../worker/src/ops/currency';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, toastErr } from '../ui';
-import { useMeta, can, dayLabel } from '../ops';
+import { useMeta, can, dayLabel, coTax, supTax } from '../ops';
 import { UnitsNeeded } from './Jobs';
 
 const KIND: Record<string, string> = { field_ticket: 'Work order', supplier_invoice: 'Supplier invoice or receipt', whiteboard: 'Office whiteboard', work_order: 'Work request', time_off: 'Time off', maintenance: 'Shop day', message: 'Message' };
 const CATS = ['fuel', 'parts', 'repairs', 'tires', 'disposal', 'rental', 'other'];
-const $ = (n: number) => `$${(Number(n) || 0).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const $ = (n: number) => cash(Number(n) || 0);
 
 function readFile(f: File): Promise<string> {
   if (f.type === 'application/pdf') return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(f); });
@@ -129,12 +130,12 @@ export function Review({ r, onDone }: { r: any; onDone: (result?: string) => voi
             {F('Start', 'start_at', 'datetime-local', false)}{F('Finish', 'end_at', 'datetime-local', false)}{F('PO', 'po', 'text', false)}{F('Paper work order #', 'paper_no', 'text', false)}</div>
           <div className="field"><label>Work done</label><textarea className="input" rows={2} value={d.description} onChange={e => set('description', e.target.value)} /></div>
           <div className="rv-lines">{d.lines.map((l: any, i: number) => <div key={i} className="rv-line"><input className="input sm" value={l.label} onChange={e => set('lines', d.lines.map((x: any, j: number) => j === i ? { ...x, label: e.target.value } : x))} /><input className="input sm num" value={l.qty} onChange={e => set('lines', d.lines.map((x: any, j: number) => j === i ? { ...x, qty: e.target.value } : x))} /><span className="tiny mute">{l.uom}</span><input className={`input sm num ${l.rate ? '' : 'chg'}`} value={l.rate} onChange={e => set('lines', d.lines.map((x: any, j: number) => j === i ? { ...x, rate: e.target.value } : x))} /><b className="small">{$((+l.qty || 0) * (+l.rate || 0))}</b><button className="x" onClick={() => set('lines', d.lines.filter((_: any, j: number) => j !== i))}>×</button></div>)}
-            <div className="rv-line tot"><span>Total with GST</span><b>{$(d.lines.reduce((s: number, l: any) => s + (+l.qty || 0) * (+l.rate || 0), 0) * 1.05)}</b></div></div>
+            <div className="rv-line tot"><span>{coTax().rate ? `Total with ${coTax().name}` : coTax().rate == null ? 'Total before tax' : 'Total'}</span><b>{$(d.lines.reduce((s: number, l: any) => s + (+l.qty || 0) * (+l.rate || 0), 0) * (1 + (coTax().rate ?? 0) / 100))}</b></div></div>
           <div className="small mute">{d.crew.length ? `Staff: ${d.crew.map((c: any) => c.name).join(', ')}` : 'No staff matched.'}{d.signed_by && ` · Signed on paper by ${d.signed_by}`}{d.booking_id && ' · Matched to the board booking'}</div>
         </>}
         {r.kind === 'supplier_invoice' && <div className="rv-grid">
           {F('Vendor', 'vendor', 'text', false)}{F('Invoice / receipt #', 'ref', 'text', false)}{F('Date', 'cost_date', 'date', false)}<div className="field"><label>Category</label><select className="select" value={d.category} onChange={e => set('category', e.target.value)}>{CATS.map(c => <option key={c}>{c}</option>)}</select></div>
-          {F('Subtotal', 'subtotal', 'text', false)}{F('GST', 'gst', 'text', false)}{F('Total', 'total', 'text', false)}<div className="field"><label>Vehicle</label>{unitSel(d.unit_id, (id, no) => setD({ ...d, unit_id: id || null, unit_no: no }))}</div>
+          {F('Subtotal', 'subtotal', 'text', false)}{F(supTax() === 'GST' ? 'GST' : 'Tax', 'gst', 'text', false)}{F('Total', 'total', 'text', false)}<div className="field"><label>Vehicle</label>{unitSel(d.unit_id, (id, no) => setD({ ...d, unit_id: id || null, unit_no: no }))}</div>
           {F('Job number', 'job_number', 'text', false)}{F('What it was for', 'description', 'text', true)}
         </div>}
         {r.kind === 'work_order' && <>
@@ -173,7 +174,7 @@ export function Costs({ embedded }: { embedded?: boolean } = {}) {
         <div className="sheet stat"><div className="eyebrow">By category</div><div className="d" style={{ marginTop: 6 }}>{by('category').slice(0, 4).map(([k, v]) => `${k} ${$(v)}`).join(' · ') || '—'}</div></div>
         <div className="sheet stat"><div className="eyebrow">By vehicle</div><div className="d" style={{ marginTop: 6 }}>{by('unit_no').slice(0, 4).map(([k, v]) => `${k} ${$(v)}`).join(' · ') || '—'}</div></div>
       </div>
-      <div className="sheet scroll-x">{d.costs.length === 0 ? <div className="empty">Nothing filed yet. Photograph a receipt on Capture.</div> : <table className="log cards"><thead><tr><th>Vendor</th><th>Date</th><th>Category</th><th>Vehicle · job</th><th className="n">GST</th><th className="n">Total</th></tr></thead><tbody>{d.costs.map((c: any) => <tr key={c.id}><td><b>{c.vendor}</b>{c.ref && <span className="tiny mute"> #{c.ref}</span>}<div className="tiny mute">{c.description}</div></td><td className="small">{c.cost_date}</td><td className="small">{c.category}</td><td className="small mono">{c.unit_no ?? ''}{c.job_number ? ` · ${c.job_number}` : ''}</td><td className="n">{$(c.gst)}</td><td className="n">{$(c.total)}</td></tr>)}</tbody></table>}</div>
+      <div className="sheet scroll-x">{d.costs.length === 0 ? <div className="empty">Nothing filed yet. Photograph a receipt on Capture.</div> : <table className="log cards"><thead><tr><th>Vendor</th><th>Date</th><th>Category</th><th>Vehicle · job</th><th className="n">{supTax() === 'GST' ? 'GST' : 'Tax'}</th><th className="n">Total</th></tr></thead><tbody>{d.costs.map((c: any) => <tr key={c.id}><td><b>{c.vendor}</b>{c.ref && <span className="tiny mute"> #{c.ref}</span>}<div className="tiny mute">{c.description}</div></td><td className="small">{c.cost_date}</td><td className="small">{c.category}</td><td className="small mono">{c.unit_no ?? ''}{c.job_number ? ` · ${c.job_number}` : ''}</td><td className="n">{$(c.gst)}</td><td className="n">{$(c.total)}</td></tr>)}</tbody></table>}</div>
     </>
   );
 }

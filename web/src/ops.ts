@@ -1,4 +1,5 @@
 // Client-side types and helpers for the operations module (fleet, people, customers, jobs, board).
+import { HOME, isCode, moneyFrom } from '../../worker/src/ops/currency';
 import { createContext, useContext } from 'react';
 import type { MenuPrefs } from '../../worker/src/ops/screens';
 
@@ -8,10 +9,17 @@ export interface Meta {
   viewing: string | null; personId: string | null; customerId: string | null;
   /** Whose AI answers (company-ai.ts). free: a free account and its limits. */
   ai?: { mode: 'ours' | 'own' | 'none'; problem: string; free?: { people: number; mb: number } };
-  company: { id: string; name: string; timezone: string; country?: string; dial?: string }; role: string; permissions: string[]; builder?: boolean; plan?: { kind: 'trial' | 'due' | 'locked'; days: number } | null; invites?: { id: string; name: string; role: string; invited_by: string }[];
+  company: { id: string; name: string; timezone: string; country?: string; dial?: string }; currency?: string; role: string; permissions: string[]; builder?: boolean; plan?: { kind: 'trial' | 'due' | 'locked'; days: number } | null; invites?: { id: string; name: string; role: string; invited_by: string }[];
   settings: { dayStart: number; dayEnd: number; warnHours: number; maxHours: number; expiryWarnDays: number; autoSheets: boolean; presentation?: boolean; industry?: string; details?: Record<string, string>; areasOff?: string[]; menu?: MenuPrefs; setupHidden?: boolean; hasLogo?: boolean; [k: string]: any };
+  /** The tax they charge now. rate null: no one has said (web/src/tax.tsx asks). */
+  tax: CompanyTax;
   today: string; workspaces?: { id: string; name: string; role: string }[]; yards: Yard[]; types: UnitType[]; sample: boolean; counts: { units: number; people: number; customers: number; jobs: number };
 }
+import { isGst5, NOT_SAID, taxWords, type CompanyTax } from '../../worker/src/ops/tax';
+/** The company's tax and our words about it, set when its settings load. A saved document brings its own instead (its `tax`). */
+let TAX: CompanyTax = NOT_SAID;
+export const setTax = (t: CompanyTax | undefined) => { TAX = t ?? NOT_SAID; };
+export const coTax = () => TAX;
 /** Where the company is (worker/src/country.ts, from its time zone): how an address, a phone number and our prices are put to it. */
 export let PLACE = { country: 'CA', dial: '1' };
 export const setPlace = (c: { country?: string; dial?: string }) => { PLACE = { country: c.country ?? 'CA', dial: c.dial ?? '1' }; };
@@ -19,6 +27,16 @@ export const inCanada = () => PLACE.country === 'CA';
 export const addressHint = () => PLACE.country === 'CA' ? 'Street, town, province, postal code' : PLACE.country === 'US' ? 'Street, city, state, ZIP code' : 'Street, town, postal code, country';
 /** An example number: the one given for Canada and the US, else how to write one from there. */
 export const phoneHint = (local: string) => PLACE.dial === '1' ? local : `Local or +${PLACE.dial}`;
+let MONEY: string = HOME;
+moneyFrom(() => MONEY);
+/** The company's own currency: from meta when signed in, from the page's own answer on a page for customers. */
+export const setMoney = (code: string | undefined) => { MONEY = isCode(code) ? code : HOME; };
+/** After one of our own prices, for a company that would read "$" as its own money. */
+export const inCad = () => PLACE.country === 'CA' ? '' : ', in Canadian dollars';
+/** "before GST" in this company's own words: the same on GST 5%, "before tax" on another, nothing with no tax. */
+export const tw = (s: string) => taxWords(TAX, s);
+/** What a supplier charges before tax: their tax, so it never goes away with ours. */
+export const supTax = () => isGst5(TAX) ? 'GST' : 'tax';
 import { indoors, isOilfield, roadWork, vocab, relabel, cap, type Vocab } from '../../worker/src/ops/words';
 /** This company's words (worker/src/ops/words.ts), set from its settings when they load. The energy pack's fields and lookups
  *  ask `oil()` while they draw; every other company never sees them. */

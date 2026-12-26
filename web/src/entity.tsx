@@ -1,4 +1,5 @@
 // Shared pieces of every entity page: the timeline, key/value facts, status pills.
+import { sym } from '../../worker/src/ops/currency';
 import { useRef, useState, type ReactNode } from 'react';
 import { useAttachments, useDropPaste, AttachButton, AttachChips, AttachmentList, toWire } from './attach';
 import { api } from './api';
@@ -46,7 +47,7 @@ export function Timeline({ events, entity, id, onAdded, title = 'Timeline' }: { 
         <ul className="timeline">
           {shown.map(e => (
             <li key={e.id}>
-              <span className={`ic k-${e.kind}`}>{ICON[e.kind] ?? '·'}</span>
+              <span className={`ic k-${e.kind}`}>{e.kind === 'ticket' ? sym().trim() : ICON[e.kind] ?? '·'}</span>
               <div>
                 <div className="tt"><LinkedTitle e={e} self={`${entity}:${id}`} /></div>
                 {e.body && <div className="tb">{e.body}</div>}

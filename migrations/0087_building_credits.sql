@@ -1,4 +1,4 @@
--- The building a month includes is what the plan costs, dollar for dollar in Canadian money (Rylee, 2026-12-22). Building is
+-- The building a month includes is what the plan costs, dollar for dollar in Canadian money. Building is
 -- paid for in US dollars, so every step keeps the exchange rate it was turned into Canadian at. Safe to run again: run it
 -- before the roll and again after, so steps the old release wrote in between get their Canadian amount too.
 

@@ -6,13 +6,13 @@
 // Re-importing the same work order number updates it. An imported one for work the app already ticketed
 // (same customer, same truck, same day; or same customer, same day and amount within 2% when the file has no vehicle)
 // is kept for the record but marked as a duplicate, so revenue counts it once (the app's ticket wins).
+import { bare } from './currency';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
-import { need, DEFAULT_SETTINGS, type Tenant } from './tenant';
+import { need, DEFAULT_SETTINGS, openCompany, type Tenant } from './tenant';
 import { parseCsv, parseDate } from './importer';
 import { logEvent } from './timeline';
 import { pushToUser } from '../push';
-import { companyDb } from '../db/companies';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const fieldcap = new Hono<Ctx>();
@@ -67,7 +67,7 @@ export async function importFieldcap(t: Tenant, text: string, meta: { source: 'u
   let skipped = 0;
   for (const r of body) {
     const date = parseDate(get(r, 'date'));
-    const amount = Number(get(r, 'amount').replace(/[$,\s]/g, ''));
+    const amount = Number(bare(get(r, 'amount')));
     const customer = get(r, 'customer');
     if (!date || !Number.isFinite(amount) || !customer) { skipped++; continue; }
     const c = custFor(customer), u = unitFor(get(r, 'unit'));
@@ -135,8 +135,7 @@ fieldcap.post('/inbound', async c => {
 /** Public: an email relay posts the forwarded message here. The token is the only key. */
 export async function inboundFieldcap(env: Env, token: string, req: Request) {
   const coId = token.split('.')[0];
-  const co = await env.DB.prepare('SELECT * FROM companies WHERE id=?').bind(coId).first<any>();
-  const db = co ? companyDb(env, co.db_binding) : undefined;
+  const x = await openCompany(env, coId), co: any = x?.co, db = x?.db;
   if (!co || !db) return { status: 404, body: { error: 'Unknown address' } };
   const row = await db.prepare(`SELECT config FROM connectors WHERE company_id=? AND provider='fieldcap'`).bind(co.id).first<any>().catch(() => null);
   let want = ''; try { want = JSON.parse(row?.config || '{}').inbound ?? ''; } catch { /* */ }

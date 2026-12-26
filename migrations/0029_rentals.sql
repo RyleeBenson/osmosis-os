@@ -2,7 +2,7 @@
 -- A company lists what it rents or sells (its trucks, trailers, tanks, tools and stock items), sets prices per day,
 -- week, month or a one-time fee, and its customers ask for it on its booking page (<slug>.book.serviceroad.ca, or
 -- /book/<slug> on the app). Every booking arrives as a request; a person at the company confirms it before anything
--- is promised or charged. No payment yet (the provider is Rylee's decision).
+-- is promised or charged. No payment yet.
 
 -- Control plane: the company's address on the booking page. URL-safe, unique, set at sign-up approval.
 -- companies exists in every company database and schema too (the schema is built from all migrations), so this runs

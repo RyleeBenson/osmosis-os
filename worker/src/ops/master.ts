@@ -11,6 +11,7 @@
 // (supervisors, labourers) and rentals are billed here at a rate the office approves.
 // Approval chain, enforced here: open -> checked (supervisor) -> reviewed (the office) -> approved (office, rates).
 // While open the lines are worked out live; checking saves them as they stood. Nothing here sends anything.
+import { roundRate, roundTo, sym, big } from './currency';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, can, type Tenant } from './tenant';
@@ -20,6 +21,7 @@ import { priceList } from './tickets';
 import { poMasterLines } from './purchasing';
 import { addDays, daysBetween } from './finance';
 import { typed, words } from '../asktext';
+import { companyTax } from './companytax';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const master = new Hono<Ctx>();
@@ -28,8 +30,9 @@ const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 10)}`;
 const nowIso = () => new Date().toISOString();
 const str = typed;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const r2 = (n: number) => Math.round(n * 100) / 100;
-const cad = (n: number) => `$${r2(n).toLocaleString('en-CA')}`;
+const q2 = (n: number) => Math.round(n * 100) / 100;   // hours and quantities
+const r2 = (n: number) => roundTo(n);
+const cad = (n: number) => `${sym()}${roundRate(n).toLocaleString('en-CA')}`;
 
 export const SECTIONS = ['people', 'units', 'rentals', 'extras'] as const;
 const LABOUR_CODE: Record<string, string> = { supervisor: 'SUPER', swamper: 'SWAMPER', labourer: 'LABOUR', operator: 'OPERATOR' };
@@ -104,7 +107,7 @@ export async function rollup(t: Tenant, p: any, day: string, shift: 'day' | 'nig
   const base = (o: Partial<Line>): Line => ({ id: '', section: 'people', ref_id: '', label: '', what: '', detail: '', source: [], planned: false, qty: 0, uom: 'hr', rate: null, book_rate: null, amount: 0, rate_editable: false, flags: [], manual: false, ...o });
   for (const e of expected.values()) {
     const s = sheets.get(e.person_id);
-    const hours = s ? r2(e.direct && !s.any_job_line ? s.sheet_hours : s.job_hours) : 0;
+    const hours = s ? q2(e.direct && !s.any_job_line ? s.sheet_hours : s.job_hours) : 0;
     const flags: string[] = [];
     if (!s || hours <= 0) flags.push('No hours recorded');
     else if (s.status === 'draft') flags.push('Timesheet not submitted yet');
@@ -121,7 +124,7 @@ export async function rollup(t: Tenant, p: any, day: string, shift: 'day' | 'nig
   for (const [pid, s] of sheets) {
     if (expected.has(pid) || s.job_hours <= 0 || s.other || otherShift.has(pid)) continue;
     if (shift === 'night' && !s.night) continue;  // night hours show only when the line names a night booking
-    lines.push(base({ ref_id: pid, label: s.name, what: 'labourer', detail: 'Hours on this project\'s jobs', source: [['timesheet', s.id, 'Timesheet']], qty: r2(s.job_hours), flags: ['Not on the plan for this shift'] }));
+    lines.push(base({ ref_id: pid, label: s.name, what: 'labourer', detail: 'Hours on this project\'s jobs', source: [['timesheet', s.id, 'Timesheet']], qty: q2(s.job_hours), flags: ['Not on the plan for this shift'] }));
   }
 
   // ---------- units ----------
@@ -133,7 +136,7 @@ export async function rollup(t: Tenant, p: any, day: string, shift: 'day' | 'nig
     const tks = tickets.filter((x: any) => x.unit_id === unitId && !seenTickets.has(x.id));
     tks.forEach((x: any) => seenTickets.add(x.id));
     const ls = tlines.filter((l: any) => tks.some((x: any) => x.id === l.ticket_id));
-    const hours = r2(ls.filter((l: any) => l.kind === 'equipment' && l.uom === 'hr').reduce((n: number, l: any) => n + l.qty, 0));
+    const hours = q2(ls.filter((l: any) => l.kind === 'equipment' && l.uom === 'hr').reduce((n: number, l: any) => n + l.qty, 0));
     const amount = r2(ls.filter((l: any) => UNIT_KINDS.has(l.kind)).reduce((n: number, l: any) => n + l.amount, 0));
     const flags: string[] = [];
     if (b && !tks.length) flags.push('No work order');
@@ -204,8 +207,8 @@ async function findMaster(t: Tenant, projectId: string, day: string, shift: stri
 }
 async function ensureMaster(t: Tenant, p: any, day: string, shift: string) {
   const m = await findMaster(t, p.id, day, shift); if (m) return m;
-  const now = nowIso(); const id = nid('mt');
-  await t.db.prepare('INSERT INTO master_tickets (id,number,project_id,work_date,shift,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)').bind(id, await nextNumber(t.db), p.id, day, shift, 'open', now, now).run();
+  const now = nowIso(), id = nid('mt'), tax = await companyTax(t);
+  await t.db.prepare('INSERT INTO master_tickets (id,number,project_id,work_date,shift,status,created_at,updated_at,tax_name,tax_rate) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(id, await nextNumber(t.db), p.id, day, shift, 'open', now, now, tax.name, tax.rate).run();
   return findMaster(t, p.id, day, shift);
 }
 
@@ -363,8 +366,8 @@ master.post('/:project/:day/:shift/approve', async c => {
   for (const l of rows) {
     let rate = l.rate as number | null;
     if (l.rate_editable && rates[l.id] != null && rates[l.id] !== '') {
-      const v = Number(rates[l.id]); if (!Number.isFinite(v) || v < 0 || v > 100000) throw fail(`Check the rate for ${l.label}.`);
-      rate = r2(v);
+      const v = Number(rates[l.id]); if (!Number.isFinite(v) || v < 0 || v > big(100000)) throw fail(`Check the rate for ${l.label}.`);
+      rate = roundRate(v);
     }
     if (l.rate_editable) {
       if (l.qty > 0 && rate == null) throw fail(`Set a rate for ${l.label} before approving.`);
@@ -373,8 +376,8 @@ master.post('/:project/:day/:shift/approve', async c => {
       st.push(t.db.prepare('UPDATE master_ticket_lines SET rate=?, amount=? WHERE id=?').bind(rate, amount, l.id));
     } else subtotal += l.amount || 0;
   }
-  const now = nowIso();
-  st.push(t.db.prepare(`UPDATE master_tickets SET status='approved', approved_by=?, approved_at=?, subtotal=?, updated_at=? WHERE id=? AND status='reviewed'`).bind(t.actor, now, r2(subtotal), now, m.id));
+  const now = nowIso(), tax = await companyTax(t);   // approving is what fixes the price, so it takes the tax charged now
+  st.push(t.db.prepare(`UPDATE master_tickets SET status='approved', approved_by=?, approved_at=?, subtotal=?, tax_name=?, tax_rate=?, updated_at=? WHERE id=? AND status='reviewed'`).bind(t.actor, now, r2(subtotal), tax.name, tax.rate, now, m.id));
   await t.db.batch(st);
   await logEvent(t.db, { kind: 'status', actor: t.actor, title: `${m.number} approved at ${cad(subtotal)}`, body: changed.length ? `Rates set: ${changed.join('; ')}` : 'Rates as on the price book and work orders.', links: [['project', p.id]] } as any);
   return c.json({ ok: true, subtotal: r2(subtotal) });

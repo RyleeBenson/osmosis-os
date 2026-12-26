@@ -1,5 +1,4 @@
-// Whose AI answers for a company (Rylee, 2026-12-23: "bring your own key and you can create your own account on a free
-// version"). Three cases, kept in company_ai (migration 0095):
+// Whose AI answers for a company. Three cases, kept in company_ai (migration 0095):
 //   no row, or no key    Service Road's own AI, as it has always been
 //   a key                the company's own OpenAI or Anthropic account answers everything, and that account pays
 //   needs_key, no key    a free account before it adds one: no AI at all, and it says so

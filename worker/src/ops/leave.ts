@@ -350,7 +350,7 @@ export async function markLeaving(env: Env, companyId: string, on: string | null
   return on ? (await leavingList(env)).find(x => x.id === co.id) ?? null : null;
 }
 
-/** The owner deletes their own workspace (Settings, Plan and workspace; Rylee 2026-12-19). It closes at once: the plan is
+/** The owner deletes their own workspace. It closes at once: the plan is
  *  cancelled, nobody can open it, its pages and booking links stop, scheduled work stops, and invites lapse. Its records and
  *  files are removed for good by the removal above within the 30-day promise (the daily reminder below keeps that), and
  *  until then Service Road can bring it back (clear the leaving day on Plans admin). Owner only, name typed exactly. */

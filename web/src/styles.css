@@ -1,7 +1,7 @@
 /* OSMOSIS design system.
    One typeface (Inter), quiet neutrals, colour only where it means something.
    Spacing on a 4 px grid, three radii, one motion curve. Every surface that appears animates in. */
-/* v3 Carbon (Rylee, 2026-12-05): Paper is the default theme, Night an option (<html data-theme="night">). Values from
+/* v3 Carbon: Paper is the default theme, Night an option (<html data-theme="night">). Values from
    31-brand/tokens/sr-tokens.css v3.1 via 31-brand/tokens/OPS-V3-MAP.md. The Ops variable names stay. Gold is the accent;
    amber is only the warning signal; brand red is never a status. */
 :root, [data-theme="paper"] {
@@ -764,6 +764,7 @@ td.grp { background: var(--paper); font-size: 12.5px; padding: 7px 16px !importa
 .sign-sum > div b { text-align: right; font-weight: 600; }
 .sign-sum > div:last-child { border-bottom: 0; }
 .sign-sum .grand { background: var(--paper); font-size: 15px; font-weight: 650; }
+.tax-not { margin: 0; text-align: right; } .sign-sum .tax-not { padding: 8px 12px; text-align: left; }
 .sign-panel { width: 520px; }
 .tphotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
 .tphotos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-sm); border: 1px solid var(--rule); display: block; animation: fade var(--t) var(--ease) both; }

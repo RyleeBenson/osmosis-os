@@ -3,6 +3,7 @@
 // reply ("five people, all at the main shop") lost every name and work order. Here the file's values are read by column, kept apart
 // from the conversation notes, and the model may only add to them or change what the owner asked to change.
 import { autoMap, customerRows, headerAt, parseDate, typeFromText, yes } from './importer';
+import { bare as noSigns } from './currency.ts';
 import type { Sheet } from '../xlsx';
 
 export type ListPart = 'people' | 'units' | 'customers';
@@ -13,7 +14,7 @@ const clean = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const key = (v: unknown) => clean(v).toLowerCase();
 const bare = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export const blank = (v: unknown) => v == null || (Array.isArray(v) ? !v.length : clean(v) === '');
-const numeric = (s: string) => { const n = Number(s.replace(/[$,\s]/g, '')); return s.trim() && Number.isFinite(n) ? n : null; };
+const numeric = (s: string) => { const n = Number(noSigns(s)); return s.trim() && Number.isFinite(n) ? n : null; };
 
 /** Columns that never come across, whatever else is in the list: pay, banking, identity, health and who to call. */
 const PRIVATE = /\bsin\b|\bssn\b|social ins|social sec|bank|transit|\baccount\b|birth|\bdob\b|health|medical|emergency|next of kin|\bwage|salary|\bpay\b|payroll|\brate\b|home address|street|password|\bpin\b/i;

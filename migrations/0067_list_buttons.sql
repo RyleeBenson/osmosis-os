@@ -1,4 +1,4 @@
--- Buttons on a company's own lists (Rylee, 2026-12-16): a saved action with steps, e.g. Award makes one job and one draft
+-- Buttons on a company's own lists: a saved action with steps, e.g. Award makes one job and one draft
 -- purchase order from the bid. worker/src/ops/listbuttons.ts. A person presses, sees every step, and confirms once.
 ALTER TABLE custom_categories ADD COLUMN IF NOT EXISTS buttons TEXT NOT NULL DEFAULT '[]';
 CREATE TABLE IF NOT EXISTS list_button_runs (

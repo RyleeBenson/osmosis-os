@@ -1,16 +1,17 @@
 // Purchasing: purchase orders tied to projects, suppliers, what was received or used, rentals on and off rent, and
 // what needs a person (rentals out past their date, billable costs not on an approved master work order, drafts waiting).
 // Server: worker/src/ops/purchasing.ts.
+import { cash0, price } from '../../../worker/src/ops/currency';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { toast, toastErr, Skeleton, Link, useRoute } from '../ui';
-import { useMeta, can, dayLabel } from '../ops';
+import { useMeta, can, dayLabel, supTax } from '../ops';
 import { EditedMark } from '../history';
 import { Modal } from './Projects';
 import { PartsToOrder } from './PartsToOrder';
 
-const cad = (n: number | null | undefined) => n == null ? '—' : `$${Math.round(n).toLocaleString('en-CA')}`;
-const cad2 = (n: number | null | undefined) => n == null ? '—' : `$${n.toLocaleString('en-CA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const cad = (n: number | null | undefined) => n == null ? '—' : cash0(n);
+const cad2 = (n: number | null | undefined) => n == null ? '—' : price(n);
 const shortDay = (d: string) => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
 const TONE: Record<string, string> = { draft: '', approved: 'blue', issued: 'blue', closed: 'green', void: '' };
 const num = (v: any) => Number(String(v ?? '').replace(/[$,\s%]/g, ''));
@@ -209,7 +210,7 @@ function PoEmail({ po, m, st, onDone }: { po: any; m: any; st: any; onDone: () =
     <div className="field"><label htmlFor="pm-to">To</label><input id="pm-to" type="email" className="input" value={to} readOnly={!can} onChange={e => setTo(e.target.value)} placeholder="orders@supplier.ca" /></div>
     <div className="po-letter"><div className="small mute">{m.subject}</div><p>{m.hello}</p>
       {can ? <textarea className="input" aria-label="Your words above the order" rows={2} value={note} onChange={e => setNote(e.target.value)} /> : <p>{note}</p>}
-      <table><tbody>{m.rows.map((r: any, i: number) => <tr key={i}><td>{r.what}</td><td className="n">{r.qty}</td><td className="n hide-sm">{r.price}</td><td className="n">{r.total}</td></tr>)}<tr><td colSpan={2}><b>Total before GST</b></td><td className="hide-sm" /><td className="n"><b>{m.total}</b></td></tr></tbody></table>
+      <table><tbody>{m.rows.map((r: any, i: number) => <tr key={i}><td>{r.what}</td><td className="n">{r.qty}</td><td className="n hide-sm">{r.price}</td><td className="n">{r.total}</td></tr>)}<tr><td colSpan={2}><b>Total before {supTax()}</b></td><td className="hide-sm" /><td className="n"><b>{m.total}</b></td></tr></tbody></table>
       {m.needed_by && <p>Needed by {m.needed_by}.</p>}<p>Please put {po.number} on the invoice.</p><p>{m.from}</p></div>
     {can && <div className="row wrap" style={{ gap: 10 }}><button className="btn primary" disabled={busy || !to.trim() || !m.can} onClick={send}>{busy ? 'Sending…' : po.status === 'draft' ? 'Approve and email' : 'Email it'}</button><span className="small mute">{!m.can ? 'Email is not available here, so use Approve only.' : !to.trim() ? `Add ${po.supplier}’s email address first.` : 'Replies come to your own email.'}</span></div>}
   </div></div>;
@@ -243,7 +244,7 @@ function PoLineDialog({ po, l, cats, onClose, onDone }: { po: any; l: any; cats:
     <div className="field"><label htmlFor="pl-label">What it is</label><input id="pl-label" className="input" value={f.label ?? ''} onChange={set('label')} placeholder={rental ? 'Scissor lift, 19 ft' : 'Printer paper, case of 10'} /></div>
     <div className="two">
       <div className="field"><label htmlFor="pl-qty">Quantity</label><input id="pl-qty" className="input" inputMode="decimal" value={f.qty} onChange={set('qty')} /></div>
-      <div className="field"><label htmlFor="pl-cost">Cost per {rental ? 'day' : f.uom}</label><input id="pl-cost" className="input" inputMode="decimal" value={f.unit_cost} onChange={set('unit_cost')} placeholder="$0" /></div>
+      <div className="field"><label htmlFor="pl-cost">Cost per {rental ? 'day' : f.uom}</label><input id="pl-cost" className="input" inputMode="decimal" value={f.unit_cost} onChange={set('unit_cost')} placeholder={cash0(0)} /></div>
     </div>
     <div className="two">
       <div className="field"><label htmlFor="pl-from">{rental ? 'On rent from' : 'Needed'}</label><input id="pl-from" type="date" className="input" value={f.start_date} onChange={set('start_date')} /></div>

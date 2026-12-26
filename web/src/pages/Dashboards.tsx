@@ -1,5 +1,6 @@
 // Dashboards a person builds from widgets about the company's own vehicles, people and money. Each widget reads an API
 // that already checks the role on the server; the builder only offers widgets the server says you can add.
+import { cash0 } from '../../../worker/src/ops/currency';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, fmtInt, when } from '../api';
@@ -18,7 +19,7 @@ export function useEscape(onClose: () => void) {
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [onClose]);
 }
 
-// Plain labels (Rylee's review, finding 1b: "what does location and only this state even mean?").
+// Plain labels.
 const SETTING_LABEL: Record<string, string> = { yard: 'Which location', status: 'Show only' };
 const STATUS_CHOICES: Record<string, [string, string][]> = {
   fleet: [['', 'Everything'], ['on a job', 'On a job'], ['booked later', 'Booked later today'], ['free', 'Free'], ['in the shop', 'In the shop']],
@@ -265,7 +266,7 @@ function Builder({ dash, catalog: given, suggested, onCancel, onSave, onRemove, 
 }
 
 // ---------- widgets ----------
-// Every person, vehicle, job and customer a widget names opens its page (Rylee's review, finding 1a).
+// Every person, vehicle, job and customer a widget names opens its page.
 const JobLink = ({ j }: { j: { id?: string; number?: string } }) => j?.number ? (j.id ? <Link to={`/jobs/${j.id}`}>{j.number}</Link> : <>{j.number}</>) : null;
 const CustLink = ({ id, name }: { id?: string; name?: string }) => name ? (id ? <Link to={`/customers/${id}`}>{name}</Link> : <>{name}</>) : null;
 const Crew = ({ list }: { list: { id?: string; name: string }[] }) => list.length ? <>{list.map((c, i) => <span key={c.id ?? i}>{i ? ', ' : ''}{c.id ? <Link to={`/people/${c.id}`}>{c.name}</Link> : c.name}</span>)}</> : <span className="faint">None</span>;
@@ -371,10 +372,10 @@ function SafetyW() {
 function RevenueW() {
   const { data, err } = useData<any>('/api/ops/finance/summary'); if (err) return <Msg>{err}</Msg>; if (!data) return <Msg>Loading</Msg>;
   const late = (data.ar?.aging ?? []).filter((a: any) => a.key !== 'current').reduce((n: number, a: any) => n + a.amount, 0);
-  return <div className="dash-kpis"><div><div className="eyebrow">Revenue, {data.range.label.toLowerCase()}</div><b>${fmtInt(data.revenue.total)}</b></div><div><div className="eyebrow">Owed to us</div><b>${fmtInt(data.ar.total)}</b></div><div><div className="eyebrow">Past due</div><b>${fmtInt(late)}</b></div></div>;
+  return <div className="dash-kpis"><div><div className="eyebrow">Revenue, {data.range.label.toLowerCase()}</div><b>{cash0(data.revenue.total)}</b></div><div><div className="eyebrow">Owed to us</div><b>{cash0(data.ar.total)}</b></div><div><div className="eyebrow">Past due</div><b>{cash0(late)}</b></div></div>;
 }
 
-// Every edit keeps the earlier version (Rylee, 2026-12-07): this dashboard's older layouts and the person's removed
+// Every edit keeps the earlier version: this dashboard's older layouts and the person's removed
 // dashboards, each with Restore. Only the person's own dashboards; restoring keeps the layout it replaces.
 function DashHistory({ cur, bump, onRestored }: { cur: string; bump: string; onRestored: (id: string) => void }) {
   const [vs, setVs] = useState<any[]>([]); const [open, setOpen] = useState(false);

@@ -3,11 +3,12 @@
 // the job carries the scope, day, hours and vehicles, and quoted rates that differ from the price book become that
 // customer's rates, so the work orders price the way the quote did. A prospect becomes a customer on that click.
 // Options to switch between, signing and what follows it: quotesign.ts (2026-12-16).
+import { flat, amountsIn, cur } from './currency';
 import { dollars } from './deposits';
 import { Hono, type Context } from 'hono';
 import { keepVersion } from './versions';
 import type { Env, User } from '../env';
-import { need, can, DEFAULT_SETTINGS, type Tenant } from './tenant';
+import { need, can, DEFAULT_SETTINGS, openCompany, type Tenant } from './tenant';
 import { localToday } from './sample';
 import { logEvent } from './timeline';
 import { priceList } from './tickets';
@@ -20,8 +21,9 @@ import { sendEmail, shell, esc } from '../email';
 import { pushToUser } from '../push';
 import { publicOrigin } from './calendar';
 import { realInbox } from './reports';
-import { companyDb } from '../db/companies';
 import { typed, words } from '../asktext';
+import { GST5, inclTax, taxLabel, taxOf, depositOk, whyNoDeposit, sameTax, TAX_NOT_IN, type Tax } from './tax';
+import { companyTax } from './companytax';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const quotes = new Hono<Ctx>();
@@ -56,9 +58,9 @@ const lineRows = (db: D1Database, quoteId: string, lines: Line[], stamp: string)
     ...lines.map((l, i) => db.prepare(`INSERT INTO quote_lines (id,quote_id,price_item_id,code,label,kind,uom,qty,rate,amount,book_rate,sort) SELECT CAST(? AS TEXT),CAST(? AS TEXT),CAST(? AS TEXT),CAST(? AS TEXT),CAST(? AS TEXT),CAST(? AS TEXT),CAST(? AS TEXT),CAST(? AS DOUBLE PRECISION),CAST(? AS DOUBLE PRECISION),CAST(? AS DOUBLE PRECISION),CAST(? AS DOUBLE PRECISION),CAST(? AS INTEGER) WHERE ${mine}`).bind(nid('ql'), quoteId, l.price_item_id, l.code, l.label, l.kind, l.uom, l.qty, l.rate, l.amount, l.book_rate, i, quoteId, stamp))]; };
 /** One save for everything the quote says, and only while it is still the version this was built from and not yet answered. A
  *  signature and an edit at the same moment: whichever lands first stands, and the other is told. */
-async function save(db: D1Database, q: { id: string; updated_at: string }, set: Record<string, unknown>, what: { lines?: Line[]; options?: QuoteOption[] }) {
+async function save(db: D1Database, q: { id: string; updated_at: string }, set: Record<string, unknown>, what: { lines?: Line[]; options?: QuoteOption[] }, tax: Tax) {
   const on = what.options?.length ? standing(what.options, '')! : null, lines = on ? on.lines : what.lines, stamp = stampNow();
-  const v = { ...set, ...(what.options ? { options: JSON.stringify(what.options) } : {}), ...(on ? { needs: JSON.stringify(on.needs), hours: on.hours, days: on.days } : {}), ...(lines ? totalsOf(lines) : {}), updated_at: stamp };
+  const v = { ...set, ...(what.options ? { options: JSON.stringify(what.options) } : {}), ...(on ? { needs: JSON.stringify(on.needs), hours: on.hours, days: on.days } : {}), ...(lines ? totalsOf(lines, tax) : {}), updated_at: stamp };
   const r = await db.batch([db.prepare(`UPDATE quotes SET ${Object.keys(v).map(k => `${k}=?`).join(', ')} WHERE id=? AND updated_at=? AND status IN ('draft','sent')`).bind(...Object.values(v), q.id, q.updated_at), ...(lines ? lineRows(db, q.id, lines, stamp) : [])]);
   if (!r[0].meta.changes) throw Object.assign(new Error('Someone changed or answered this quote just now. Reload to see it, then make your change.'), { status: 409 });
   return stamp;
@@ -66,8 +68,8 @@ async function save(db: D1Database, q: { id: string; updated_at: string }, set: 
 const shut = (l: any) => ({ label: l.label, qty: l.qty, uom: l.uom, rate: l.rate, amount: l.amount });
 /** What the customer's page gets, built field by field. `seal` is the fingerprint of what they are agreeing to. */
 async function publicView(q: any, today: string) {
-  const v = { number: q.number, title: q.title, scope: q.scope, customer: q.customer, site: q.site, lsd: q.lsd, est_date: q.est_date, valid_until: q.valid_until, status: shown(q, today), status_label: QUOTE_STATUS[shown(q, today)], days: q.days, hours: q.hours, lines: q.lines.map(shut), subtotal: q.subtotal, gst: q.gst, total: q.total,
-    options: (q.options as QuoteOption[]).map(o => ({ id: o.id, name: o.name, blurb: o.blurb, best: o.best, days: o.days, hours: o.hours, lines: o.lines.map(shut), ...totalsOf(o.lines) })), chosen: q.chosen || '', deposit_pct: q.on_sign.deposit_pct,
+  const tax = taxOf(q), v = { number: q.number, title: q.title, scope: q.scope, customer: q.customer, site: q.site, lsd: q.lsd, est_date: q.est_date, valid_until: q.valid_until, status: shown(q, today), status_label: QUOTE_STATUS[shown(q, today)], days: q.days, hours: q.hours, lines: q.lines.map(shut), subtotal: q.subtotal, gst: q.gst, total: q.total,
+    options: (q.options as QuoteOption[]).map(o => ({ id: o.id, name: o.name, blurb: o.blurb, best: o.best, days: o.days, hours: o.hours, lines: o.lines.map(shut), ...totalsOf(o.lines, tax) })), chosen: q.chosen || '', deposit_pct: depositOk(tax) ? q.on_sign.deposit_pct : 0, tax,
     accepted_name: q.accepted_name, accepted_at: q.accepted_at, po: q.po, signature: q.status === 'accepted' ? q.signature || '' : '', record: q.signed?.hash ?? '' };
   return { ...v, seal: (await sealOf(v)).hash };
 }
@@ -97,10 +99,13 @@ quotes.get('/:id', async c => {
   const book = await priceList(t.db, q.customer_id ?? '');
   const sites = q.customer_id ? (await t.db.prepare('SELECT id, name, lsd FROM sites WHERE customer_id=? ORDER BY name').bind(q.customer_id).all<any>()).results : [];
   const contacts = (await t.db.prepare(`SELECT id, name, role, email FROM contacts WHERE ${q.customer_id ? 'customer_id=?' : 'opportunity_id=?'} ORDER BY name`).bind(q.customer_id ?? q.opportunity_id ?? '').all<any>()).results;
-  return c.json({ ...q, status: shown(q, today), status_label: QUOTE_STATUS[shown(q, today)], link: q.approval_token ? `${publicOrigin(c.req.url)}/q/${encodeURIComponent(q.approval_token)}` : null, book, sites, contacts, today, approval_token: undefined, looks: await looks(t.db, q), signs: { usual: signDefault(t), may: { job: can(t.role, 'jobs.write'), hold: can(t.role, 'book'), deposit_pct: can(t.role, 'billing') } },
+  const tax = taxOf(q), now = ['draft', 'sent'].includes(q.status) ? await companyTax(t) : null;
+  return c.json({ ...q, tax, no_deposit: depositOk(tax) ? '' : whyNoDeposit(tax),
+    // The company charges something else now, so whoever edits this quote can move it over.
+    tax_now: now && now.rate != null && !sameTax(now, tax) ? { name: now.name, rate: now.rate } : null, status: shown(q, today), status_label: QUOTE_STATUS[shown(q, today)], link: q.approval_token ? `${publicOrigin(c.req.url)}/q/${encodeURIComponent(q.approval_token)}` : null, book, sites, contacts, today, approval_token: undefined, looks: await looks(t.db, q), signs: { usual: signDefault(t), may: { job: can(t.role, 'jobs.write'), hold: can(t.role, 'book'), deposit_pct: can(t.role, 'billing') } },
     deposit: (await t.db.prepare(`SELECT id, number, status, total FROM invoices WHERE quote_id=? AND kind='deposit' AND status<>'void'`).bind(q.id).first<any>()) ?? null,
     // Pay is for the owner and office, so nobody else gets what the work costs us.
-    costs: can(t.role, 'payroll') ? await costOf(t, q.options.length ? q.options.map((o: QuoteOption) => ({ ...o, subtotal: totalsOf(o.lines).subtotal })) : [{ id: '', needs: q.needs, hours: q.hours, days: q.days, subtotal: q.subtotal }]) : null });
+    costs: can(t.role, 'payroll') ? await costOf(t, q.options.length ? q.options.map((o: QuoteOption) => ({ ...o, subtotal: totalsOf(o.lines, taxOf(q)).subtotal })) : [{ id: '', needs: q.needs, hours: q.hours, days: q.days, subtotal: q.subtotal }]) : null });
 });
 const looks = async (db: D1Database, q: any) => lookAt((await db.prepare('SELECT option_id, seconds, first_at, last_at FROM quote_views WHERE quote_id=?').bind(q.id).all<any>()).results, q.options, q.status === 'sent');
 /** The quote page asks this while it is open, to show what the customer has on screen. */
@@ -116,16 +121,16 @@ quotes.post('/', async c => {
   if (!customer && !opp) throw new Error('Pick the customer or deal.');
   if (Array.isArray(b.needs)) b.needs = await checkNeeds(db, b.needs);
   const options = await cleanOptions(db, b.options), usual = signDefault(t), onSign = b.on_sign ? checkOnSign(t, tidyOnSign(b.on_sign), usual) : usual;
-  const id = nid('qt'); const number = await nextQuoteNumber(db); const now = nowIso();
-  await db.prepare(`INSERT INTO quotes (id,number,customer_id,opportunity_id,site_id,contact_id,title,scope,est_date,hours,days,needs,valid_until,status,notes,on_sign,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?)`)
-    .bind(id, number, customer, opp, b.site_id || null, b.contact_id || null, str(b.title, 160) || 'Quote', words(b.scope), DAY.test(b.est_date ?? '') ? b.est_date : '', hoursOf(b.hours), daysOf(b.days), JSON.stringify(Array.isArray(b.needs) ? b.needs : []), DAY.test(b.valid_until ?? '') ? b.valid_until : addDays(today, 30), words(b.notes), JSON.stringify(onSign), t.actor, now, now).run();
+  const tax = await companyTax(t), id = nid('qt'); const number = await nextQuoteNumber(db); const now = nowIso();
+  await db.prepare(`INSERT INTO quotes (id,number,customer_id,opportunity_id,site_id,contact_id,title,scope,est_date,hours,days,needs,valid_until,status,notes,on_sign,created_by,created_at,updated_at,tax_name,tax_rate) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?)`)
+    .bind(id, number, customer, opp, b.site_id || null, b.contact_id || null, str(b.title, 160) || 'Quote', words(b.scope), DAY.test(b.est_date ?? '') ? b.est_date : '', hoursOf(b.hours), daysOf(b.days), JSON.stringify(Array.isArray(b.needs) ? b.needs : []), DAY.test(b.valid_until ?? '') ? b.valid_until : addDays(today, 30), words(b.notes), JSON.stringify(onSign), t.actor, now, now, tax.name, tax.rate).run();
   // Start with the main equipment line(s) from the price book when the vehicles are known.
   let lines = Array.isArray(b.lines) ? b.lines : [];
   if (!lines.length && Array.isArray(b.needs) && b.needs.length) {
     const book = await priceList(db, customer ?? '');
     for (const n of b.needs) { const p = book.find((x: any) => x.kind === 'equipment' && x.unit_type === n.type && x.uom === 'hr'); if (p) lines.push({ price_item_id: p.id, code: p.code, label: p.label, kind: p.kind, uom: p.uom, qty: (num(n.qty) || 1) * hoursOf(b.hours) * daysOf(b.days), rate: p.rate, book_rate: p.rate }); }
   }
-  await save(db, { id, updated_at: now }, {}, options.length ? { options } : { lines: cleanLines(lines) });
+  await save(db, { id, updated_at: now }, {}, options.length ? { options } : { lines: cleanLines(lines) }, tax);
   await logEvent(db, { kind: 'quote', actor: t.actor, title: `Quote ${number} started: ${str(b.title, 160)}`, links: customer ? [['customer', customer]] : [] });
   return c.json({ id, number });
 });
@@ -140,9 +145,11 @@ quotes.patch('/:id', async c => {
   if (Array.isArray(b.lines) && (options ?? q.options).length) throw new Error('This quote has options. Change the lines on the option.');
   const onSign = b.on_sign ? checkOnSign(t, tidyOnSign(b.on_sign), q.on_sign) : q.on_sign;
   const v = { title: 'title' in b ? str(b.title, 160) || q.title : q.title, scope: 'scope' in b ? words(b.scope) : q.scope, est_date: DAY.test(b.est_date ?? '') ? b.est_date : 'est_date' in b ? '' : q.est_date, hours: 'hours' in b ? hoursOf(b.hours) : q.hours, days: 'days' in b ? daysOf(b.days) : q.days, needs: JSON.stringify(Array.isArray(b.needs) ? await checkNeeds(db, b.needs, 10, q.needs) : q.needs), valid_until: DAY.test(b.valid_until ?? '') ? b.valid_until : q.valid_until, site_id: 'site_id' in b ? b.site_id || null : q.site_id, contact_id: 'contact_id' in b ? b.contact_id || null : q.contact_id, notes: 'notes' in b ? words(b.notes) : q.notes };
+  // A quote keeps the tax it was made with. Whoever edits it can move it to the one the company charges now.
+  const tax = b.tax === 'current' ? await companyTax(t) : taxOf(q), restate = b.tax === 'current' && !options && !Array.isArray(b.lines);
   await keepVersion(db, 'quotes', q.id, 'edit', t.actor, '', { quote_lines: (await db.prepare('SELECT * FROM quote_lines WHERE quote_id=? ORDER BY sort').bind(q.id).all<any>()).results });
   // Back to one price (an empty list of options) keeps the lines of the option it stood for, unless new ones came with it.
-  const at = await save(db, q, { ...v, on_sign: JSON.stringify(onSign) }, options ? options.length ? { options } : { options, lines: Array.isArray(b.lines) ? cleanLines(b.lines) : cleanLines(q.lines) } : Array.isArray(b.lines) ? { lines: cleanLines(b.lines) } : {});
+  const at = await save(db, q, { ...v, on_sign: JSON.stringify(onSign), tax_name: tax.name, tax_rate: tax.rate }, options ? options.length ? { options } : { options, lines: Array.isArray(b.lines) ? cleanLines(b.lines) : cleanLines(q.lines) } : Array.isArray(b.lines) ? { lines: cleanLines(b.lines) } : restate ? q.options.length ? { options: q.options } : { lines: cleanLines(q.lines) } : {}, tax);
   return c.json({ ok: true, updated_at: at });
 });
 /** Send to the contact: a private link by email (and in the portal for customers). Reserved/test addresses get the link to copy instead. */
@@ -151,7 +158,7 @@ quotes.post('/:id/send', async c => {
   const q = await full(db, c.req.param('id')); if (!q) throw new Error('Quote not found');
   if (!['draft', 'sent'].includes(q.status)) throw new Error(`This quote is ${QUOTE_STATUS[q.status].toLowerCase()}.`);
   if (!q.lines.length || q.total <= 0) throw new Error('Add at least one priced line first.');
-  const bare = (q.options as QuoteOption[]).find(o => totalsOf(o.lines).total <= 0); if (bare) throw new Error(`The ${bare.name} option has no price yet.`);
+  const tax = taxOf(q), incl = inclTax(tax), inclEnd = incl && ` ${incl}`, bare = (q.options as QuoteOption[]).find(o => totalsOf(o.lines, tax).total <= 0); if (bare) throw new Error(`The ${bare.name} option has no price yet.`);
   // link_only: opened for the customer, and whoever sends it does that themselves (a text, their own email).
   const b = await c.req.json<{ to?: string; link_only?: boolean }>().catch(() => ({} as any));
   const to = b.link_only ? '' : str(b.to || q.contact_email, 254).toLowerCase();
@@ -162,14 +169,14 @@ quotes.post('/:id/send', async c => {
   const link = `${publicOrigin(c.req.url)}/q/${encodeURIComponent(token)}`;
   let emailed = false;
   if (to && realInbox(to) && !t.viewing) {
-    const opts = (q.options as QuoteOption[]).map(o => ({ ...o, ...totalsOf(o.lines) }));
-    const rows = opts.length ? opts.map(o => `<tr><td style="padding:6px 0"><b>${esc(o.name)}</b>${o.best ? ' (suggested)' : ''}${o.blurb ? `<div style="color:#5D6589">${esc(o.blurb)}</div>` : ''}</td><td></td><td style="padding:6px 0;text-align:right;vertical-align:top">${dollars(o.total)}</td></tr>`).join('') : q.lines.map((l: any) => `<tr><td style="padding:4px 0">${esc(l.label)}</td><td style="padding:4px 8px;color:#5D6589">${l.qty} ${esc(l.uom)} × $${l.rate.toFixed(2)}</td><td style="padding:4px 0;text-align:right">$${l.amount.toFixed(2)}</td></tr>`).join('');
-    await sendEmail(c.env, [to], `Quote ${q.number} from ${t.company.name}: ${q.title}`, shell(`Quote ${q.number}`, `<p style="margin:0 0 10px"><b>${esc(q.title)}</b>${q.site ? ` · ${esc(q.site)}${q.lsd ? ` (${esc(q.lsd)})` : ''}` : ''}</p>${q.scope ? `<p style="white-space:pre-wrap;margin:0 0 12px">${esc(q.scope)}</p>` : ''}<table width="100%" style="font-size:14px">${rows}${opts.length ? '<tr><td colspan="3" style="padding-top:8px;color:#5D6589">Prices include GST. Compare them line by line on the link.</td></tr>' : `<tr><td colspan="2" style="padding-top:8px">GST 5%</td><td style="text-align:right;padding-top:8px">$${q.gst.toFixed(2)}</td></tr><tr><td colspan="2"><b>Total</b></td><td style="text-align:right"><b>${dollars(q.total)}</b></td></tr>`}</table><p style="margin:16px 0"><a href="${link}" style="background:#17171a;color:#fff;padding:10px 16px;border-radius:7px;text-decoration:none">${opts.length ? 'Compare and sign' : 'Review and sign'}</a></p><p style="font-size:12px;color:#5D6589">Valid until ${esc(q.valid_until)}.</p>`), `Quote ${q.number}: ${q.title}\n${opts.length ? opts.map(o => `${o.name}: ${dollars(o.total)} incl. GST`).join('\n') : `Total ${dollars(q.total)} incl. GST`}\nReview and sign: ${link}\nValid until ${q.valid_until}`);
+    const opts = (q.options as QuoteOption[]).map(o => ({ ...o, ...totalsOf(o.lines, tax) }));
+    const rows = opts.length ? opts.map(o => `<tr><td style="padding:6px 0"><b>${esc(o.name)}</b>${o.best ? ' (suggested)' : ''}${o.blurb ? `<div style="color:#5D6589">${esc(o.blurb)}</div>` : ''}</td><td></td><td style="padding:6px 0;text-align:right;vertical-align:top">${dollars(o.total)}</td></tr>`).join('') : q.lines.map((l: any) => `<tr><td style="padding:4px 0">${esc(l.label)}</td><td style="padding:4px 8px;color:#5D6589">${l.qty} ${esc(l.uom)} × ${flat(l.rate)}</td><td style="padding:4px 0;text-align:right">${flat(l.amount)}</td></tr>`).join('');
+    await sendEmail(c.env, [to], `Quote ${q.number} from ${t.company.name}: ${q.title}`, shell(`Quote ${q.number}`, `<p style="margin:0 0 10px"><b>${esc(q.title)}</b>${q.site ? ` · ${esc(q.site)}${q.lsd ? ` (${esc(q.lsd)})` : ''}` : ''}</p>${q.scope ? `<p style="white-space:pre-wrap;margin:0 0 12px">${esc(q.scope)}</p>` : ''}<table width="100%" style="font-size:14px">${rows}${opts.length ? `<tr><td colspan="3" style="padding-top:8px;color:#5D6589">${tax.rate ? `Prices include ${esc(tax.name)}. ` : tax.rate == null ? `${TAX_NOT_IN} ` : ''}Compare them line by line on the link.</td></tr>` : `${tax.rate ? `<tr><td colspan="2" style="padding-top:8px">${esc(taxLabel(tax))}</td><td style="text-align:right;padding-top:8px">${flat(q.gst)}</td></tr>` : ''}<tr><td colspan="2"><b>Total</b></td><td style="text-align:right"><b>${dollars(q.total)}</b></td></tr>${tax.rate == null ? `<tr><td colspan="3" style="color:#5D6589">${TAX_NOT_IN}</td></tr>` : ''}`}</table><p style="margin:16px 0"><a href="${link}" style="background:#17171a;color:#fff;padding:10px 16px;border-radius:7px;text-decoration:none">${opts.length ? 'Compare and sign' : 'Review and sign'}</a></p><p style="font-size:12px;color:#5D6589">Valid until ${esc(q.valid_until)}.${amountsIn() && ` ${amountsIn()}`}</p>`), `Quote ${q.number}: ${q.title}\n${opts.length ? opts.map(o => `${o.name}: ${dollars(o.total)}${inclEnd}`).join('\n') : `Total ${dollars(q.total)}${inclEnd}`}${amountsIn() && `\n${amountsIn()}`}\nReview and sign: ${link}\nValid until ${q.valid_until}`);
     emailed = true;
   }
   if (q.opportunity_id) await db.prepare(`UPDATE opportunities SET stage=CASE WHEN stage IN ('prospect','contacted','meeting') THEN 'quoted' ELSE stage END, value=COALESCE(value, ?), updated_at=? WHERE id=?`).bind(q.subtotal, nowIso(), q.opportunity_id).run();
-  await db.prepare(`INSERT INTO sales_activities (id,opportunity_id,customer_id,kind,at,summary,outcome,"by",sample,contact_id,message_id,auto) VALUES (?,?,?,'quote',?,?,?,?,0,?,NULL,0)`).bind(nid('sa'), q.opportunity_id, q.customer_id, nowIso(), `Quote ${q.number} sent: ${q.title} (${dollars(q.total)} incl. GST)`, emailed ? `Emailed to ${to}` : 'Link ready to share', t.actor, q.contact_id).run();
-  await logEvent(db, { kind: 'quote', actor: t.actor, title: to ? `Quote ${q.number} sent to ${to}` : `Quote ${q.number} opened for the customer, link to share`, body: `${dollars(q.total)} incl. GST · valid until ${q.valid_until}`, links: q.customer_id ? [['customer', q.customer_id]] : [] });
+  await db.prepare(`INSERT INTO sales_activities (id,opportunity_id,customer_id,kind,at,summary,outcome,"by",sample,contact_id,message_id,auto) VALUES (?,?,?,'quote',?,?,?,?,0,?,NULL,0)`).bind(nid('sa'), q.opportunity_id, q.customer_id, nowIso(), `Quote ${q.number} sent: ${q.title} (${dollars(q.total)}${inclEnd})`, emailed ? `Emailed to ${to}` : 'Link ready to share', t.actor, q.contact_id).run();
+  await logEvent(db, { kind: 'quote', actor: t.actor, title: to ? `Quote ${q.number} sent to ${to}` : `Quote ${q.number} opened for the customer, link to share`, body: `${dollars(q.total)}${inclEnd} · valid until ${q.valid_until}`, links: q.customer_id ? [['customer', q.customer_id]] : [] });
   return c.json({ ok: true, link, emailed, to });
 });
 quotes.post('/:id/status', async c => {
@@ -195,7 +202,7 @@ async function accept(db: D1Database, q: any, y: Yes) {
   if (y.via !== 'office' && (y.seal || options.length) && y.seal !== hash) throw changed();
   if (options.length && !pick) throw new Error(`Pick one of the options: ${options.map(o => o.name).join(', ')}.`);
   if (y.seal && !y.agree) throw new Error('Tick the box to say you accept this quote.');
-  const at = nowIso(), stamp = stampNow(), x = totalsOf(pick ? pick.lines : q.lines), by = { name: y.name, at, via: y.via, sent_to: q.sent_to, option: pick ? { id: pick.id, name: pick.name } : null, drawn: !!sig };
+  const at = nowIso(), stamp = stampNow(), tax = taxOf(q), x = totalsOf(pick ? pick.lines : q.lines, tax), by = { name: y.name, at, via: y.via, sent_to: q.sent_to, option: pick ? { id: pick.id, name: pick.name } : null, drawn: !!sig };
   const signed = JSON.stringify({ by, terms, hash: await sha256(JSON.stringify({ by, terms, signature: sig })) });
   const r = await db.prepare(`UPDATE quotes SET status='accepted', chosen=?, needs=?, hours=?, days=?, subtotal=?, gst=?, total=?, accepted_name=?, signature=?, accepted_at=?, accepted_via=?, po=?, signed=?, updated_at=? WHERE id=? AND status='sent' AND updated_at=?`)
     .bind(pick?.id ?? '', JSON.stringify(pick?.needs ?? q.needs), pick?.hours ?? q.hours, pick?.days ?? q.days, x.subtotal, x.gst, x.total, y.name, sig, at, y.via, str(y.po, 60), signed, stamp, q.id, q.updated_at).run();
@@ -204,7 +211,7 @@ async function accept(db: D1Database, q: any, y: Yes) {
   if (q.opportunity_id) await db.prepare(`UPDATE opportunities SET stage='won', closed_at=?, updated_at=? WHERE id=? AND stage<>'won'`).bind(at, at, q.opportunity_id).run();
   const what = pick ? `, ${pick.name} option` : '';
   await db.prepare(`INSERT INTO sales_activities (id,opportunity_id,customer_id,kind,at,summary,outcome,"by",sample,contact_id,message_id,auto) VALUES (?,?,?,'quote',?,?,?,?,0,?,NULL,1)`).bind(nid('sa'), q.opportunity_id, q.customer_id, at, `Quote ${q.number} accepted by ${y.name}${what}`, y.via === 'email' ? 'Signed from the link' : y.via === 'portal' ? 'Accepted in the portal' : 'Recorded by the office', y.actor, q.contact_id).run();
-  await logEvent(db, { kind: 'quote', actor: y.actor, title: `Quote ${q.number} accepted by ${y.name}${what}`, body: `${dollars(x.total)} incl. GST${y.po ? ` · PO ${str(y.po, 60)}` : ''}`, links: q.customer_id ? [['customer', q.customer_id]] : [] });
+  await logEvent(db, { kind: 'quote', actor: y.actor, title: `Quote ${q.number} accepted by ${y.name}${what}`, body: `${dollars(x.total)}${inclTax(tax) && ` ${inclTax(tax)}`}${y.po ? ` · PO ${str(y.po, 60)}` : ''}`, links: q.customer_id ? [['customer', q.customer_id]] : [] });
   return (await full(db, q.id))!;
 }
 async function decline(db: D1Database, q: any, reason: string, actor: string) {
@@ -252,8 +259,7 @@ portalQuotes.post('/:id/accept', async c => {
 async function byToken(env: Env, token: string) {
   const [companyId] = token.split('~');
   if (!companyId || token.length < 30) throw Object.assign(new Error('This link isn’t valid.'), { status: 404 });
-  const co = await env.DB.prepare('SELECT id, name, timezone, db_binding, settings FROM companies WHERE id=?').bind(companyId).first<any>();
-  const db: D1Database | undefined = co ? companyDb(env, co.db_binding) : undefined;
+  const x = await openCompany(env, companyId), co: any = x?.co, db = x?.db;
   if (!db) throw Object.assign(new Error('This link isn’t valid.'), { status: 404 });
   const row = await db.prepare('SELECT id FROM quotes WHERE approval_token=?').bind(token).first<any>();
   if (!row) throw Object.assign(new Error('This quote link has expired or was replaced.'), { status: 404 });
@@ -269,7 +275,7 @@ async function tell(env: Env, db: D1Database, companyId: string, what: string, q
   }
 }
 quoteLink.onError((e, c) => c.json({ error: e.message, code: (e as any).code }, ((e as any).status ?? 400) as any));
-quoteLink.get('/:token', async c => { const { co, q } = await byToken(c.env, c.req.param('token')); return c.json({ company: co.name, quote: await publicView(q, localToday(co.timezone)) }); });
+quoteLink.get('/:token', async c => { const { co, q } = await byToken(c.env, c.req.param('token')); return c.json({ company: co.name, currency: cur(), quote: await publicView(q, localToday(co.timezone)) }); });
 /** The open page says what is on screen: which option, and for how long. No cookie, no network address, nothing about who it is. */
 quoteLink.post('/:token/look', async c => {
   const { db, co, q } = await byToken(c.env, c.req.param('token')), b = await c.req.json<{ visit?: string; option?: string; seconds?: Record<string, number> }>().catch(() => ({} as any));
@@ -332,7 +338,7 @@ export async function seedSampleQuotes(t: Tenant) {
     await db.prepare(`INSERT INTO quotes (id,number,customer_id,opportunity_id,site_id,contact_id,title,scope,est_date,hours,needs,valid_until,status,approval_token,sent_to,sent_at,accepted_name,accepted_at,accepted_via,po,sample,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,'Sam (sales)',?,?)`)
       .bind(id, number, cust?.id ?? null, oppId, cust ? await site(cust.id) : null, ct?.id ?? null, title, scope, addDays(today, 6), hours, JSON.stringify(needs), addDays(today, 30 - age), status, status === 'draft' ? null : `${t.company.id}~${crypto.randomUUID().replace(/-/g, '')}`, status === 'draft' ? '' : ct?.email ?? 'procurement@prospect.example', status === 'draft' ? '' : created, status === 'accepted' ? 'Priya Natarajan' : '', status === 'accepted' ? addDays(today, -1) + 'T18:20:00.000Z' : '', status === 'accepted' ? 'email' : '', status === 'accepted' ? 'PO-77310' : '', created, created).run();
     const book = await priceList(db, cust?.id ?? '');
-    const made = cleanLines(lines.map(([code, qty]) => { const p = book.find((x: any) => x.code === code); return { price_item_id: p?.id, code, label: p?.label ?? code, kind: p?.kind, uom: p?.uom, qty, rate: code === main && status === 'accepted' ? (p?.rate ?? 0) - 10 : p?.rate ?? 0, book_rate: p?.rate }; })), stamp = (await db.prepare('SELECT updated_at u FROM quotes WHERE id=?').bind(id).first<{ u: string }>())!.u, x = totalsOf(made);
+    const made = cleanLines(lines.map(([code, qty]) => { const p = book.find((x: any) => x.code === code); return { price_item_id: p?.id, code, label: p?.label ?? code, kind: p?.kind, uom: p?.uom, qty, rate: code === main && status === 'accepted' ? (p?.rate ?? 0) - 10 : p?.rate ?? 0, book_rate: p?.rate }; })), stamp = (await db.prepare('SELECT updated_at u FROM quotes WHERE id=?').bind(id).first<{ u: string }>())!.u, x = totalsOf(made, GST5);   // the sample's rows are GST 5%, the column's own default
     await db.batch([...lineRows(db, id, made, stamp), db.prepare('UPDATE quotes SET subtotal=?, gst=?, total=? WHERE id=?').bind(x.subtotal, x.gst, x.total, id)]);
   };
   await mk(pick('Bluestem'), null, 'Truck scale calibration, Brantford and Woodstock', 'Annual calibration of both elevator truck scales with 20,000 kg of test weights. As-found and as-left readings, adjustment if needed, certificate for each scale.', [{ type: 'scaletruck', qty: 1 }], 8, [['SCALETRUCK', 16], ['TECH2', 16], ['KM', 480], ['CERT', 2]], 'sent', 2);
@@ -344,8 +350,8 @@ export async function seedSampleQuotes(t: Tenant) {
     { name: 'Good', blurb: 'Find the fault and recalibrate. If a load cell has failed you will need another visit.', hours: 6, days: 1, needs: [{ type: 'scaletruck', qty: 1 }], lines: [at('SCALETRUCK', 6), at('KM', 60), at('CERT', 1)] },
     { name: 'Better', blurb: 'Replace the failed load cell, corner-test and recalibrate in one visit.', best: true, hours: 8, days: 1, needs: [{ type: 'scaletruck', qty: 1 }], lines: [at('SCALETRUCK', 8), at('TECH2', 8), at('LOADCELL', 1), at('KM', 60), at('CERT', 1)] },
     { name: 'Best', blurb: 'Replace all four load cells and recalibrate, so the scale starts fresh.', hours: 12, days: 1, needs: [{ type: 'scaletruck', qty: 1 }], lines: [at('SCALETRUCK', 12), at('TECH2', 12), at('LOADCELL', 4), at('KM', 60), at('CERT', 1)] }]).catch(() => [] as QuoteOption[]);
-  if (options.length && options.every(o => totalsOf(o.lines).total > 0)) {
-    const id = 'qt-sopt', now = nowIso(), ct = await contact(two.id), on = standing(options, '')!, x = totalsOf(on.lines);
+  if (options.length && options.every(o => totalsOf(o.lines, GST5).total > 0)) {
+    const id = 'qt-sopt', now = nowIso(), ct = await contact(two.id), on = standing(options, '')!, x = totalsOf(on.lines, GST5);
     await db.prepare(`INSERT INTO quotes (id,number,customer_id,site_id,contact_id,title,scope,est_date,hours,days,needs,options,on_sign,subtotal,gst,total,valid_until,status,approval_token,sent_to,sent_at,sample,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'sent',?,?,?,1,'Sam (sales)',?,?)`)
       .bind(id, await nextQuoteNumber(db), two.id, await site(two.id), ct?.id ?? null, 'Scale house truck scale, repair options', 'The truck scale reads heavy. Pick how far you want us to go; every option ends with a calibration certificate.', addDays(today, 9), on.hours, on.days, JSON.stringify(on.needs), JSON.stringify(options), JSON.stringify({ job: true, hold: true, deposit_pct: 25 }), x.subtotal, x.gst, x.total, addDays(today, 28), `${t.company.id}~${crypto.randomUUID().replace(/-/g, '')}`, ct?.email ?? '', now, now, now).run();
     await db.batch(lineRows(db, id, on.lines, now));

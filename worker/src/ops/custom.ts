@@ -13,6 +13,7 @@
 // - Customers never reach these routes (routes.ts refuses them). Messages between people (space.ts) are not covered by
 //   any of this: "visible upward" is about work records, never anyone's private messages.
 // A view shows only what each viewer's own role can open: its data comes from the viewer's own API calls.
+import { bare, roundRate, currencySays } from './currency';
 import { Hono } from 'hono';
 import { PLAIN, ownWords, isOilfield, lineFor, relabel, vocab } from './words';
 import { ENERGY_SCREENS } from '../energy/screens';
@@ -140,7 +141,7 @@ export function readValues(fields: Field[], raw: any, partial = false) {
     let v = raw[f.key];
     if (v === null || v === undefined || v === '') { if (f.required) throw fail(`${f.label} is required.`); data[f.key] = ''; continue; }
     switch (f.type) {
-      case 'number': case 'money': { const n = Number(String(v).replace(/[$,\s]/g, '')); if (!Number.isFinite(n)) throw fail(`${f.label} must be a number.`); v = f.type === 'money' ? Math.round(n * 100) / 100 : n; break; }
+      case 'number': case 'money': { const n = Number(bare(v)); if (!Number.isFinite(n)) throw fail(`${f.label} must be a number.`); v = f.type === 'money' ? roundRate(n) : n; break; }
       case 'date': v = String(v).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw fail(`${f.label} must be a date.`); break;
       case 'yesno': v = v === true || /^(yes|true|1|y)$/i.test(String(v)) ? 'yes' : 'no'; break;
       case 'choice': v = str(v, 60); if (!f.options?.includes(v)) throw fail(`${f.label} must be one of: ${f.options?.join(', ')}.`); break;
@@ -570,7 +571,7 @@ custom.delete('/views/:id', async c => {
 // ---------------- requests to Service Road ----------------
 /** Request official support for a view, or send a custom-build spec. Goes to Service Road's own list (control plane). */
 /** Kept on Service Road's own list of what to build next (Plans admin). Nobody has to approve it, nothing waits on it and no
- *  email goes out (Rylee, 2026-12-17): the company is always given what works today first. */
+ *  email goes out: the company is always given what works today first. */
 export async function sendRequest(c: any, kind: 'promote_view' | 'custom_build' | 'connection', title: string, body: any) {
   const t = c.get('tenant') as Tenant, u = c.get('user') as User;
   await paced(c.env, `build-req:${t.company.id}`, 100, 'requests from this company');
@@ -757,7 +758,7 @@ custom.post('/draft/view', async c => {
   const focus = b.category_id && cats.has(`cat:${b.category_id}`) ? `cat:${b.category_id}` : '';
   const srcLines = [...[...cats].map(([k, v]) => `- ${k} (${v.name}, the company's own category): fields ${v.fields.map(f => `${f.key} [${f.formula ? f.shows : f.type}${f.options ? ': ' + f.options.join('|') : ''}] "${f.label}"`).join(', ')}`),
     ...Object.entries(CORE_SOURCES).filter(([, v]) => sourceOpen(v.need, t.role, p => can(p, t))).map(([k, v]) => `- core:${k} (${v.label}${v.hint ? ': ' + v.hint : ''}): fields ${v.fields.filter(f => !f.energy || isOilfield(t.settings)).map(f => `${f.key} [${f.type}${f.options ? ': ' + f.options.join('|') : ''}]`).join(', ')}`)].join('\n');
-  const system = `You design one experimental view inside ${PRODUCT} for ${t.company.name}. You may only use these blocks, exactly as described. Nothing else can be drawn, and nothing can run code.
+  const system = `You design one experimental view inside ${PRODUCT} for ${t.company.name}.${currencySays()} You may only use these blocks, exactly as described. Nothing else can be drawn, and nothing can run code.
 ${catalogPrompt()}
 
 Sources (use the id exactly):

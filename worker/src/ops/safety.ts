@@ -1,6 +1,7 @@
 // Safety: safety checks signed by the whole team before work starts, safety meetings,
 // near-miss and incident reports with corrective actions, and trip management: every trip to a remote site
 // has an ETA and check-in times; a missed check-in reminds the person, then alerts the office and #safety.
+import { moneyIs } from './currency-scope';
 import { Hono, type Context } from 'hono';
 import { keepVersion } from './versions';
 import type { Env, User } from '../env';
@@ -421,7 +422,7 @@ export async function journeyWatch(env: Env) {
   const cos = (await env.DB.prepare('SELECT id, name, timezone, db_binding, settings FROM companies').all<any>()).results;
   for (const co of cos) {
     if (isClosed(co.settings)) continue;   // deleted by its owner
-    const db = companyDb(env, co.db_binding); if (!db) continue;
+    const db = companyDb(env, co.db_binding); if (!db) continue; moneyIs(co.settings);
     const late = (await db.prepare(`SELECT * FROM journeys WHERE status<>'closed' AND sample=0 AND next_due_at < ? AND alert_level < 2`).bind(nowIso()).all<any>().catch(() => ({ results: [] as any[] }))).results;
     for (const j of late) {
       const mins = Math.round((Date.now() - Date.parse(j.next_due_at)) / MIN);

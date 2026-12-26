@@ -4,6 +4,9 @@ import { placeOf } from '../country';
 import { once } from '../limits';
 import { vocab, cap as capWord, type Vocab } from './words';
 import { readSite } from '../web';
+import { currencyName, currencyOf, sym } from './currency';
+import { currencyForZone, currencyState, pickCurrency } from './companycurrency';
+import { moneyIs } from './currency-scope';
 import { seats, seatSettings, seatForRole, pinSeat, readSeat, tierRow, lowerFrom } from './seats';
 import { billing, syncSeats, planBar, lockedCompanies } from './billing';
 import { readInvite, INVITE_ROLES } from './invites';
@@ -113,6 +116,8 @@ import { rentals, portalRentals, rentalsOnDay, seedSampleRentals, clearSampleRen
 import { typed, words } from '../asktext';
 import { listen } from './listen';
 import { uploads } from './uploads';
+import { readTax, sameTax, taxLabel, type CompanyTax } from './tax';
+import { companyTax, fillDrafts } from './companytax';
 import { AGENT, PRODUCT } from '../brand.ts';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
@@ -270,7 +275,7 @@ ops.get('/meta', async c => {
   if (t.role !== 'customer' && !isGuest(c.get('user'))) await settleMenu(c.env, t, sample);
   // Another company added this person, who already has a workspace: ask before joining (signup.ts, /join).
   const me = c.get('user') as User, invites = isGuest(me) ? [] : (await c.env.DB.prepare(`SELECT i.company_id id, co.name, i.role, i.invited_by FROM company_invites i JOIN companies co ON co.id=i.company_id WHERE i.email=? AND i.company_id<>?`).bind(me.email.toLowerCase(), t.company.id).all<any>()).results;
-  return c.json({ ...(invites.length ? { invites } : {}), ...(t.role === 'owner' && !t.viewing && !isGuest(me) ? { plan: await planBar(c.env, t.company.id) } : {}), ...(t.role === 'owner' && !t.viewing && !isGuest(c.get('user')) && builderOn(c.env, t) ? { builder: true } : {}), ...(t.role !== 'customer' ? { ai: await aiState(c.env, t.company.id).then(a => ({ mode: a.mode, problem: a.problem, ...(a.free ? { free: FREE } : {}) })) } : {}), workspaces: (c as any).get('workspaces') ?? [], viewing: t.viewing, personId: t.personId, customerId: t.customerId, company: { ...t.company, ...placeOf(t.company.timezone) }, role: t.role, permissions: permissions(t.role, t.settings), settings: publicSettings(t, c.get('user')), today: localToday(t.company.timezone), yards, types, sample, counts });
+  return c.json({ ...(invites.length ? { invites } : {}), ...(t.role === 'owner' && !t.viewing && !isGuest(me) ? { plan: await planBar(c.env, t.company.id) } : {}), ...(t.role === 'owner' && !t.viewing && !isGuest(c.get('user')) && builderOn(c.env, t) ? { builder: true } : {}), ...(t.role !== 'customer' ? { ai: await aiState(c.env, t.company.id).then(a => ({ mode: a.mode, problem: a.problem, ...(a.free ? { free: FREE } : {}) })) } : {}), workspaces: (c as any).get('workspaces') ?? [], viewing: t.viewing, personId: t.personId, customerId: t.customerId, company: { ...t.company, ...placeOf(t.company.timezone) }, role: t.role, permissions: permissions(t.role, t.settings), settings: publicSettings(t, c.get('user')), tax: await companyTax(t), currency: currencyOf(t.settings), today: localToday(t.company.timezone), yards, types, sample, counts });
 });
 
 // ---------------- the board (one day) ----------------
@@ -790,7 +795,7 @@ ops.post('/units/:id/return', async c => {
     .bind(done, numOrNull(b.parts_cost), numOrNull(b.labour_cost), nowIso(), t.actor, cleared.id, repair.id).run();
   await moveUnit(t, u, 'active', { note: '', reason: `Back in service: ${done}`, source: 'return', repairId: repair?.id ?? null });
   const cost = (numOrNull(b.parts_cost) ?? 0) + (numOrNull(b.labour_cost) ?? 0);
-  await logEvent(t.db, { kind: 'status', actor: t.actor, title: `${u.unit_no} back in service`, body: [done, cost ? `Repair cost $${cost.toLocaleString('en-CA')}.` : '', `Cleared by ${cleared.author}'s passed inspection.`].filter(Boolean).join('\n'), links: [['unit', u.id]] });
+  await logEvent(t.db, { kind: 'status', actor: t.actor, title: `${u.unit_no} back in service`, body: [done, cost ? `Repair cost ${sym()}${cost.toLocaleString('en-CA')}.` : '', `Cleared by ${cleared.author}'s passed inspection.`].filter(Boolean).join('\n'), links: [['unit', u.id]] });
   await tellDispatch(c.env, t, `${u.unit_no} back in service`, done.slice(0, 160), `/fleet/${u.id}`);
   return c.json({ ok: true });
 });
@@ -980,7 +985,7 @@ ops.get('/customers/:id', async c => {
     // Work orders imported against this customer's name join the same timeline.
     t.db.prepare(`SELECT * FROM tickets WHERE customer_id=? OR (customer_id IS NULL AND UPPER(customer) LIKE ?) ORDER BY work_date DESC LIMIT 50`).bind(cu.id, '%' + cu.name.toUpperCase().split(' ')[0] + '%').all<any>().then(r => r.results).catch(() => []),
   ]);
-  const merged = [...events, ...tickets.map((x: any) => ({ id: `t-${x.id}`, at: x.work_date + 'T12:00:00Z', kind: 'ticket', title: `Imported work order ${x.ticket_no || x.id}${x.amount ? ` · $${Number(x.amount).toLocaleString('en-CA')}` : ''}${x.dup_of ? ' (also in the app; counted once)' : ''}`, body: [x.unit_no, x.location, x.description].filter(Boolean).join(' · '), actor: 'Import', links: [] }))].sort((a, b) => b.at.localeCompare(a.at));
+  const merged = [...events, ...tickets.map((x: any) => ({ id: `t-${x.id}`, at: x.work_date + 'T12:00:00Z', kind: 'ticket', title: `Imported work order ${x.ticket_no || x.id}${x.amount ? ` · ${sym()}${Number(x.amount).toLocaleString('en-CA')}` : ''}${x.dup_of ? ' (also in the app; counted once)' : ''}`, body: [x.unit_no, x.location, x.description].filter(Boolean).join(' · '), actor: 'Import', links: [] }))].sort((a, b) => b.at.localeCompare(a.at));
   // The list above stops at 100 jobs; the header counts come from the whole table so they match the Customers list.
   const counts = await t.db.prepare(`SELECT COUNT(*) total, SUM(CASE WHEN status NOT IN ('complete','ticketed','invoiced','cancelled') THEN 1 ELSE 0 END) open FROM jobs WHERE customer_id=?`).bind(cu.id).first<any>();
   return c.json({ customer: cu, sites, contacts, jobs, job_count: Number(counts?.total ?? jobs.length), open_count: Number(counts?.open ?? 0), timeline: merged });
@@ -1170,7 +1175,7 @@ export async function mondayReports(env: Env) {
   const cos = (await env.DB.prepare('SELECT * FROM companies').all<any>()).results, locked = await lockedCompanies(env);
   for (const co of cos) {
     if (locked.has(co.id)) continue;
-    let settings = DEFAULT_SETTINGS; try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(co.settings || '{}') }; } catch { /* defaults */ }
+    let settings = DEFAULT_SETTINGS; try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(co.settings || '{}') }; } catch { /* defaults */ } moneyIs(settings);
     const db = companyDb(env, co.db_binding);
     if (!settings.weeklySales || !db) continue;
     const now = localTime(co.timezone);
@@ -1184,7 +1189,7 @@ export async function eveningSheets(env: Env) {
   const cos = (await env.DB.prepare('SELECT * FROM companies').all<any>()).results, locked = await lockedCompanies(env);
   for (const co of cos) {
     if (locked.has(co.id)) continue;
-    let settings = DEFAULT_SETTINGS; try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(co.settings || '{}') }; } catch { /* defaults */ }
+    let settings = DEFAULT_SETTINGS; try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(co.settings || '{}') }; } catch { /* defaults */ } moneyIs(settings);
     if (!settings.autoSheets) continue;
     const db = companyDb(env, co.db_binding); if (!db) continue;
     const now = localTime(co.timezone);
@@ -1204,6 +1209,8 @@ ops.get('/settings/export', async c => {
   console.info('company export', t.company.id, JSON.stringify({ ...summary, tables: Object.keys(summary.tables).length }));
   return new Response(new Blob(parts as unknown as BlobPart[]), { headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${filename}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 });
+/** For the card in Settings: the company's currency, what its country suggests, and why it can't change when it can't. */
+ops.get('/currency', async c => c.json(await currencyState(need(c, 'admin'))));
 ops.patch('/settings', async c => {
   const t = need(c, 'admin');
   const b = await c.req.json<Partial<typeof DEFAULT_SETTINGS>>();
@@ -1211,6 +1218,19 @@ ops.patch('/settings', async c => {
   if (typeof b.autoSheets === 'boolean') next.autoSheets = b.autoSheets;
   if (typeof b.weeklySales === 'boolean') next.weeklySales = b.weeklySales;
   if (b.quoteSign && typeof b.quoteSign === 'object') next.quoteSign = tidyOnSign(b.quoteSign);
+  let newTax: CompanyTax | null = null, askedTax = false;
+  if ((b as any).tax !== undefined) {
+    // Which tax the company charges (tax.ts). What was already sent keeps the tax it was made with.
+    if (t.settings.presentation) throw new Error('The demo company stays on GST 5%.');
+    const was = await companyTax(t); newTax = readTax((b as any).tax); askedTax = was.rate == null;
+    (next as any).tax = newTax;
+    if (!sameTax(was, newTax) || was.claim !== newTax.claim) await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `Tax you charge: ${taxLabel(newTax) || 'none'}`, body: was.rate == null ? '' : `It was ${taxLabel(was) || 'none'}. Anything already sent keeps the tax it was made with.`, links: [] });
+  }
+  if ((b as any).currency !== undefined) {
+    // The currency the company works in (companycurrency.ts): only while nothing has gone out in the old one.
+    const was = currencyOf(t.settings), picked = await pickCurrency(t, (b as any).currency); Object.assign(next, picked);
+    if (picked.currency !== was) { moneyIs(next); await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `Currency: ${currencyName()} (${picked.currency})`, body: `It was ${currencyName(was)}. Nothing had gone out in it. Prices kept their numbers.`, links: [] }); }
+  }
   if (typeof b.setupHidden === 'boolean') next.setupHidden = b.setupHidden;
   if ((b as any).webSearch && typeof (b as any).webSearch === 'object') {
     // Where Ask and the company's tools may search the web (web.ts webScope): open, listed sites only, ask first, or off. Owner only.
@@ -1278,6 +1298,8 @@ ops.patch('/settings', async c => {
   if (typeof (b as any).timezone === 'string') {
     const tz = (b as any).timezone;
     if (!zoneOf(tz)) throw new Error('Pick a time zone from the list.');
+    const to = (b as any).currency === undefined ? await currencyForZone(t, tz) : null;
+    if (to) { (next as any).currency = to; moneyIs(next); await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `Currency: ${currencyName()} (${to})`, body: 'It follows the country of the new time zone, because nothing had gone out yet. An owner can pick another under Settings.', links: [] }); }
     await c.env.DB.prepare('UPDATE companies SET timezone=? WHERE id=?').bind(tz, t.company.id).run();
   }
   if (b.profile && typeof b.profile === 'object') {
@@ -1296,6 +1318,7 @@ ops.patch('/settings', async c => {
   if (bx.pretripPhotoKg != null) { const kg = Math.round(Number(bx.pretripPhotoKg)); if (!(kg >= 500 && kg <= 80000)) throw new Error('Enter the weight in kilograms, between 500 and 80,000.'); (next as any).pretripPhotoKg = kg; }
   if (next.dayEnd <= next.dayStart || next.maxHours < next.warnHours) throw new Error('Those hours do not make sense together.');
   await c.env.DB.prepare('UPDATE companies SET settings=? WHERE id=?').bind(JSON.stringify(next), t.company.id).run();
+  if (newTax && askedTax) await fillDrafts(t, newTax);   // drafts started before anyone had said
   return c.json({ settings: next });
 });
 // The board polls this every few seconds: when the last event changes, someone else changed something.
@@ -1695,7 +1718,7 @@ ops.post('/admin/roll-demo', async c => { const t = need(c, 'admin'); if (!t.set
 ops.post('/admin/sample-tickets', async c => { const t = need(c, 'admin'); await seedSampleTickets(t); await seedSampleSpace(t, c.env); await seedSampleCosts(t); await seedSampleSafety(t, c.env); await seedSampleTime(t, c.env); await seedSampleFinance(t); await seedSampleReports(t, c.env); await seedSampleAccounts(t, c.env); await seedSampleQuotes(t); await seedSampleField(t, c.env); await seedSampleRentals(t, c.env); await seedSampleRecords(t); await seedSampleLoadout(t); return c.json({ ok: true }); });
 /** Every sample row, from every feature. Reset runs this first: several seeders skip when their own sample rows are
  *  still there, so a reset that cleared only the core left their work orders, invoices and contacts pointing at deleted jobs
- *  and customers, and the year of sample history never came back (Rylee's workspace, 2026-12-06). */
+ *  and customers, and the year of sample history never came back. */
 async function clearAllSample(t: Tenant) {
   await clearSampleRentals(t.db);
   await clearSampleReports(t.db);
@@ -1713,7 +1736,7 @@ async function clearAllSample(t: Tenant) {
   await t.db.prepare('DELETE FROM costs WHERE sample=1').run();
   await clearSample(t.db);
   await t.db.prepare('DELETE FROM route_stops WHERE sample=1').run();
-  // Found removing Rylee's own sample (2026-12-19): sample documents, the made-up standard rates and the starter team
+  // Sample documents, the made-up standard rates and the starter team
   // channels stayed behind. Documents only ever hang on sample records, so they go. A standard rate the owner has edited
   // is theirs now and stays as a real rate; the untouched made-up ones go ("rates are never invented silently"). The
   // starter channels are the company's own Team channels, so they stay and stop counting as sample.

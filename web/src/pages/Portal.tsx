@@ -1,4 +1,5 @@
 // The customer portal: what a customer sees when they sign in. Only their own jobs, sites and work orders.
+import { price } from '../../../worker/src/ops/currency';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { toast, Skeleton, toastErr } from '../ui';
@@ -124,7 +125,7 @@ function PortalRentals() {
       {r.map(x => <div key={x.number} style={{ padding: '10px 16px', borderTop: '1px solid var(--rule-2)' }}>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><b className="mono small">{x.number}</b><span className={`pill ${x.overdue ? 'red' : x.status === 'requested' ? 'amber' : x.status === 'out' || x.status === 'confirmed' ? 'blue' : ''}`}>{x.overdue ? 'Past the return date' : x.status === 'requested' ? 'Asked, not confirmed yet' : x.status_label}</span></div>
         <div className="small" style={{ marginTop: 3 }}>{x.qty > 1 ? `${x.qty} × ` : ''}{x.item}{x.kind === 'buy' ? ' (purchase)' : ''}</div>
-        <div className="tiny mute">{x.kind === 'buy' ? day(x.start_date) : `${day(x.start_date)} to ${day(x.end_date)}`}{x.place ? ` · ${x.place}` : ''}{x.estimate != null ? ` · estimate $${Number(x.estimate).toLocaleString('en-CA')}` : ''}</div>
+        <div className="tiny mute">{x.kind === 'buy' ? day(x.start_date) : `${day(x.start_date)} to ${day(x.end_date)}`}{x.place ? ` · ${x.place}` : ''}{x.estimate != null ? ` · estimate ${price(x.estimate)}` : ''}</div>
       </div>)}
     </div>
   );

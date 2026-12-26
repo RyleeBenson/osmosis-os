@@ -1,4 +1,4 @@
-// People's own AI (Claude, ChatGPT, Rylee 2026-12-23): the page where a person allows it, the page where they confirm a change it
+// People's own AI: the page where a person allows it, the page where they confirm a change it
 // prepared, and where an owner sets how far it may go. The rules are the server's (worker/src/ops/own-ai.ts); this only shows them.
 import { useEffect, useState } from 'react';
 import { api, rememberCompany, when } from '../api';

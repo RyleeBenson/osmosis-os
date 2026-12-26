@@ -1,21 +1,23 @@
 // Work orders → customer approval → invoices. The team fills the work order in on the phone (with or without
 // signal), the customer signs on the screen or approves from an emailed link or the portal, the office reviews
 // what the checks flagged, then rolls approved work orders into invoices and exports them to accounting.
+import { HOME, cash, cur, plainName, roundTo, sym } from '../../../worker/src/ops/currency';
 import { EditedMark } from '../history';
 import { RecordFiles } from '../attach';
 import { placeTo } from '../place';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, openCompany, waitingHere } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, dayLabel, hm, isCrew, ow, say, vw, cap } from '../ops';
+import { useMeta, can, dayLabel, hm, isCrew, ow, say, vw, cap, coTax, setMoney } from '../ops';
+import { NotIn, TaxAsk, TaxMoved, TaxRow } from '../tax';
+import { numbered, taxLabel, taxNumber, taxOn, type Tax } from '../../../worker/src/ops/tax';
 import { Comments } from './Team';
 import { InvoicePayments, PrintPayLine, useInvoicePay } from '../payments';
 import { PRODUCT } from '../../../worker/src/brand';
 
 export const TONE: Record<string, string> = { draft: '', submitted: 'amber', signed: 'blue', approved: 'green', disputed: 'red', invoiced: '', void: '' };
 export const LABEL: Record<string, string> = { draft: 'Draft', submitted: 'Waiting on customer', signed: 'Customer approved', approved: 'Ready to invoice', disputed: 'Disputed', invoiced: 'Invoiced', void: 'Void' };
-export const $ = (n: number) => `$${(n ?? 0).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const GST = 0.05;
+export const $ = (n: number) => cash(n ?? 0);
 const busyLabel = (b: boolean, idle: ReactNode, busy: string) => b ? <><span className="spinner light" style={{ marginRight: 6 }} />{busy}</> : idle;
 
 // ---------------- offline: cached drafts and an outbox ----------------
@@ -88,12 +90,12 @@ function shrink(file: File, max = 1400, q = 0.66): Promise<string> {
 }
 
 // ---------------- line items ----------------
-const totals = (lines: any[]) => { const sub = Math.round(lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.rate) || 0), 0) * 100) / 100; const gst = Math.round(sub * GST * 100) / 100; return { sub, gst, total: Math.round((sub + gst) * 100) / 100 }; };
+const totals = (lines: any[], tax: Tax) => { const sub = roundTo(lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.rate) || 0), 0)); const gst = taxOn(sub, tax); return { sub, gst, total: roundTo(sub + gst) }; };
 const KIND_LABEL: Record<string, string> = { equipment: 'Equipment', labour: 'Labour', mileage: 'Mileage', standby: 'Standby', material: 'Materials', fee: 'Fees' };
 
-function Lines({ lines, setLines, prices, editable, hours }: { lines: any[]; setLines: (l: any[]) => void; prices: any[]; editable: boolean; hours: number }) {
+function Lines({ lines, setLines, prices, editable, hours, tax }: { tax: Tax; lines: any[]; setLines: (l: any[]) => void; prices: any[]; editable: boolean; hours: number }) {
   const set = (i: number, k: string, v: any) => setLines(lines.map((l, j) => j === i ? { ...l, [k]: v } : l));
-  const t = totals(lines);
+  const t = totals(lines, tax);
   function add(id: string) {
     const p = prices.find(x => x.id === id); if (!p) return;
     const qty = p.uom === 'hr' && ['equipment', 'labour', 'standby'].includes(p.kind) ? hours || 1 : 1;
@@ -117,7 +119,7 @@ function Lines({ lines, setLines, prices, editable, hours }: { lines: any[]; set
       })}
       {editable && <div className="tl-add"><select className="select sm" value="" onChange={e => add(e.target.value)}><option value="">+ Add from price book…</option>{Object.keys(KIND_LABEL).map(k => { const ps = prices.filter(p => p.kind === k); return ps.length ? <optgroup key={k} label={KIND_LABEL[k]}>{ps.map(p => <option key={p.id} value={p.id}>{p.label} · {$(p.rate)}/{p.uom}{p.special ? ' (customer rate)' : ''}</option>)}</optgroup> : null; })}</select>
         <button className="btn ghost sm" onClick={() => setLines([...lines, { label: '', kind: 'material', uom: 'each', qty: 1, rate: 0, book_rate: null }])}>Other item</button></div>}
-      <div className="tl-tot"><div><span>Subtotal</span><b>{$(t.sub)}</b></div><div><span>GST 5%</span><b>{$(t.gst)}</b></div><div className="grand"><span>Total</span><b>{$(t.total)}</b></div></div>
+      <div className="tl-tot"><div><span>Subtotal</span><b>{$(t.sub)}</b></div><TaxRow tax={tax} amount={$(t.gst)} /><div className="grand"><span>Total</span><b>{$(t.total)}</b></div><NotIn tax={tax} /></div>
     </div>
   );
 }
@@ -153,6 +155,7 @@ export default function Tickets() {
   return (
     <>
       <OutboxBar />
+      <TaxAsk onSaved={load} />
       <div className="head">
         <div><h1>{field ? 'My work orders' : say('Work orders')}</h1>{!field && <p>Filled in on the phone from the board, approved by the customer, checked here, then invoiced.</p>}</div>
         <div className="row">{can(meta, 'billing') && <a className="btn ghost sm" href={`/api/ops/tickets/export.csv${tab !== 'all' && want.length === 1 ? `?status=${want[0]}` : ''}`}>Export CSV</a>}{can(meta, 'billing') && <Link to="/invoices" className="btn sm">Invoices</Link>}</div>
@@ -229,16 +232,16 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
   const editable = !!d.can?.edit;
   const hours = f.start_at && f.end_at ? Math.max(0, (Date.parse(f.end_at + ':00Z') - Date.parse(f.start_at + ':00Z')) / 3600_000) : 0;
   const dirty = !offline && (JSON.stringify(lines.map(l => [l.label, +l.qty, +l.rate])) !== JSON.stringify(d.lines.map((l: any) => [l.label, l.qty, l.rate])) || ['po', 'afe', 'cost_code', 'description', 'start_at', 'end_at'].some(k => (f[k] ?? '') !== (d[k] ?? '')) || +f.km !== d.km);
-  const t = totals(lines);
+  const tax: Tax = d.tax ?? coTax(), t = totals(lines, tax);
 
   function saveOffline(signature: Outgoing['signature'] = outbox()[clientId.current]?.signature ?? null) {
     const o = outbox(); o[clientId.current] = { co: openCompany(), client_id: clientId.current, booking_id: offlineBooking!, ticket: { po: f.po, afe: f.afe, cost_code: f.cost_code, description: f.description, start_at: f.start_at, end_at: f.end_at, km: +f.km || 0 }, lines: lines.map(l => ({ ...l, qty: +l.qty || 0, rate: +l.rate || 0 })), photos, signature, saved_at: new Date().toISOString(), label: `${d.job_number ?? ''} ${d.unit_no ?? ''}`.trim() };
     setOutbox(o);
   }
-  async function save(quiet = false) {
+  async function save(quiet = false, now = false) {
     if (offline) { saveOffline(); if (!quiet) toast('Saved on this phone. It uploads when you have signal.'); return true; }
     setBusy('save');
-    try { const r = await api(`/api/ops/tickets/${d.id}`, { method: 'PUT', json: { ...f, km: +f.km || 0, lines: lines.map(l => ({ ...l, qty: +l.qty || 0, rate: +l.rate || 0 })) } }); if (!quiet) toast(r.changed ? 'Saved. The change is in the work order’s history.' : 'No changes.'); load(); return true; }
+    try { const r = await api(`/api/ops/tickets/${d.id}`, { method: 'PUT', json: { ...f, km: +f.km || 0, lines: lines.map(l => ({ ...l, qty: +l.qty || 0, rate: +l.rate || 0 })), ...(now ? { tax: 'current' } : {}) } }); if (!quiet) toast(r.changed ? 'Saved. The change is in the work order’s history.' : 'No changes.'); load(); return true; }
     catch (e: any) { toastErr(e.message); return false; } finally { setBusy(''); }
   }
   async function act(path: string, json: any = {}, msg = '') {
@@ -269,6 +272,7 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
         </div>
       </div>
 
+      {!offline && editable && <TaxAsk onSaved={() => { dirty ? save(true) : load(); }} />}
       {S === 'disputed' && d.dispute_reason && <div className="cf block" style={{ marginBottom: 12 }}><i>!</i><div><b>Customer disputed this work order:</b> {d.dispute_reason}<div className="tiny">Fix what they flagged, save, and send it again.</div></div></div>}
       {office && d.checks?.length > 0 && !['invoiced', 'void'].includes(S) && <div className="stack noprint" style={{ gap: 6, marginBottom: 12 }}>{d.checks.map((c: any, i: number) => <div key={i} className={`cf ${c.level}`}><i>!</i>{c.msg}</div>)}</div>}
       {office && d.checks?.length === 0 && ['signed', 'submitted'].includes(S) && <div className="cf ok noprint" style={{ marginBottom: 12 }}><i>✓</i>Hours match the board, rates match the price book, nothing missing.</div>}
@@ -290,7 +294,8 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
           </div>
           <div className="sheet">
             <div className="sheet-h"><h2>Charges</h2>{editable && hours > 0 && <span className="tiny mute">{Math.round(hours * 100) / 100} h on site</span>}</div>
-            <Lines lines={lines} setLines={setLines} prices={d.prices ?? []} editable={editable} hours={Math.round(hours * 4) / 4} />
+            <Lines lines={lines} setLines={setLines} prices={d.prices ?? []} editable={editable} hours={Math.round(hours * 4) / 4} tax={tax} />
+            {editable && d.tax_now && <div className="sheet-b noprint"><TaxMoved was={tax} now={d.tax_now} onUse={() => save(true, true)} /></div>}
           </div>
         </div>
 
@@ -338,9 +343,9 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
           </div>}
         </div>
       </div>
-      <div className="print-only tk-print-foot">Subtotal {$(t.sub)} · GST {$(t.gst)} · Total {$(t.total)} · {meta.company.name}</div>
+      <div className="print-only tk-print-foot">Subtotal {$(t.sub)}{tax.rate ? <> · {tax.name} {$(t.gst)}</> : ''} · Total {$(t.total)} · {meta.company.name}</div>
 
-      {sign && <SignPanel number={d.number} total={t.total} lines={lines} onClose={() => setSign(false)} onSign={async (name, data) => {
+      {sign && <SignPanel number={d.number} total={t.total} tax={tax} lines={lines} onClose={() => setSign(false)} onSign={async (name, data) => {
         if (offline) { saveOffline({ name, data }); setSign(false); toast('Signed and saved on this phone. It uploads when you have signal.'); syncOutbox(); load(); return; }
         const r = await act('sign', { name, data }, 'Signed. The office has been told.'); if (r) setSign(false);
       }} />}
@@ -349,7 +354,7 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
   );
 }
 
-function SignPanel({ number, total, lines, onClose, onSign }: { number: string; total: number; lines: any[]; onClose: () => void; onSign: (name: string, data: string) => Promise<void> }) {
+function SignPanel({ number, total, tax, lines, onClose, onSign }: { tax: Tax; number: string; total: number; lines: any[]; onClose: () => void; onSign: (name: string, data: string) => Promise<void> }) {
   const [name, setName] = useState(''); const [data, setData] = useState(''); const [busy, setBusy] = useState(false);
   return (
     <>
@@ -357,7 +362,7 @@ function SignPanel({ number, total, lines, onClose, onSign }: { number: string; 
       <div className="panel sign-panel" role="dialog" aria-label="Customer signature">
         <div className="panel-h"><div><div className="eyebrow">Hand the phone to the customer</div><h2>Approve work order {number}</h2></div><button className="x" onClick={onClose}>×</button></div>
         <div className="panel-b">
-          <div className="sign-sum">{lines.map((l, i) => <div key={i}><span>{l.label}</span><span className="mute">{l.qty} {l.uom}</span><b>{$((+l.qty || 0) * (+l.rate || 0))}</b></div>)}<div className="grand"><span>Total with GST</span><span /><b>{$(total)}</b></div></div>
+          <div className="sign-sum">{lines.map((l, i) => <div key={i}><span>{l.label}</span><span className="mute">{l.qty} {l.uom}</span><b>{$((+l.qty || 0) * (+l.rate || 0))}</b></div>)}<div className="grand"><span>{tax.rate ? `Total with ${tax.name}` : tax.rate == null ? 'Total before tax' : 'Total'}</span><span /><b>{$(total)}</b></div></div>
           <div className="field"><label>Your name</label><input className="input" autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="First and last name" /></div>
           <SignaturePad onChange={setData} />
           <div className="tiny mute">By signing you confirm the work and charges above.</div>
@@ -391,6 +396,8 @@ function SendPanel({ d, onClose, onSent }: { d: any; onClose: () => void; onSent
 }
 
 // ---------------- invoices ----------------
+/** Invoices split by tax too, as on the server: one invoice never carries two. */
+const taxed = (r: any) => `${r.tax_name ?? ''}|${r.tax_rate ?? ''}`;
 export function Invoices() {
   const { go } = useRoute();
   const [d, setD] = useState<any>(null);
@@ -404,12 +411,12 @@ export function Invoices() {
   if (!d) return <Skeleton rows={10} />;
   const groups = new Map<string, any[]>(); for (const r of d.ready) { const k = `${r.customer}|${r.po}|${r.afe}`; groups.set(k, [...(groups.get(k) ?? []), r]); }
   const picked = d.ready.filter((r: any) => sel.has(r.id));
-  const nInv = new Set(picked.map((r: any) => `${r.customer_id}|${r.po}|${r.afe}`)).size;
+  const nInv = new Set(picked.map((r: any) => `${r.customer_id}|${r.po}|${r.afe}|${taxed(r)}`)).size;
   const sum = (st: string) => d.invoices.filter((i: any) => i.status === st).reduce((s: number, i: any) => s + i.total, 0);
   const masters: any[] = d.masters ?? [];
   const mgroups = new Map<string, any[]>(); for (const m of masters) mgroups.set(m.project_id, [...(mgroups.get(m.project_id) ?? []), m]);
   const mpicked = masters.filter(m => msel.has(m.id));
-  const nmInv = new Set(mpicked.map(m => `${m.project_id}|${m.po}`)).size;
+  const nmInv = new Set(mpicked.map(m => `${m.project_id}|${m.po}|${taxed(m)}`)).size;
   const readyTotal = d.ready.reduce((s: number, r: any) => s + r.total, 0) + masters.reduce((s, m) => s + m.total, 0);
   async function createMasters() {
     setBusy(true);
@@ -423,7 +430,8 @@ export function Invoices() {
   }
   return (
     <>
-      <div className="head"><div><h1>Invoices</h1><p>Approved work orders roll up into one invoice per customer per {'PO'}. Export to QuickBooks, Sage or any accounting system as CSV.</p></div><div className="row"><Link to="/prices" className="btn ghost sm">Price book</Link><a className="btn ghost sm" href="/api/ops/invoices/export.csv">Export all CSV</a><Link to="/accounting" className="btn ghost sm">Sage Intacct</Link></div></div>
+      <div className="head"><div><h1>Invoices</h1><p>Approved work orders roll up into one invoice per customer per {'PO'}. Export to QuickBooks, Sage or any accounting system as CSV.{cur() !== HOME && ` The file carries no currency, so your accounting company has to be in ${plainName()}.`}</p></div><div className="row"><Link to="/prices" className="btn ghost sm">Price book</Link><a className="btn ghost sm" href="/api/ops/invoices/export.csv">Export all CSV</a><Link to="/accounting" className="btn ghost sm">Sage Intacct</Link></div></div>
+      <TaxAsk onSaved={load} />
       <div className="grid g4" style={{ marginBottom: 14 }}>
         <div className="sheet stat"><div className="eyebrow">Ready to invoice</div><div className="v">{$(readyTotal)}</div><div className="d">{d.ready.length} approved work order{d.ready.length === 1 ? '' : 's'}{masters.length > 0 && `, ${masters.length} master work order${masters.length === 1 ? '' : 's'}`}</div></div>
         <div className="sheet stat"><div className="eyebrow">Draft</div><div className="v">{$(sum('draft'))}</div><div className="d">not sent yet</div></div>
@@ -501,10 +509,11 @@ export function InvoicePage({ id }: { id: string }) {
         <p className="tiny mute" style={{ margin: 0 }}>{d.own_line ? 'The amount comes from the signed quote. To change it, void this one and draft another from the quote.' : <>The lines come from its {d.masters?.length ? 'approved master work orders' : 'tickets'}. To change a line, void the invoice, fix the {d.masters?.length ? 'master work order' : 'ticket'} and invoice it again.</>}</p>
         <div className="row" style={{ gap: 8 }}><button className="btn sm" onClick={saveEdit}>Save</button><button className="btn ghost sm" onClick={() => setEd(null)}>Cancel</button></div>
       </div></div>}
+      {d.status === 'draft' && <TaxAsk onSaved={load} />}
       <InvoicePayments inv={d} pay={pay} reload={reloadPay} />
       <div className="sheet noprint" style={{ marginBottom: 12 }}><div className="sheet-b"><RecordFiles owner="invoice" id={d.id} note="office only: the PO, the signed work order, remittance" /></div></div>
       <div className="sheet invoice">
-        <div className="inv-top"><div>{meta.settings.hasLogo && <img src="/api/ops/setup/logo" alt="" />}<b>{meta.settings.details?.legalName || d.company}</b>{meta.settings.details?.address && <div className="small mute" style={{ whiteSpace: 'pre-line' }}>{meta.settings.details.address}</div>}{(meta.settings.details?.phone || meta.settings.details?.email) && <div className="small mute">{[meta.settings.details?.phone, meta.settings.details?.email].filter(Boolean).join(' · ')}</div>}{meta.settings.details?.gst && <div className="small mute">GST {meta.settings.details.gst}</div>}</div><div className="inv-no"><div className="eyebrow">Invoice</div><h1 className="mono">{d.number}</h1></div></div>
+        <div className="inv-top"><div>{meta.settings.hasLogo && <img src="/api/ops/setup/logo" alt="" />}<b>{meta.settings.details?.legalName || d.company}</b>{meta.settings.details?.address && <div className="small mute" style={{ whiteSpace: 'pre-line' }}>{meta.settings.details.address}</div>}{(meta.settings.details?.phone || meta.settings.details?.email) && <div className="small mute">{[meta.settings.details?.phone, meta.settings.details?.email].filter(Boolean).join(' · ')}</div>}{meta.settings.details?.gst && <div className="small mute">{numbered(d.tax, meta.settings.details.gst)}</div>}</div><div className="inv-no"><div className="eyebrow">Invoice</div><h1 className="mono">{d.number}</h1></div></div>
         <div className="inv-meta"><div><div className="eyebrow">Bill to</div><b>{d.customer}</b>{d.billing_email && <div className="small mute">{d.billing_email}</div>}</div><dl className="facts"><dt>Issued</dt><dd>{d.issue_date}</dd><dt>Due</dt><dd>{d.due_date}{d.kind === 'deposit' ? ' · on receipt' : ` · Net ${d.terms_days}`}</dd>{d.po && <><dt>PO</dt><dd>{d.po}</dd></>}{d.afe && <><dt>reference</dt><dd>{d.afe}</dd></>}</dl></div>
         <table className="log inv-lines"><thead><tr><th>Work order · item</th><th className="n">Qty</th><th className="n">Rate</th><th className="n">Amount</th></tr></thead>
           <tbody>{d.own_line && <tr><td>{d.own_line.label}</td><td className="n">1</td><td className="n">{$(d.own_line.amount)}</td><td className="n">{$(d.own_line.amount)}</td></tr>}{(d.masters ?? []).map((m: any) => [
@@ -515,11 +524,11 @@ export function InvoicePage({ id }: { id: string }) {
             <tr key={tk.id}><td colSpan={4} className="grp"><Link to={`/tickets/${tk.id}`}><b className="mono">{tk.number}</b></Link> · {tk.work_date}{tk.unit_no && <> · {tk.unit_no}</>}{tk.job_number && <> · {tk.job_number}</>}{tk.lsd && <> · <span className="mono">{tk.lsd}</span></>}{tk.signed_name && <span className="mute"> · approved by {tk.signed_name}</span>}</td></tr>,
             ...tk.lines.map((l: any) => <tr key={l.id}><td>{l.label}</td><td className="n">{l.qty} {l.uom}</td><td className="n">{$(l.rate)}</td><td className="n">{$(l.amount)}</td></tr>),
           ])}</tbody></table>
-        <div className="inv-tot">{d.credits?.length > 0 && <div><span>Work before GST</span><b>{$(d.subtotal + d.credits.reduce((n: number, x: any) => n + x.amount, 0))}</b></div>}{(d.credits ?? []).map((x: any) => <div key={x.id}><span>Less deposit, <Link to={`/invoices/${x.id}`}>{x.number}</Link></span><b>−{$(x.amount)}</b></div>)}<div><span>Subtotal</span><b>{$(d.subtotal)}</b></div><div><span>{d.own_line ? 'GST' : d.credits?.length ? 'GST 5% of the work' : 'GST 5%'}</span><b>{$(d.gst)}</b></div><div className="grand"><span>Total due</span><b>{$(d.total)}</b></div></div>
-        {d.own_line && <p className="small mute">This deposit comes off the invoice for the work. GST is charged on that invoice.</p>}
+        <div className="inv-tot">{d.credits?.length > 0 && <div><span>{d.tax.rate ? `Work before ${d.tax.name}` : 'Work'}</span><b>{$(d.subtotal + d.credits.reduce((n: number, x: any) => n + x.amount, 0))}</b></div>}{(d.credits ?? []).map((x: any) => <div key={x.id}><span>Less deposit, <Link to={`/invoices/${x.id}`}>{x.number}</Link></span><b>−{$(x.amount)}</b></div>)}<div><span>Subtotal</span><b>{$(d.subtotal)}</b></div>{d.tax.rate > 0 && <div><span>{d.own_line ? d.tax.name : `${taxLabel(d.tax)}${d.credits?.length ? ' of the work' : ''}`}</span><b>{$(d.gst)}</b></div>}<div className="grand"><span>Total due</span><b>{$(d.total)}</b></div><NotIn tax={d.tax} /></div>
+        {d.own_line && <p className="small mute">This deposit comes off the invoice for the work.{d.tax.rate ? ` ${d.tax.name} is charged on that invoice.` : ''}</p>}
         <PrintPayLine inv={d} pay={pay} />
         {meta.settings.details?.terms && <p className="small" style={{ marginTop: 14, whiteSpace: 'pre-line' }}>{meta.settings.details.terms}</p>}
-        {!meta.settings.details?.legalName && can(meta, 'admin') && <p className="small noprint" style={{ marginTop: 14 }}><Link to="/settings#company">Add your company's address, GST number and payment terms</Link> so they print on every invoice.</p>}
+        {!meta.settings.details?.legalName && can(meta, 'admin') && <p className="small noprint" style={{ marginTop: 14 }}><Link to="/settings#company">Add your company's address, {taxNumber(d.tax).replace(/^Tax/, 'tax')} and payment terms</Link> so they print on every invoice.</p>}
       </div>
       <div style={{ maxWidth: 900, marginTop: 14 }}><Comments entity="invoice" id={d.id} /></div>
     </>
@@ -545,7 +554,7 @@ export function PriceBook() {
     try { const { dated, rate_from, base_rate, ...body } = edit; await api('/api/ops/prices', { method: 'POST', json: { ...body, rate: base_rate ?? edit.rate } }); toast('Saved. New work orders use this rate.'); setEdit(null); load(); } catch (e: any) { toastErr(e.message); }
   }
   async function addDated() {
-    try { await api(`/api/ops/prices/${edit.id}/rates`, { method: 'POST', json: nr }); toast(`From ${nr.effective_from}, new work orders start at $${nr.rate}. Earlier work orders keep their rate.`); setNr(null); load(); } catch (e: any) { toastErr(e.message); }
+    try { await api(`/api/ops/prices/${edit.id}/rates`, { method: 'POST', json: nr }); toast(`From ${nr.effective_from}, new work orders start at ${sym()}${nr.rate}. Earlier work orders keep their rate.`); setNr(null); load(); } catch (e: any) { toastErr(e.message); }
   }
   async function takeBack(rid: string) {
     try { await api(`/api/ops/prices/${edit.id}/rates/${rid}`, { method: 'DELETE' }); toast('Rate change taken back.'); load(); } catch (e: any) { toastErr(e.message); }
@@ -578,7 +587,7 @@ export function PriceBook() {
           <div className="panel-b">
             <div className="grid g2"><div className="field"><label>Code</label><input className="input" value={edit.code} disabled={!!edit.customer_id && !edit.id && !!edit.code} onChange={e => setEdit({ ...edit, code: e.target.value.toUpperCase() })} placeholder="Short code" /></div><div className="field"><label>Type</label><select className="select" value={edit.kind} onChange={e => setEdit({ ...edit, kind: e.target.value })}>{d.kinds.map((k: string) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></div></div>
             <div className="field"><label>Name</label><input className="input" value={edit.label} onChange={e => setEdit({ ...edit, label: e.target.value })} /></div>
-            <div className="grid g2"><div className="field"><label>{edit.id && edit.dated?.length ? 'Rate before any dated change ($)' : 'Rate ($)'}</label><input className="input" inputMode="decimal" value={edit.id ? edit.base_rate ?? edit.rate : edit.rate} disabled={!!edit.rate_from} onChange={e => setEdit({ ...edit, rate: e.target.value, base_rate: e.target.value })} />{edit.rate_from && <div className="tiny mute">Changed on {edit.rate_from}. Add a dated rate below instead.</div>}</div><div className="field"><label>Per</label><select className="select" value={edit.uom} onChange={e => setEdit({ ...edit, uom: e.target.value })}>{d.uoms.map((u: string) => <option key={u}>{u}</option>)}</select></div></div>
+            <div className="grid g2"><div className="field"><label>{edit.id && edit.dated?.length ? `Rate before any dated change (${sym().trim()})` : `Rate (${sym().trim()})`}</label><input className="input" inputMode="decimal" value={edit.id ? edit.base_rate ?? edit.rate : edit.rate} disabled={!!edit.rate_from} onChange={e => setEdit({ ...edit, rate: e.target.value, base_rate: e.target.value })} />{edit.rate_from && <div className="tiny mute">Changed on {edit.rate_from}. Add a dated rate below instead.</div>}</div><div className="field"><label>Per</label><select className="select" value={edit.uom} onChange={e => setEdit({ ...edit, uom: e.target.value })}>{d.uoms.map((u: string) => <option key={u}>{u}</option>)}</select></div></div>
             {edit.id && billing && <div className="field" role="group" aria-label="Rate changes">
               <label>Rate changes by date</label>
               <div className="tiny mute" style={{ marginBottom: 6 }}>New work orders dated on or after the date start at the new rate. Work orders before it keep the old one, so an MSA renewal or a January increase never rewrites last month.</div>
@@ -587,7 +596,7 @@ export function PriceBook() {
                 {edit.dated.map((x: any) => <tr key={x.id}><td className="small">From {x.effective_from}{x.note && <div className="tiny mute" style={{ whiteSpace: 'normal' }}>{x.note}</div>}<div className="tiny mute">{x.created_by}</div></td><td className="n">{$(x.rate)}</td><td className="n">{x.past ? <span className="tiny mute">In force</span> : <button className="btn ghost sm" onClick={() => takeBack(x.id)}>Take back</button>}</td></tr>)}
               </tbody></table>}
               {nr ? <div className="stack" style={{ gap: 8, marginTop: 8 }}>
-                <div className="grid g2"><label className="small stack">New rate ($)<input className="input" inputMode="decimal" value={nr.rate} onChange={e => setNr({ ...nr, rate: e.target.value })} /></label><label className="small stack">Starts on<input className="input" type="date" value={nr.effective_from} onChange={e => setNr({ ...nr, effective_from: e.target.value })} /></label></div>
+                <div className="grid g2"><label className="small stack">New rate ({sym().trim()})<input className="input" inputMode="decimal" value={nr.rate} onChange={e => setNr({ ...nr, rate: e.target.value })} /></label><label className="small stack">Starts on<input className="input" type="date" value={nr.effective_from} onChange={e => setNr({ ...nr, effective_from: e.target.value })} /></label></div>
                 <label className="small stack">Why (optional)<input className="input" value={nr.note} placeholder="2027 rate increase, MSA renewal" onChange={e => setNr({ ...nr, note: e.target.value })} /></label>
                 <div className="row" style={{ gap: 8 }}><button className="btn sm" onClick={addDated} disabled={!nr.rate || !nr.effective_from}>Add rate change</button><button className="btn ghost sm" onClick={() => setNr(null)}>Cancel</button></div>
               </div> : <button className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setNr({ rate: '', effective_from: '', note: '' })}>+ Rate change from a date</button>}
@@ -607,7 +616,7 @@ export function ApprovePage({ token }: { token: string }) {
   const [name, setName] = useState(''); const [sig, setSig] = useState(''); const [mode, setMode] = useState<'' | 'dispute'>(''); const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false); const [done, setDone] = useState('');
   const base = `/api/approve/${encodeURIComponent(token)}`;
-  useEffect(() => { fetch(base).then(async r => { const j: any = await r.json(); if (!r.ok) throw new Error(j.error); setD(j); }).catch(e => setErr(e.message)); }, []);
+  useEffect(() => { fetch(base).then(async r => { const j: any = await r.json(); if (!r.ok) throw new Error(j.error); setMoney(j.currency); setD(j); }).catch(e => setErr(e.message)); }, []);
   async function submit(decision: 'approve' | 'dispute') {
     setBusy(true);
     try { const r = await fetch(base, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decision, name, reason, data: sig }) }); const j: any = await r.json(); if (!r.ok) throw new Error(j.error); setDone(decision); }
@@ -625,7 +634,7 @@ export function ApprovePage({ token }: { token: string }) {
           <dl className="facts">{tk.site && <><dt>Site</dt><dd className="mono">{tk.site}</dd></>}{tk.start_at && <><dt>On site</dt><dd>{hm(tk.start_at)}–{hm(tk.end_at)}</dd></>}{tk.po && <><dt>PO</dt><dd>{tk.po}</dd></>}{tk.afe && <><dt>reference</dt><dd>{tk.afe}</dd></>}{tk.crew.length > 0 && <><dt>Staff</dt><dd>{tk.crew.map((c: any) => c.name).join(', ')}</dd></>}</dl>
           {tk.description && <div className="small" style={{ whiteSpace: 'pre-wrap' }}>{tk.description}</div>}
         </div>
-        <div className="sign-sum" style={{ margin: '0 16px 16px' }}>{tk.lines.map((l: any, i: number) => <div key={i}><span>{l.label}</span><span className="mute">{l.qty} {l.uom} × {$(l.rate)}</span><b>{$(l.amount)}</b></div>)}<div><span>GST 5%</span><span /><b>{$(tk.gst)}</b></div><div className="grand"><span>Total</span><span /><b>{$(tk.total)}</b></div></div>
+        <div className="sign-sum" style={{ margin: '0 16px 16px' }}>{tk.lines.map((l: any, i: number) => <div key={i}><span>{l.label}</span><span className="mute">{l.qty} {l.uom} × {$(l.rate)}</span><b>{$(l.amount)}</b></div>)}<TaxRow tax={tk.tax} gap amount={$(tk.gst)} /><div className="grand"><span>Total</span><span /><b>{$(tk.total)}</b></div><NotIn tax={tk.tax} /></div>
         {tk.photos.length > 0 && <div className="tphotos" style={{ padding: '0 16px 16px' }}>{tk.photos.map((p: string) => <a key={p} href={`${base}/photos/${p}`} target="_blank" rel="noreferrer"><img src={`${base}/photos/${p}`} alt="" loading="lazy" /></a>)}</div>}
       </div>
       {done ? <div className={`cf ${done === 'approve' ? 'ok' : 'warn'}`} style={{ marginTop: 14 }}><i>✓</i>{done === 'approve' ? `Approved. Thanks, ${name.split(' ')[0]}. ${d.company} has been told.` : `Sent back to ${d.company} with your note. They’ll fix it and send it again.`}</div>
@@ -686,7 +695,7 @@ function PortalTicket({ id, onClose, onDone }: { id: string; onClose: () => void
         <div className="panel-h"><div><div className="eyebrow">Work order from {meta?.company.name}</div><h2 className="mono">{tk?.number ?? '…'}</h2>{tk && <div className="tiny mute">{dayLabel(tk.work_date)}{tk.unit_no && ` · ${tk.unit_no}`}{tk.site && ` · ${tk.site}`}</div>}</div><button className="x" onClick={onClose}>×</button></div>
         <div className="panel-b">{!tk ? <Skeleton rows={6} /> : <>
           {tk.description && <div className="small">{tk.description}</div>}
-          <div className="sign-sum">{tk.lines.map((l: any, i: number) => <div key={i}><span>{l.label}</span><span className="mute">{l.qty} {l.uom}</span><b>{$(l.amount)}</b></div>)}<div><span>GST</span><span /><b>{$(tk.gst)}</b></div><div className="grand"><span>Total</span><span /><b>{$(tk.total)}</b></div></div>
+          <div className="sign-sum">{tk.lines.map((l: any, i: number) => <div key={i}><span>{l.label}</span><span className="mute">{l.qty} {l.uom}</span><b>{$(l.amount)}</b></div>)}{tk.tax.rate > 0 && <div><span>{tk.tax.name}</span><span /><b>{$(tk.gst)}</b></div>}<div className="grand"><span>Total</span><span /><b>{$(tk.total)}</b></div><NotIn tax={tk.tax} /></div>
           {tk.photos.length > 0 && <div className="tphotos">{tk.photos.map((p: string) => <img key={p} src={`/api/ops/portal/tickets/${tk.id}/photos/${p}`} alt="" loading="lazy" />)}</div>}
           <Comments entity="ticket" id={tk.id} title="Questions about this work order" />
           {tk.status === 'submitted' ? <>

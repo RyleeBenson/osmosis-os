@@ -2,6 +2,7 @@
 // Any provider (WEX, Corpay/Fleetcor, Petro-Pass, Shell Fleet, a bank's corporate card CSV, or the demo feed)
 // hands over rows; this file normalizes them, matches each charge to the employee, the vehicle they were
 // booked on that day and the job, and applies the rules a fleet manager would check by hand.
+import { bare, flat, sym, big } from '../ops/currency';
 import type { Tenant } from '../ops/tenant';
 import { parseCsv, parseDate } from '../ops/importer';
 import { addDays, hoursOnDay } from '../ops/rules';
@@ -58,9 +59,9 @@ export async function ingestTransactions(t: Tenant, rows: TxIn[]) {
     if (category === 'fuel' && r.litres && unit && TANK[unit.type] && r.litres > TANK[unit.type] * 1.05) flags.push(`${Math.round(r.litres)} L is more than ${unit.unit_no}'s ${TANK[unit.type]} L tank`);
     if (category === 'fuel' && r.card) { const prev = lastFuel.get(r.card); if (prev && (Date.parse(r.posted_at + ':00Z') - Date.parse(prev + ':00Z')) < 3 * 3600_000) flags.push('second fuel purchase on this card within 3 hours'); lastFuel.set(r.card, r.posted_at); }
     if (PERSONAL.test(r.merchant)) flags.push('merchant looks personal');
-    if (r.amount > 1500 && category !== 'parts') flags.push(`large charge ($${r.amount.toFixed(0)})`);
+    if (r.amount > big(1500) && category !== 'parts') flags.push(`large charge (${sym()}${r.amount.toFixed(0)})`);
     const id = r.id ?? `tx-${r.provider}-${r.card ?? ''}-${r.posted_at}-${Math.round(r.amount * 100)}`.replace(/[^a-zA-Z0-9-]/g, '');
-    if (flags.length) { flagged++; evs.push({ kind: 'spend', actor: r.provider, at: r.posted_at + ':00.000Z', sample: !!r.sample, title: `Card charge flagged: $${r.amount.toFixed(2)} at ${r.merchant}`, body: flags.join('; '), links: [['person', person?.id], ['unit', unit?.id], ['job', near?.job_id]] }); }
+    if (flags.length) { flagged++; evs.push({ kind: 'spend', actor: r.provider, at: r.posted_at + ':00.000Z', sample: !!r.sample, title: `Card charge flagged: ${flat(r.amount)} at ${r.merchant}`, body: flags.join('; '), links: [['person', person?.id], ['unit', unit?.id], ['job', near?.job_id]] }); }
     st.push(db.prepare(`INSERT OR REPLACE INTO card_transactions (id,provider,posted_at,card,cardholder,person_id,unit_id,job_id,merchant,city,category,litres,amount,odometer_km,flags,review,review_note,sample) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .bind(id, r.provider, r.posted_at, r.card ?? '', r.cardholder ?? '', person?.id ?? null, unit?.id ?? null, near?.job_id ?? null, r.merchant.slice(0, 120), (r.city ?? '').slice(0, 60), category, r.litres ?? null, Math.round(r.amount * 100) / 100, r.odometer_km ?? null, JSON.stringify(flags), 'open', '', r.sample ? 1 : 0));
   }
@@ -93,7 +94,7 @@ export function parseCardCsv(text: string, provider: string): { rows: TxIn[]; ma
   for (const [k, syn] of Object.entries(COLS)) take(k, head.findIndex(h => syn.includes(h)));
   for (const [k, syn] of Object.entries(COLS)) if (idx[k] == null) take(k, head.findIndex((h, i) => !Object.values(idx).includes(i) && syn.some(s => s.length > 3 && h.includes(s))));
   const get = (r: string[], k: string) => idx[k] != null ? (r[idx[k]] ?? '').trim() : '';
-  const num = (s: string) => { const n = Number(s.replace(/[$,\s]/g, '').replace(/^\((.*)\)$/, '-$1')); return Number.isFinite(n) ? n : null; };
+  const num = (s: string) => { const n = Number(bare(s).replace(/^\((.*)\)$/, '-$1')); return Number.isFinite(n) ? n : null; };
   let skipped = 0; const rows: TxIn[] = [];
   for (const r of body) {
     const rawDate = get(r, 'date'); const date = parseDate(rawDate.split(/[ T]/)[0]);

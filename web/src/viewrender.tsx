@@ -3,9 +3,11 @@
 // below; nothing in a spec is run as code. Data comes from the viewer's own API calls, so a block on something the
 // viewer's role cannot open shows a plain "not open to you" line instead of data. The one write (a row button) asks the
 // person to confirm, then calls the regular record endpoint, which checks again and keeps the earlier version.
+import { price } from '../../worker/src/ops/currency';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from './api';
-import { useMeta, can } from './ops';
+import { useMeta, can, coTax } from './ops';
+import { isGst5 } from '../../worker/src/ops/tax';
 import { Link, useRoute, toast, toastErr } from './ui';
 import { Modal } from './pages/Projects';
 import { makeMap, maplibregl, type Base } from './map';
@@ -19,13 +21,13 @@ type Range = { within?: DateRange; from?: string; to?: string; custom?: boolean 
 type Filters = Record<string, { q: string; picks: Record<string, string>; range?: Range | null }>;
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-const money = (n: number) => n.toLocaleString('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: n % 1 ? 2 : 0 });
+const money = (n: number) => `${n < 0 ? '-' : ''}${price(Math.abs(n))}`;
 const nice = (s: string) => s ? s.replace(/_/g, ' ').replace(/^./, m => m.toUpperCase()) : '';
 
 /** All the fields a source has, with the two every category record carries. */
 function fieldsFor(src: string, sources: Sources): Field[] | null {
   if (sources[src]) return sources[src].fields;
-  if (src.startsWith('core:')) return CORE_SOURCES[src.slice(5)]?.fields ?? null;
+  if (src.startsWith('core:')) { const f = CORE_SOURCES[src.slice(5)]?.fields ?? null, t = coTax(); return f && !isGst5(t) ? f.map(x => x.key === 'gst' ? { ...x, label: t.rate ? t.name : 'Tax' } : x) : f; }
   return null;
 }
 

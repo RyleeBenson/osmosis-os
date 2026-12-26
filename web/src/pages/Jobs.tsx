@@ -3,7 +3,7 @@ import { EditedMark } from '../history';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, addDays, dayLabel, typeLabel, hm, JOB_STATUS, isCrew, startType, vw, cap, oil } from '../ops';
+import { useMeta, can, addDays, dayLabel, typeLabel, hm, JOB_STATUS, isCrew, startType, vw, cap } from '../ops';
 import { KV, SampleTag } from '../entity';
 import { Comments } from './Team';
 import { JobOwnRecords } from './Custom';

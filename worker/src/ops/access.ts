@@ -1,4 +1,4 @@
-// The three levels an owner picks for a connection (Rylee, 2026-12-20). On its own: a linked tool (outside.ts) and people's own AI
+// The three levels an owner picks for a connection. On its own: a linked tool (outside.ts) and people's own AI
 // (own-ai.ts) both need them while loading, and each ends up importing the other.
 import { AGENT } from '../brand.ts';
 

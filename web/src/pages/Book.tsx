@@ -1,6 +1,7 @@
 // A company's public booking page: /book/<slug> (later <slug>.book.serviceroad.ca). No sign-in.
 // Customers see what the company rents or sells, the prices and whether it's free on their dates, and send a REQUEST.
 // A person at the company confirms it before anything is promised. Nothing is charged here.
+import { setMoney } from '../ops';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { cad, prices } from './Rentals';
@@ -16,7 +17,7 @@ export default function Book({ slug }: { slug: string }) {
   const [end, setEnd] = useState('');
   const [open, setOpen] = useState<string>('');
   const [done, setDone] = useState<any>(null);
-  const load = (s = start, e = end) => api(`/api/book/${encodeURIComponent(slug)}${s ? `?start=${s}&end=${e || s}` : ''}`).then(x => { setD(x); setStart(x.start); setEnd(x.end); }).catch(e => setErr(e.message));
+  const load = (s = start, e = end) => api(`/api/book/${encodeURIComponent(slug)}${s ? `?start=${s}&end=${e || s}` : ''}`).then(x => { setMoney(x.currency); setD(x); setStart(x.start); setEnd(x.end); }).catch(e => setErr(e.message));
   useEffect(() => { load(); }, [slug]);
   useEffect(() => { if (d?.company) document.title = `${d.company} · Book equipment`; }, [d?.company]);
   if (err && !d) return <div className="book"><div className="book-wrap"><div className="empty"><h1>No booking page here</h1><p>{err}</p></div></div></div>;

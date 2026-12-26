@@ -1,4 +1,4 @@
-// Renewals (Rylee, 2026-12-16): before a licence, safety certificate, inspection, registration or a date on one of the company's own
+// Renewals: before a licence, safety certificate, inspection, registration or a date on one of the company's own
 // lists runs out, a reminder with a private upload link is ready to send. The person photographs the renewed card, the AI
 // reads the new date, someone here checks it against the photo, and only then does the record change.
 //

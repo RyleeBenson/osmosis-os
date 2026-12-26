@@ -1,4 +1,4 @@
-// Every edit keeps the earlier version (Rylee, 2026-12-07). keepVersion copies a row as it is now into
+// Every edit keeps the earlier version. keepVersion copies a row as it is now into
 // record_versions before it is changed or removed. versionsOf lists the copies, newest first.
 const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 const nowIso = () => new Date().toISOString();
@@ -85,7 +85,7 @@ export async function restoreVersion(db: D1Database, vid: string, actor: string,
     // status or signature, and the totals only with the lines they add up.
     if (v.tbl === 'quotes') {
       if (!['draft', 'sent'].includes(cur.status)) throw fail('The customer has answered this quote, so it stays as it was. Make a new one to change it.');
-      const lines = Array.isArray(extra.quote_lines), keep = ['title', 'scope', 'est_date', 'hours', 'days', 'needs', 'valid_until', 'site_id', 'contact_id', 'notes', ...(lines ? ['options', 'subtotal', 'gst', 'total'] : [])];
+      const lines = Array.isArray(extra.quote_lines), keep = ['title', 'scope', 'est_date', 'hours', 'days', 'needs', 'valid_until', 'site_id', 'contact_id', 'notes', ...(lines ? ['options', 'subtotal', 'gst', 'total', 'tax_name', 'tax_rate'] : [])];
       for (const k of Object.keys(data)) if (!keep.includes(k)) delete data[k]; data.updated_at = nowIso();
       await keepVersion(db, v.tbl, v.row_id, 'edit', actor, 'Before restoring an older version', { quote_lines: (await db.prepare('SELECT * FROM quote_lines WHERE quote_id=? ORDER BY sort').bind(v.row_id).all<any>()).results });
       if (lines) { await db.prepare('DELETE FROM quote_lines WHERE quote_id=?').bind(v.row_id).run(); for (const l of extra.quote_lines) await insertRow(db, 'quote_lines', l); }

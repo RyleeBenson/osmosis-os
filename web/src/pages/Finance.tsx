@@ -1,13 +1,15 @@
 // Finance: what we made, on what, who owes us and what's coming, on one screen; every figure opens to its records.
+import { cash0 } from '../../../worker/src/ops/currency';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, fmtInt } from '../api';
 import { Link, useRoute, toast, Skeleton, toastErr } from '../ui';
-import { useMeta, can, plural, vw, cap } from '../ops';
+import { useMeta, can, plural, vw, cap, coTax, tw } from '../ops';
+import { cardTax } from '../../../worker/src/ops/tax';
 import { openAsk } from '../ask';
 import { PRODUCT } from '../../../worker/src/brand';
 
-const $ = (n: number | null | undefined) => n == null ? '–' : `${n < 0 ? '−' : ''}$${fmtInt(Math.abs(Math.round(n)))}`;
-const $k = (n: number) => Math.abs(n) >= 100000 ? `${n < 0 ? '−' : ''}$${fmtInt(Math.round(Math.abs(n) / 1000))}k` : $(n);
+const $ = (n: number | null | undefined) => n == null ? '–' : `${n < 0 ? '−' : ''}${cash0(Math.abs(n))}`;
+const $k = (n: number) => Math.abs(n) >= 100000 ? `${n < 0 ? '−' : ''}${cash0(Math.abs(n) / 1000)}k` : $(n);
 const pct = (a: number, b: number) => b ? Math.round((a - b) / b * 100) : null;
 const MON = (m: string) => new Date(m + '-15T12:00:00Z').toLocaleDateString('en-CA', { month: 'short', timeZone: 'UTC' });
 const PRESETS: [string, string][] = [['30d', 'Last 30 days'], ['month', 'This month'], ['last_month', 'Last month'], ['90d', '90 days'], ['ytd', 'Year to date'], ['12m', '12 months']];
@@ -24,7 +26,7 @@ export default function Finance({ tab: tab0 }: { tab?: string }) {
   useEffect(() => { if (meta && can(meta, 'finance')) api('/api/ops/fieldcap').then(r => setFc((r?.totals?.tickets ?? 0) > 0)).catch(() => {}); }, [meta?.role]);
   if (!meta) return null;
   if (!can(meta, 'finance')) return <div className="empty"><h1>Finance</h1><p>Owners and the office see the company's numbers.</p></div>;
-  // The import tab shows once work orders have been imported, or when someone opens it from Connections (Rylee, 2026-12-06).
+  // The import tab shows once work orders have been imported, or when someone opens it from Connections.
   const tabs: [string, string][] = [['overview', 'Overview'], ['profit', 'Profit'], ['forecast', 'Forecast'], ['ar', 'Owed to us'], ...(fc || tab === 'fieldcap' ? [['fieldcap', 'Imported work orders'] as [string, string]] : [])];
   const pick = (k: string) => { setTab(k); history.replaceState(null, '', k === 'profit' ? '/finance/profit' : k === 'fieldcap' ? '/finance/fieldcap' : `/finance${k === 'overview' ? '' : `?tab=${k}`}`); };
   return (
@@ -64,14 +66,14 @@ function Overview({ rq, go, onTab }: { rq: string; go: (to: string) => void; onT
   return (
     <>
       <div className="grid g4 home-kpis">
-        <Kpi label={`Revenue · ${s?.range.label.toLowerCase() ?? ''}`} v={s ? $k(s.revenue.total) : '–'} sub={s ? <>{plural(s.revenue.tickets, 'ticket')} before GST{ch != null ? ` · ${ch >= 0 ? 'up' : 'down'} ${Math.abs(ch)}% on the period before` : ''}</> : ''} onClick={() => onTab('profit')} />
+        <Kpi label={`Revenue · ${s?.range.label.toLowerCase() ?? ''}`} v={s ? $k(s.revenue.total) : '–'} sub={s ? <>{plural(s.revenue.tickets, 'ticket')}{tw(' before GST')}{ch != null ? ` · ${ch >= 0 ? 'up' : 'down'} ${Math.abs(ch)}% on the period before` : ''}</> : ''} onClick={() => onTab('profit')} />
         <Kpi label="Profit after all costs" v={p ? $k(p.totals.profit) : '–'} tone={p && p.totals.profit < 0 ? 'red' : undefined} sub={p ? `${p.totals.margin ?? '–'}% margin · ${p.rows.filter((r: any) => r.profit < 0).length} vehicles losing money` : ''} onClick={() => onTab('profit')} />
         <Kpi label="Owed to us" v={s ? $k(s.ar.total) : '–'} sub={s ? `${s.ar.dso ?? '–'} days of revenue (DSO)${late60 ? ` · ${$k(late60)} over 60 days late` : ''}` : ''} onClick={() => onTab('ar')} tone={late60 ? 'amber' : undefined} />
         <Kpi label="Next 30 days" v={f ? $k(f.next30.expected) : '–'} sub={f ? `likely ${$k(f.next30.low)}–${$k(f.next30.high)} · ${$k(f.next30.booked)} booked` : ''} onClick={() => onTab('forecast')} />
       </div>
       {!s ? <Skeleton rows={8} /> : <>
         <div className="sheet" style={{ marginTop: 14 }}>
-          <div className="sheet-h"><h2>Revenue by month</h2><span className="tiny mute">before GST · last 12 months</span></div>
+          <div className="sheet-h"><h2>Revenue by month</h2><span className="tiny mute">{tw('before GST · ')}last 12 months</span></div>
           <div className="sheet-b"><MonthBars months={s.revenue.months} /></div>
         </div>
         <div className="grid g3" style={{ marginTop: 14, alignItems: 'start' }}>
@@ -135,7 +137,7 @@ function Aging({ s }: { s: any }) {
   const tot = Math.max(1, s.ar.total);
   return (
     <div className="sheet">
-      <div className="sheet-h"><h2>Who owes us</h2><span className="tiny mute">{$(s.ar.total)} incl. GST · {plural(s.ar.invoices, 'invoice')}</span></div>
+      <div className="sheet-h"><h2>Who owes us</h2><span className="tiny mute">{$(s.ar.total)}{tw(' incl. GST')} · {plural(s.ar.invoices, 'invoice')}</span></div>
       <div className="sheet-b stack" style={{ gap: 10 }}>
         <div className="aging">{s.ar.aging.map((a: any, i: number) => <div key={a.key} title={`${a.label}: ${$(a.amount)} (${a.invoices} invoices)`} style={{ flex: a.amount / tot || 0.0001, background: ['var(--rule)', 'var(--amber-bg)', 'var(--amber)', 'var(--red-bg)', 'var(--red)'][i] }} />)}</div>
         <table className="log dense"><tbody>{s.ar.aging.map((a: any) => <tr key={a.key}><td className="small">{a.label}</td><td className="n small mute">{a.invoices}</td><td className="n small mono">{$(a.amount)}</td></tr>)}</tbody></table>
@@ -181,7 +183,7 @@ function Profit({ rq }: { rq: string }) {
       </div>
       {!d ? <Skeleton rows={10} /> : <>
         <div className="grid g4 home-kpis">
-          <Kpi label="Revenue" v={$k(d.totals.revenue)} sub={`${d.range.label} · before GST`} />
+          <Kpi label="Revenue" v={$k(d.totals.revenue)} sub={`${d.range.label}${tw(' · before GST')}`} />
           <Kpi label="Labour" v={$k(d.totals.labour)} sub={`${$k(d.labour_source.timesheets)} from timesheets · ${$k(d.labour_source.ticket_crew_hours)} from work order staff hours`} />
           <Kpi label="Fuel, supplier, ownership" v={$k(d.totals.fuel + d.totals.supplier + d.totals.ownership)} sub={`fuel ${$k(d.totals.fuel)} · supplier ${$k(d.totals.supplier)} · vehicles ${$k(d.totals.ownership)}`} />
           <Kpi label="Profit" v={$k(d.totals.profit)} tone={d.totals.profit < 0 ? 'red' : undefined} sub={`${d.totals.margin ?? '–'}% margin · ${rows.filter((r: any) => r.profit < 0).length} of ${rows.length} losing money`} />
@@ -225,7 +227,7 @@ function Detail({ d }: { d: any }) {
       </div>
       <div className="stack" style={{ gap: 10 }}>
         {d.costs.length > 0 && <div><div className="eyebrow" style={{ marginBottom: 4 }}>Supplier costs ({d.costs.length})</div>{d.costs.slice(0, 8).map((c: any) => <div key={c.id} className="hrow"><div className="small"><b>{c.vendor}</b> {c.date} <span className="mute">{c.description}</span>{!c.counted && <span className="tiny mute"> · same as a card charge, counted once</span>}</div><div className="small mono">{$(c.amount)}</div></div>)}</div>}
-        {d.fuel.length > 0 && <div><div className="eyebrow" style={{ marginBottom: 4 }}>Card fuel ({d.fuel.length}) · {$(d.fuel.reduce((n: number, f: any) => n + f.amount, 0))} before GST</div>{d.fuel.slice(0, 5).map((f: any) => <div key={f.id} className="hrow"><div className="small">{f.when.replace('T', ' ')} <span className="mute">{f.merchant}{f.litres ? ` · ${f.litres} L` : ''}</span></div><div className="small mono">{$(f.amount)}</div></div>)}<Link to="/spend" className="tiny">All card spend</Link></div>}
+        {d.fuel.length > 0 && <div><div className="eyebrow" style={{ marginBottom: 4 }}>Card fuel ({d.fuel.length}) · {$(d.fuel.reduce((n: number, f: any) => n + f.amount, 0))}{cardTax(coTax()) > 1 ? ' before GST' : ''}</div>{d.fuel.slice(0, 5).map((f: any) => <div key={f.id} className="hrow"><div className="small">{f.when.replace('T', ' ')} <span className="mute">{f.merchant}{f.litres ? ` · ${f.litres} L` : ''}</span></div><div className="small mono">{$(f.amount)}</div></div>)}<Link to="/spend" className="tiny">All card spend</Link></div>}
         {d.labour.length > 0 && <div className="small mute">{d.labour.length} timesheet lines, {Math.round(d.labour.reduce((n: number, l: any) => n + l.hours, 0))} h. <Link to="/timesheets">Timesheets</Link></div>}
         {d.daily_cost != null && <div className="small mute">Ownership: ${d.daily_cost} a day, every calendar day.</div>}
       </div>
@@ -261,11 +263,11 @@ function Forecast() {
         <Kpi label="Next 30 days" v={$k(f.next30.expected)} sub={`likely ${$k(f.next30.low)}–${$k(f.next30.high)}`} />
         <Kpi label="Next 90 days" v={$k(f.next90.expected)} sub={`likely ${$k(f.next90.low)}–${$k(f.next90.high)}`} />
         <Kpi label="Booked on the board" v={$k(f.next30.booked)} sub={`next 30 days · ${f.next30.utilization_booked}% of vehicle hours booked`} />
-        <Kpi label="Cash in" v={$k(f.cash.next30)} sub={`next 30 days incl. GST · ${$k(f.cash.days31_90)} in days 31–90`} />
+        <Kpi label="Cash in" v={$k(f.cash.next30)} sub={`next 30 days${tw(' incl. GST')} · ${$k(f.cash.days31_90)} in days 31–90`} />
       </div>
       <div className="grid g2" style={{ marginTop: 14, alignItems: 'start' }}>
         <div className="sheet">
-          <div className="sheet-h"><h2>Week by week</h2><span className="tiny mute">13 weeks · before GST</span></div>
+          <div className="sheet-h"><h2>Week by week</h2><span className="tiny mute">13 weeks{tw(' · before GST')}</span></div>
           <div className="sheet-b">
             <svg viewBox={`0 0 ${W} ${H + 22}`} style={{ width: '100%', height: 'auto', display: 'block' }} role="img" aria-label="Weekly forecast">
               <line x1={pad} x2={W} y1={H} y2={H} stroke="var(--rule)" />
@@ -303,7 +305,7 @@ function Receivables() {
     <>
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <Aging s={s} />
-        <div className="sheet"><div className="sheet-h"><h2>Approved, not invoiced</h2></div><div className="sheet-b small">{s.ar.not_invoiced.tickets ? <>{plural(s.ar.not_invoiced.tickets, 'ticket')} worth {$(s.ar.not_invoiced.amount)} incl. GST are approved by the customer{s.ar.not_invoiced.approved ? `, ${s.ar.not_invoiced.approved} also by the office` : ''}. <Link to="/invoices">Make invoices</Link></> : 'Every approved work order is invoiced.'}</div></div>
+        <div className="sheet"><div className="sheet-h"><h2>Approved, not invoiced</h2></div><div className="sheet-b small">{s.ar.not_invoiced.tickets ? <>{plural(s.ar.not_invoiced.tickets, 'ticket')} worth {$(s.ar.not_invoiced.amount)}{tw(' incl. GST')} are approved by the customer{s.ar.not_invoiced.approved ? `, ${s.ar.not_invoiced.approved} also by the office` : ''}. <Link to="/invoices">Make invoices</Link></> : 'Every approved work order is invoiced.'}</div></div>
       </div>
       <div className="sheet scroll-x" style={{ marginTop: 14 }}>
         <div className="sheet-h"><h2>By customer</h2><span className="tiny mute">usual days to pay from the last year of paid invoices</span></div>
@@ -331,7 +333,7 @@ function ImportedWork() {
     <>
       <div className="grid g3 home-kpis">
         <Kpi label="Imported work orders" v={fmtInt(d.totals.tickets)} sub={d.totals.first ? `${d.totals.first} to ${d.totals.last}` : 'none imported yet'} />
-        <Kpi label="Counted in revenue" v={$k(d.totals.amount)} sub="before GST, not already in the app" />
+        <Kpi label="Counted in revenue" v={$k(d.totals.amount)} sub={`${tw('before GST') && `${tw('before GST')}, `}not already in the app`} />
         <Kpi label="Already in the app" v={fmtInt(d.totals.duplicates)} sub="same customer, vehicle and day: counted once, the app's work order wins" />
       </div>
       <div className="grid g2" style={{ marginTop: 14, alignItems: 'start' }}>

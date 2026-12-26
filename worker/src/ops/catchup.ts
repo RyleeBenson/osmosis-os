@@ -3,6 +3,7 @@
 // photos, load checks), so every line is true without the AI. The AI rundown is optional, reads only those lines,
 // and saves nothing. Owner, office and schedulers see the company and anyone; everyone else sees only themselves.
 // Dollar figures show only to roles that see billing.
+import { cash0 } from './currency';
 import { numbersRead, strayAmounts } from './sums.ts';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
@@ -10,6 +11,8 @@ import { need, can, companyContext, type Tenant } from './tenant';
 import { utcToLocal, localToUtc } from './safety';
 import { localToday } from './sample';
 import { logLine } from './joblog';
+import { taxWords } from './tax';
+import { companyTax } from './companytax';
 import { claude, newMeter } from '../ai';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
@@ -18,7 +21,7 @@ const fail = (m: string, status = 400) => Object.assign(new Error(m), { status }
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400_000).toISOString().slice(0, 10);
 const parse = (s: string) => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
-const money = (v: number) => `$${Math.round(v).toLocaleString('en-CA')}`;
+const money = (v: number) => cash0(v);
 const hrs = (v: number) => `${Math.round(v * 10) / 10} h`;
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const FORM: Record<string, string> = { flha: 'Hazard assessment', tailgate: 'Safety meeting', near_miss: 'Near miss', incident: 'Incident' };
@@ -101,12 +104,13 @@ async function forCompany(t: Tenant, r: ReturnType<typeof range>) {
     ...(Number(pendingTime?.n) ? [{ to: '/timesheets', warn: true, text: `${plural(Number(pendingTime.n), 'timesheet day')} waiting for approval` }] : []),
     ...(unreviewed.filter((f: any) => !serious.includes(f)).length ? [{ to: '/safety', warn: true, text: `${plural(unreviewed.filter((f: any) => !serious.includes(f)).length, 'safety form')} not reviewed yet` }] : []),
   ];
+  const tax = await companyTax(t);
   const sections: Section[] = [
     { title: 'Needs a person', ...cap(needs, 30) },
     { title: 'For the next shift', ...cap(handoffs.map((l: any) => ({ when: stamp(t, l.at), to: l.job_id ? `/jobs/${l.job_id}` : undefined, text: `${l.number ?? 'Job'} (${l.author}): ${l.text}`.slice(0, 300) })), 20) },
     { title: 'Jobs worked', ...cap([...jobs.values()].map((j: any) => ({ when: stamp(t, j.start_at), to: `/jobs/${j.job_id}`, text: `${j.number} ${j.title} for ${j.customer ?? 'no customer'} · ${[...j.units].join(', ') || 'no vehicle'} · ${j.status}` })), 40) },
     { title: 'New jobs', ...cap(newJobs.map((j: any) => ({ when: stamp(t, j.created_at), to: `/jobs/${j.id}`, text: `${j.number} ${j.title} for ${j.customer ?? 'no customer'} · ${j.status}` })), 25) },
-    { title: 'Work orders', lines: [...tkStatus].map(([s, n]) => ({ to: '/tickets', text: `${n} ${s}` })).concat(seeMoney && tickets.length ? [{ to: '/tickets', text: `${money(tkTotal)} ticketed, GST included` }] : []) },
+    { title: 'Work orders', lines: [...tkStatus].map(([s, n]) => ({ to: '/tickets', text: `${n} ${s}` })).concat(seeMoney && tickets.length ? [{ to: '/tickets', text: `${money(tkTotal)} ticketed${taxWords(tax, ', GST included')}` }] : []) },
     ...(seeMoney ? [{ title: 'Invoices', lines: [...(Number(invSent?.n) ? [{ to: '/invoices', text: `${plural(Number(invSent.n), 'invoice')} issued, ${money(Number(invSent.total))}` }] : []), ...(Number(invPaid?.n) ? [{ to: '/invoices', text: `${plural(Number(invPaid.n), 'invoice')} paid, ${money(Number(invPaid.total))}` }] : [])] }] : []),
     { title: 'Safety', lines: [...new Set(forms.map((f: any) => f.kind))].map(k => ({ to: '/safety', text: plural(forms.filter((f: any) => f.kind === k).length, (FORM[k as string] ?? String(k)).toLowerCase(), k === 'near_miss' ? 'near misses' : undefined) })) },
     { title: 'People', ...cap(hours.map((h: any) => ({ to: `/catch-up?person=${h.id}&from=${r.from}&to=${r.to}`, text: `${h.name}: ${hrs(Number(h.hours))} over ${plural(Number(h.days), 'day')}` })), 40) },

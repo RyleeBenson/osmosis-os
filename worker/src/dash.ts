@@ -95,7 +95,7 @@ async function mineOr404(c: Ctx) {
 dash.put('/:id', async c => {
   const a = await who(c); const d = await mineOr404(c);
   const b = await c.req.json<any>().catch(() => ({}));
-  // Edits keep history (Rylee, 2026-12-07): a dashboard's earlier layout is kept in the control database's record_versions.
+  // Edits keep history: a dashboard's earlier layout is kept in the control database's record_versions.
   if ((b.name !== undefined && String(b.name) !== d.name) || (b.widgets && JSON.stringify(clean(a, b.widgets)) !== JSON.stringify(JSON.parse(d.widgets)))) await keepCopy(c.env.DB, 'dashboards', d, 'edit', (c.get('user') as User).id, 'Layout or name changed');
   await c.env.DB.prepare('UPDATE dashboards SET name=?, widgets=?, updated_at=? WHERE id=?')
     .bind(String(b.name ?? d.name).slice(0, 60) || d.name, JSON.stringify(b.widgets ? clean(a, b.widgets) : JSON.parse(d.widgets)), new Date().toISOString(), d.id).run();

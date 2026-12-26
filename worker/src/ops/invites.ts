@@ -1,4 +1,4 @@
-// Getting a company's people on (Rylee, 2026-12-17). An owner adds people by email with a name, a role and an AI tier, one
+// Getting a company's people on. An owner adds people by email with a name, a role and an AI tier, one
 // at a time or a list at once. Someone joins the first time they sign in with that address: their role and tier apply,
 // and they are tied to their record in People, so a team member sees their own jobs straight away. A person who
 // already has a workspace of their own is asked before they join another one (signup.ts, /join).

@@ -1,6 +1,5 @@
 import { PRODUCT } from '../brand.ts';
-// The screens a company can have on its menu (Rylee, 2026-12-16: a new company starts with a short menu, everything else
-// waits under Add, and oilfield tools are for oilfield companies). Pure data and pure functions: the web app (web/src/menu.ts,
+// The screens a company can have on its menu. Pure data and pure functions: the web app (web/src/menu.ts,
 // pages/Add.tsx) and the server (menu.ts, routes.ts, wizard.ts) both read this file, so they can't disagree.
 //
 // settings.menu = { on, hidden, order, moved }

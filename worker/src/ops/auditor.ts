@@ -1,4 +1,4 @@
-// A read-only page for an auditor or a prime contractor (Rylee, 2026-12-16): the dates on file today for the people, vehicles
+// A read-only page for an auditor or a prime contractor: the dates on file today for the people, vehicles
 // and lists an owner picks, behind a private link that runs out and can be cancelled.
 // - Only an owner makes one, after seeing exactly what it shows.
 // - It shows names, what each work order is and its date. Never a photo, phone, address, licence number, pay or note.

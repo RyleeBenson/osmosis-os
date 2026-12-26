@@ -10,6 +10,7 @@
 //              consumables and accommodation. The estimate stays as the baseline; later changes are change orders.
 //   Learn      checks against the price book and the margin past projects of the same kind are heading for.
 // Money is everywhere here, so the whole module is for owner, office, sales and managers (tenant.ts CAN estimates).
+import { bare, cash0, roundRate, roundTo } from './currency';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, can, divisionScope, type Tenant } from './tenant';
@@ -26,9 +27,10 @@ const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 10)}`;
 const nowIso = () => new Date().toISOString();
 const str = typed;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const r2 = (n: number) => Math.round(n * 100) / 100;
-const num = (v: unknown, lo: number, hi: number, dflt: number) => { const n = Number(String(v ?? '').replace(/[$,\s%]/g, '')); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; };
-const cad = (n: number) => `$${Math.round(n).toLocaleString('en-CA')}`;
+const q2 = (n: number) => Math.round(n * 100) / 100;   // hours and quantities
+const r2 = (n: number) => roundTo(n);
+const num = (v: unknown, lo: number, hi: number, dflt: number) => { const n = Number(bare(String(v ?? '').replace(/%/g, ''))); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; };
+const cad = (n: number) => cash0(n);
 
 export const CATEGORIES = ['labour', 'supervision', 'equipment', 'rentals', 'subcontract', 'consumables', 'travel', 'accommodation', 'fuel', 'mobilization', 'other'] as const;
 export const CAT_LABEL: Record<string, string> = { labour: 'Labour', supervision: 'Supervision', equipment: 'Equipment', rentals: 'Rentals', subcontract: 'Subcontractors', consumables: 'Consumables', travel: 'Travel', accommodation: 'Accommodation', fuel: 'Fuel', mobilization: 'Mobilization and demob', other: 'Other' };
@@ -64,7 +66,7 @@ export function lineMath(e: any, l: any) {
     cost = units * l.cost_rate;
     price = l.bill_rate != null ? units * l.bill_rate : cost * (1 + (l.markup_pct || 0) / 100);
   }
-  return { units: r2(units), hours_per_day: h, reg: r2(reg), ot: r2(ot), dt: r2(dt), cost: r2(cost), price: r2(price), margin: r2(price - cost) };
+  return { units: q2(units), hours_per_day: h, reg: q2(reg), ot: q2(ot), dt: q2(dt), cost: r2(cost), price: r2(price), margin: r2(price - cost) };
 }
 
 /** Totals: direct cost by category, overhead, contingency, total cost, price, margin; and the project budget it seeds. */
@@ -345,7 +347,7 @@ estimates.get('/:id/proposal', async c => {
   const ls = await lines(t, e.id); const s = totals(e, ls);
   const details = (t.settings as any).details ?? {};
   const sections = CATEGORIES.map(cat => {
-    const rows = ls.filter(l => l.category === cat).map(l => { const m = lineMath(e, l); return { label: l.label, shift: l.shift, qty: l.qty, days: l.days, uom: l.uom, units: m.units, rate: l.bill_rate ?? (m.units > 0 ? r2(m.price / m.units) : null), price: m.price }; }).filter(r => r.price > 0);
+    const rows = ls.filter(l => l.category === cat).map(l => { const m = lineMath(e, l); return { label: l.label, shift: l.shift, qty: l.qty, days: l.days, uom: l.uom, units: m.units, rate: l.bill_rate ?? (m.units > 0 ? roundRate(m.price / m.units) : null), price: m.price }; }).filter(r => r.price > 0);
     return { category: cat, label: CAT_LABEL[cat], rows, price: r2(rows.reduce((n, r) => n + r.price, 0)) };
   }).filter(x => x.rows.length);
   // Contingency and overhead live inside the bill rates' margin, not as lines the customer sees.

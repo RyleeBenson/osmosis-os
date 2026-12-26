@@ -1,5 +1,4 @@
-// What the company already uses (2026-12-15, Rylee: the setup "needs to ask about Gmail and ask about hooking up ...
-// connect to any existing thing and either transfer over or integrate"). The setup assistant asks, writes each tool down
+// What the company already uses. The setup assistant asks, writes each tool down
 // here, and the owner picks per tool: connect it and keep it in sync, bring its lists over once, or leave it as it is.
 //
 // The ways come from this file, never from the model: each one works today, or says plainly that it doesn't and lets the
@@ -98,7 +97,7 @@ export function waysFor(env: Env, t: Tenant, id: string, kind: ToolKind, name: s
   else if (id === 'intacct') out.push({ key: 'open', to: '/accounting', label: 'Export to Intacct', text: `${PRODUCT} makes the invoice and labour files in Intacct\'s layout. Your office imports them; nothing is sent on its own.` }, moveOver(name, ['customers']), ask(name));
   else if (kind === 'accounting') out.push(moveOver(name, ['customers']), ask(name));
   // Two separate things, both true today: signing in lets Ask look things up in Stripe (the link way below), and card payments
-  // on Ops invoices go to the company's own Stripe account once it is set up in Settings. Never "not ready" (Rylee, 2026-12-18).
+  // on Ops invoices go to the company's own Stripe account once it is set up in Settings. Never "not ready".
   else if (id === 'stripe') out.push({ key: 'open', to: '/settings#payments', label: 'Take card payments on invoices', off: sand, text: `Customers pay an ${PRODUCT} invoice by card and the money goes to your own Stripe account. Set it up once in Settings, under Online payments.` });
   else if (kind === 'payments') out.push(ask(name));
   else if (kind === 'spreadsheet') out.push({ ...moveOver(name, ['customers', 'people', 'units']), text: `Pick ${id === 'google-sheets' ? 'the sheet by its link, or download it as Excel,' : 'the file'} and bring over customers, people or vehicles. You check every column before anything is added. Your spreadsheet is not changed.` });
@@ -114,7 +113,7 @@ export function waysFor(env: Env, t: Tenant, id: string, kind: ToolKind, name: s
   if (k) { const i = out.findIndex(w => w.key === 'ask'); if (i >= 0) out.splice(i, 1);
     out.splice(id === 'stripe' ? 0 : out.reduce((at, w, i) => ['connect', 'open'].includes(w.key) ? i + 1 : at, 0), 0, { key: 'link', ...(k.key ? { needs: 'key' as const } : k.app ? { needs: 'app' as const } : {}), label: k.key ? `Link it to ${AGENT}` : `Sign in to ${name}`, off: sand || (t.role !== 'owner' ? 'An owner has to do this.' : env.MAIL_TOKEN_KEY ? '' : 'Not set up on this server yet.'), text: `${k.key ? 'Link' : 'Sign in to'} ${name} and ${AGENT} can look things up there, and prepare changes you confirm. You pick what it may use and who can use it. Nothing is copied into ${PRODUCT} on its own.${k.app ? ` ${name} also needs an app ID from your own account there.` : k.key ? ` ${name} wants the ${k.key} from your own account there.` : ''}` }); }
   if (out.some(w => w.key === 'ask') && kind !== 'website' && kind !== 'listing' && id !== 'stripe') out.splice(kind === 'other' ? 0 : out.length - 1, 0, instead(name, use));   // for something Ops has no place for, a customer list is not the point
-  // An owner is never left with a wish list (Rylee, 2026-12-17): Ask finds the way in, and the list is for what has none.
+  // An owner is never left with a wish list: Ask finds the way in, and the list is for what has none.
   if (t.role === 'owner' && !sand && env.MAIL_TOKEN_KEY && kind !== 'listing' && !['website', 'stripe'].includes(id)) { const i = out.findIndex(w => w.key === 'ask'); if (i >= 0) out.splice(i, 0, find(name)); }
   return out.map(w => w.key === 'ask' && sand ? { ...w, off: sand } : w);
 }

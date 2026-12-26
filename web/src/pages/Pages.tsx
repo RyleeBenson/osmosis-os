@@ -1,4 +1,4 @@
-// Pages for people outside the company (Rylee, 2026-12-16): say what you need, Ops drafts it, an owner publishes it.
+// Pages for people outside the company: say what you need, Ops drafts it, an owner publishes it.
 // /pages lists them; /pages/<id> is one: how it looks outside, what publishing opens, links, answers, and the numbers.
 import { AskBox, overLimit } from '../askbox';
 import { useEffect, useState } from 'react';

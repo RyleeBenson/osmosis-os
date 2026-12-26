@@ -62,7 +62,7 @@ CREATE INDEX IF NOT EXISTS dashboards_user ON dashboards(user_id, mode);
 CREATE INDEX IF NOT EXISTS dashboards_company ON dashboards(company_id, shared_role);
 
 -- Industry headlines (public RSS feeds: title, link, source, date; we link out, we don't copy articles) and
--- end-of-day share prices (filled only once Rylee approves a data source).
+-- end-of-day share prices.
 CREATE TABLE IF NOT EXISTS news_items (
   id TEXT PRIMARY KEY,
   source TEXT NOT NULL,

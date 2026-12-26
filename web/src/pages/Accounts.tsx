@@ -1,18 +1,19 @@
 // Follow-ups, and the account cards on a customer page: health, people, follow-ups, activity (with email filed
 // automatically) and a cited next step a person can turn into a follow-up.
 import { ZONE_DEFAULT } from '../../../worker/src/zones';
+import { cash0 } from '../../../worker/src/ops/currency';
 import { EditedMark } from '../history';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAttachments, AttachButton, AttachChips, AttachmentList, useDropPaste, toWire } from '../attach';
-import { api, fmtInt } from '../api';
+import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, toastErr } from '../ui';
 import { useMeta, can, plural, dayLabel } from '../ops';
 
 const SRC: Record<string, string> = { manual: '', email: 'from an email', suggestion: 'suggested', service: 'service due' };
 export const HEALTH: Record<string, [string, string]> = { at_risk: ['At risk', 'red'], watch: ['Watch', 'amber'], healthy: ['Healthy', 'green'], new: ['New', ''] };
-const $ = (n: number) => `$${fmtInt(Math.round(n))}`;
-// ---- follow-up quick picks (Rylee's review, finding 6c; brand Spec A) ----
+const $ = (n: number) => cash0(n);
+// ---- follow-up quick picks ----
 /** Local wall clock 'YYYY-MM-DDTHH:MM' in the company's time zone. */
 const wall = (tz: string, at: number) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(at)).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
 const Q15 = 15 * 60_000, H = 3600_000, D = 86400_000;

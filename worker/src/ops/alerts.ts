@@ -1,10 +1,12 @@
-// Alerts and timed messages (Rylee, 2026-12-16): "text me at 6 with today's jobs", "tell me when a van goes down",
+// Alerts and timed messages: "text me at 6 with today's jobs", "tell me when a van goes down",
 // "if someone hasn't started their day half an hour after their job, text them". Set up by asking or on the Alerts screen.
 // - The AI only fills in the form. A person presses to turn one on, and the server checks it again then.
 // - Staff only: nothing here reaches a customer. Anyone can alert themselves; desk roles can alert other people.
 // - Each person is told only what their own role may see, decided when it is sent, not when it was set up.
 // - A question is answered fresh each time through Ask, signed in as the person who gets it.
 // - Everything told is kept on the Alerts screen, so a phone with notifications off still has it. Texts are capped.
+import { flat } from './currency';
+import { moneyIs } from './currency-scope';
 import { askText, oneLine } from '../asktext';
 import { Hono, type Context } from 'hono';
 import type { Env, User } from '../env';
@@ -124,7 +126,7 @@ export const EVENTS: Record<string, Ev> = {
     // Whoever asked second is told about the same drafts, so this reads what is waiting, not only what this run made.
     const po = await all(x.t.db.prepare(`SELECT po.id, po.number, po.total, s.name supplier FROM purchase_orders po LEFT JOIN suppliers s ON s.id=po.supplier_id WHERE po.status='draft' AND po.created_by=? AND po.created_at>? ORDER BY po.number`).bind(by, new Date(x.now.getTime() - 24 * HOUR).toISOString()));
     const none = made.left.filter(l => !/on order$/.test(l.why));
-    return [...(po.length ? [{ key: `orders:${po.map(p => p.number).join(',')}`, title: `${po.length} draft ${po.length === 1 ? 'order' : 'orders'} for parts, ready to approve`, body: `${po.map(p => `${p.number} ${p.supplier}, $${Number(p.total).toFixed(2)}`).join('; ')}.`, url: po.length === 1 ? `/purchasing/${po[0].number}` : '/purchasing' }] : []),
+    return [...(po.length ? [{ key: `orders:${po.map(p => p.number).join(',')}`, title: `${po.length} draft ${po.length === 1 ? 'order' : 'orders'} for parts, ready to approve`, body: `${po.map(p => `${p.number} ${p.supplier}, ${flat(Number(p.total))}`).join('; ')}.`, url: po.length === 1 ? `/purchasing/${po[0].number}` : '/purchasing' }] : []),
       ...(none.length ? [{ key: `nosup:${w.from}:${none.length}`, title: `${none.length} ${none.length === 1 ? 'part' : 'parts'} short with no supplier to order from`, body: none.slice(0, 5).map(l => `${l.item}: ${l.why}`).join(' '), url: '/purchasing?tab=parts' }] : [])]; } },
 };
 /** The same news, written to the person it is about. */
@@ -279,7 +281,7 @@ export async function runAlerts(env: Env, only?: string, now = new Date()) {
     const db = companyDb(env, co.db_binding); if (!db) continue;
     try {
       const list = (await db.prepare('SELECT * FROM alerts WHERE active=1 AND sample=0 AND company_id=?').bind(co.id).all<any>()).results; if (!list.length) continue;
-      let settings = DEFAULT_SETTINGS; try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(co.settings || '{}') }; } catch { /* defaults */ }
+      let settings = DEFAULT_SETTINGS; try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(co.settings || '{}') }; } catch { /* defaults */ } moneyIs(settings);
       const t: Tenant = { company: { id: co.id, name: co.name, timezone: co.timezone }, role: 'owner', personId: null, customerId: null, viewing: null, db, settings, actor: 'Alerts' };
       const ms = await members(env, t); const today = localToday(co.timezone), here = localNow(co.timezone, now);
       for (const a of list) {

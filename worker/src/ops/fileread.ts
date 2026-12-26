@@ -1,6 +1,7 @@
 // How setup reads a company's files (2026-12-22). The small model reads every file. This file decides whether that reading is
 // good enough, and only a file that fails goes up a size. Nothing here trusts what a model says about its own work: a file
 // with text is checked against its own text, and one without (a photo, a PDF) is read by two different models and compared.
+import { figuresIn } from './currency.ts';
 import type { AiModel } from '../ai';
 
 /** What a reading comes back as. `facts` is part key -> one record per line. */
@@ -53,7 +54,7 @@ export function missed(facts: string, source: string): string[] {
   // Who an email was sent to is the company itself, and no fact about anyone.
   const a = marks(facts), b = marks(source.replace(/^(to|cc|bcc|date|message-id):.*$/gim, ''));
   const out = [...[...b.phones].filter(p => !a.phones.has(p)), ...[...b.mails].filter(m => !a.mails.has(m))];
-  const money = new Set((source.replace(/(\d),(?=\d{3}(?!\d))/g, '$1').match(/\$ ?\d+(?:\.\d+)?|\b\d+\.\d{2}\b/g) ?? []).map(x => Number(x.replace(/[$ ]/g, ''))));
+  const money = new Set(figuresIn(source));
   const gone = [...money].filter(n => !a.nums.has(n));
   if (gone.length > 8 && gone.length > money.size / 3) out.push(`${gone.length} amounts`);
   // People named in the middle of a line: a first and last name, or a list of names ("Present: Casey, Priya, Jordan, Sam").
