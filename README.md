@@ -98,7 +98,7 @@ The server makes its own tables on an empty database.
 
 <sub><sup>1</sup> 3 days free, then first month half price through January 31, 2027. Starter $29, Pro $129, Max $399 CAD/person/mo; no company minimum. &nbsp;<sup>2</sup> Customer portal guests do not count toward the 3-person cap.</sub>
 
-> **Cloud-only features &amp; DIY alternatives:** Only the core workspace is open source. See **[CLOUD_FEATURES_AND_ALTERNATIVES.md](CLOUD_FEATURES_AND_ALTERNATIVES.md)** for the exact list of all 13 features kept in OSMOSIS Cloud plus independent self-hosted alternatives you can wire up yourself.
+> **Cloud-only features &amp; DIY alternatives:** Only the core workspace is open source. See **[CLOUD_FEATURES_AND_ALTERNATIVES.md](CLOUD_FEATURES_AND_ALTERNATIVES.md)** for the exact list of all 12 features kept in OSMOSIS Cloud plus independent self-hosted alternatives you can wire up yourself.
 
 ---
 
@@ -137,28 +137,39 @@ Tools people described in a sentence and OSMOSIS Cloud built. The builder is par
 
 OSMO can answer questions with an open model running on your own computer, through [Ollama](https://ollama.com). There is no key and no bill, and your questions and records stay between the server and that computer.
 
-**This is experimental, and off until you set it up. Read this before you download a model.** A small model is not the AI you know from ChatGPT or Claude. In our test it got 12 of 20 questions right.
+**This is experimental, and off until you set it up. Read this before you download a model.** A small model is not the AI you know from ChatGPT or Claude: in our test the one we suggest got 25 of 30 questions right, said it couldn't confirm 4, and got 1 wrong while sounding just as sure.
 
 | It can | It can't |
 |---|---|
-| Look things up in your records and answer: who owes you, what expires, last month's revenue, which quotes are open | Be trusted without a look. It is wrong more often than the big models, and just as sure of itself. The records it read are linked under every answer: open them before you act |
+| Look things up in your records and answer: who owes you, what expires, last month's revenue, which quotes are open | Be trusted without a look. The server checks each answer against the records it read, which catches most slips but not all. Those records are linked under every answer: open them before you act |
+| Say "I couldn't confirm that from your records" when nothing it read backs the answer, and show you where it looked | Always find an answer that is there |
 | Run with no internet connection | Read photos, PDFs or other files, or go online |
 | | Set up your company, or make lists, calculators, dashboards or changes. Those need an OpenAI or Anthropic key |
 | | Answer when that computer is off or asleep |
 
 **Set it up**
 
-1. Install [Ollama](https://ollama.com/download), then get a model: `ollama pull qwen3.5:4b` (a 3.3 GB download).
-2. Put `OLLAMA_MODEL=qwen3.5:4b` in a file named `.env` next to `docker-compose.yml`.
+1. Install [Ollama](https://ollama.com/download), then get a model: `ollama pull gemma4:e4b` (a 6.6 GB download, for a computer with 16 GB of memory or more).
+2. Put `OLLAMA_MODEL=gemma4:e4b` in a file named `.env` next to `docker-compose.yml`.
 3. Run `docker compose up -d` again. **Settings, Plan and workspace** says whether the model is there and ready.
 
 It answers for every workspace on the server that has no key of its own. A workspace that adds an OpenAI or Anthropic key uses that instead. Neither one is ever used as a backup for the other.
 
 - **On Linux with Docker,** Ollama listens only to the computer itself at first, and a container doesn't count. Set `OLLAMA_HOST=172.17.0.1` for Ollama ([how](https://docs.ollama.com/faq)), which lets containers in and keeps your network out.
 - **On another computer,** put its address in `OLLAMA_URL`. Ollama has no password, so keep it on a network you trust.
-- **Picking a model:** it needs the *tools* label on ollama.com, or it can't look anything up. `qwen3.5:4b` took up to 8 GB of memory while answering, so plan on a computer with 16 GB (or set a lower `OLLAMA_CONTEXT`). Bigger models such as `qwen3.5:9b` or `gemma4:12b` should make fewer mistakes and need more; we haven't measured them in the app yet.
+- **Another model:** it needs the *tools* label on ollama.com, or it can't look anything up. If memory runs short, set a lower `OLLAMA_CONTEXT`.
 
-**What we measured** (December 2026, the sample company, `qwen3.5:4b`, a server with 4 processor cores and **no graphics card**): we asked 20 questions it had not been tuned on and checked each answer against the records. **12 were right and 8 were wrong or left something out,** and the wrong ones sounded just as sure. It did well on who owes money, stock counts, contacts and the jobs on a day. It missed a van overdue for service, one of nine things expiring in January, and what one person was doing on Monday. Answers took from 45 seconds to a little over two minutes. A graphics card or a Mac with Apple silicon should be a good deal faster; we haven't timed one yet.
+**What we measured** (December 2026, the sample company, the Docker install on GitHub's free Linux machines: 4 processor cores, 16 GB of memory, **no graphics card**). Each model got the same 30 questions, once, and each answer was checked against the records.
+
+| Model | Download | Right | Wrong but sure | Couldn't confirm | Typical wait | Memory it needs |
+|---|---|---|---|---|---|---|
+| **`gemma4:e4b`** (the one we suggest) | 6.6 GB | 25 of 30 | 1 | 4 | about 1.5 minutes | 16 GB computer (about 10 GB in use) |
+| `qwen3.5:4b` | 3.3 GB | 24 of 30 | 1 | 5 | just over 2 minutes | 16 GB computer (about 8 GB in use) |
+| `gemma4:12b-it-qat` | 7.2 GB | 14 of the 15 we have so far | 0 | 1 | about 4 minutes | 24 GB or more (it filled our 16 GB machine) |
+
+"Wrong but sure" is the number to watch: a wrong answer said as if it were right. Before the server checked answers against the records, `qwen3.5:4b` did that on 8 of 20 questions. Some answers took much longer than usual, up to 9 minutes for `gemma4:e4b` and 12 for `qwen3.5:4b`.
+
+Read the scores with care. While building the checks we had already studied 20 of the 30 questions; the other 10 were new. On those 10, `gemma4:e4b` got 7 right, couldn't confirm 2 and got 1 wrong (asked who is off next week, it left one person out). It is one made-up company with tidy records, and yours will be messier. We haven't timed a graphics card or a Mac with Apple silicon, which should be a good deal faster, and we haven't tried Docker with Ollama on a Mac or on Windows.
 
 Permissions don't depend on the model. It is only ever given what the person asking may already see, and the server does the sums.
 
