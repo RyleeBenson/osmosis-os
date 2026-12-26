@@ -67,6 +67,14 @@ export function dbError(e: any, sql?: string) {
 /** Schema names for companies created by sign-up approval: co_ + lowercase letters, digits, underscores. */
 export const SCHEMA_RE = /^co_[a-z0-9_]{4,40}$/;
 
+/** TLS for a database on another machine, checked against its certificate. Off on this machine, on a private container
+ *  network (a name with no dot, such as "db"), and when the address says sslmode=disable. */
+export function sslFor(url: string): false | { rejectUnauthorized: true } {
+  let host = '', mode = '';
+  try { const u = new URL(url); host = u.hostname; mode = u.searchParams.get('sslmode') ?? ''; } catch { /* a socket path */ }
+  return mode === 'disable' || !host.includes('.') || host === '127.0.0.1' ? false : { rejectUnauthorized: true };
+}
+
 export class PgD1 {
   pool: pg.Pool;
   /** `schema`: a company that lives in its own schema of the main database (search_path pinned to it, nothing else). */
@@ -74,7 +82,7 @@ export class PgD1 {
     if (opts.schema && !SCHEMA_RE.test(opts.schema)) throw new Error(`Not a company schema: ${opts.schema}`);
     this.pool = new pg.Pool({
       connectionString: url, max: opts.max ?? 10, idleTimeoutMillis: 30_000,
-      ssl: /@(localhost|127\.0\.0\.1)[:\/]/.test(url) ? false : { rejectUnauthorized: true },
+      ssl: sslFor(url),
       ...(opts.schema ? { options: `-c search_path=${opts.schema}` } : {}),
     });
     // An idle client whose connection dies (server restart, maintenance, a terminated backend) emits 'error' on the

@@ -64,6 +64,6 @@ export function NoAiLine() {
 export function NoAiPanel({ onGo }: { onGo: () => void }) {
   const { meta } = useMeta(), owner = meta?.role === 'owner' && !meta.viewing;
   return <div className="stack small"><h3 style={{ margin: 0 }}>{AGENT} needs an AI key</h3>
-    <p style={{ margin: 0 }}>{owner ? `This is a free account, so ${AGENT} runs on your own OpenAI or Anthropic key. Everything else works without it.` : `${meta?.company.name} hasn’t switched ${AGENT} on. An owner can add an AI key in Settings. Everything else works without it.`}</p>
+    <p style={{ margin: 0 }}>{owner ? `${AGENT} runs on your own OpenAI or Anthropic key. Everything else works without it.` : `${meta?.company.name} hasn’t switched ${AGENT} on. An owner can add an AI key in Settings. Everything else works without it.`}</p>
     {owner && <Link to="/settings#ai-key" className="btn sm" onClick={onGo}>Add your key</Link>}</div>;
 }

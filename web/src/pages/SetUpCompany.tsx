@@ -30,8 +30,10 @@ export function rememberPlan() {
 export const savedFree = () => { try { return localStorage.getItem(PLAN_KEY) === 'free'; } catch { return false; } };
 const savedPlan = (): Seat | null => { try { return planOf(localStorage.getItem(PLAN_KEY)); } catch { return null; } };
 
-/** The time zone this device is in, when it is one we list. */
-const here = () => { try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return TIMEZONES.some(([k]) => k === z) ? z : 'America/Edmonton'; } catch { return 'America/Edmonton'; } };
+/** The time zone this device is in. */
+const here = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
+/** Every time zone, this device's first. */
+const ZONES = (() => { let all: string[] = []; try { all = Intl.supportedValuesOf('timeZone'); } catch { all = TIMEZONES.map(([z]) => z); } return [...new Set([here(), 'UTC', ...all])]; })();
 
 export default function SetUpCompany({ info }: { info: NoCompany }) {
   const [req, setReq] = useState(info.request);
@@ -72,7 +74,7 @@ export default function SetUpCompany({ info }: { info: NoCompany }) {
 
   return (
     <div className="auth">
-      <AuthArt step={2} {...(free ? { last: 'Start using it, free' } : {})} />
+      <AuthArt step={2} {...(free ? { last: 'Start using it' } : {})} />
     <div className="auth-form">
       <div className="box stack" style={{ gap: 14 }}>
         {making ? (
@@ -86,11 +88,11 @@ export default function SetUpCompany({ info }: { info: NoCompany }) {
         ) : (
           <form className="stack" onSubmit={submit} style={{ gap: 14 }}>
             <div className="auth-h"><h1>Name your workspace</h1>
-              <p>{free ? 'Your workspace opens right away. No card.' : info.pay ? `Add your card on the next page and your workspace opens. ${o?.days ? `The first ${o.days} days are free.` : ''}` : 'Paying by card opens soon. Leave your details and we’ll email you.'} Signed in as <b>{info.email}</b>.</p></div>
+              <p>{free ? 'Your workspace opens right away.' : info.pay ? `Add your card on the next page and your workspace opens. ${o?.days ? `The first ${o.days} days are free.` : ''}` : 'Paying by card opens soon. Leave your details and we’ll email you.'} Signed in as <b>{info.email}</b>.</p></div>
             {req?.status === 'declined' && <div className="err">Your last request wasn't approved. Questions: <a href="https://serviceroad.ca/#contact" target="_blank" rel="noreferrer">ask at serviceroad.ca</a>.</div>}
             <div className="field"><label htmlFor="co">Company name</label><input id="co" className="input" required minLength={2} maxLength={80} autoComplete="organization" autoFocus value={f.company} onChange={e => setF({ ...f, company: e.target.value })} /></div>
             <div className="field"><label htmlFor="nm">Your name</label><input id="nm" className="input" required maxLength={80} autoComplete="name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></div>
-            <div className="field"><label htmlFor="tz">Time zone</label><select id="tz" className="select" value={f.timezone} onChange={e => setF({ ...f, timezone: e.target.value })}>{TIMEZONES.map(([z, l]) => <option key={z} value={z}>{l}</option>)}</select></div>
+            <div className="field"><label htmlFor="tz">Time zone</label><select id="tz" className="select" value={f.timezone} onChange={e => setF({ ...f, timezone: e.target.value })}>{ZONES.map(z => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}</select></div>
             {(p && info.pay || info.free) && <fieldset className="plan-pick">
               <legend>{info.free ? 'How to start' : `Plan to try${o?.days ? `, free for ${o.days} days` : ''}`}</legend>
               {p && info.pay && <div className="plan-opts" role="radiogroup" aria-label="Plan to try">
@@ -99,7 +101,7 @@ export default function SetUpCompany({ info }: { info: NoCompany }) {
                   <b>{x.name}</b><span className="plan-n">${p[x.seat]}<small> a month</small></span><span className="plan-ai">{x.ai}</span>
                 </label>)}
               </div>}
-              {info.free && <label className={`plan-opt free ${free ? 'on' : ''}`}><input type="radio" id="plan-free" name="plan" value="free" checked={free} onChange={() => { setFree(true); setError(''); try { localStorage.setItem(PLAN_KEY, 'free'); } catch { /* private mode */ } }} /><b>Free account</b><span className="plan-n">$0</span><span className="plan-ai">{info.free.join('. ')}.</span></label>}
+              {info.free && <label className={`plan-opt free ${free ? 'on' : ''}`}><input type="radio" id="plan-free" name="plan" value="free" checked={free} onChange={() => { setFree(true); setError(''); try { localStorage.setItem(PLAN_KEY, 'free'); } catch { /* private mode */ } }} /><b>Your own server</b><span className="plan-ai">{info.free.join('. ')}.</span></label>}
               {!free && <span className="tiny mute">Every plan gets the whole workspace, and setup and building use our strongest AI on all three. The plan decides which AI answers your everyday questions. Change it any time.</span>}
             </fieldset>}
             {!free && p && (!info.pay || chosen) && <div className="receipt">
@@ -111,8 +113,8 @@ export default function SetUpCompany({ info }: { info: NoCompany }) {
             {error && <div className="err">{error}</div>}
             {back === 'back' && !error && <div className="small mute">Nothing was charged. Your workspace opens once your card is added.</div>}
             {!free && <p className="small" style={{ margin: 0 }}><b>Heads up:</b> you can cancel any time in Settings, under Plan and workspace.{info.pay ? ` Cancel before ${first} and you pay nothing.` : ''}</p>}
-            <button className="btn block" disabled={busy}>{busy ? <><span className="spinner light" style={{ marginRight: 6 }} />{free ? 'Making your workspace' : info.pay ? 'Opening Stripe' : 'Sending'}</> : free ? 'Create my free account' : info.pay ? chosen ? 'Start my free trial' : 'Continue to your card' : 'Send my details'}</button>
-            <p className="tiny mute" style={{ margin: 0 }}>By continuing you agree to the <a href="https://serviceroad.ca/terms" target="_blank" rel="noreferrer">terms</a> and <a href="https://serviceroad.ca/privacy" target="_blank" rel="noreferrer">privacy policy</a>.</p>
+            <button className="btn block" disabled={busy}>{busy ? <><span className="spinner light" style={{ marginRight: 6 }} />{free ? 'Making your workspace' : info.pay ? 'Opening Stripe' : 'Sending'}</> : free ? 'Create my workspace' : info.pay ? chosen ? 'Start my free trial' : 'Continue to your card' : 'Send my details'}</button>
+            {!free && <p className="tiny mute" style={{ margin: 0 }}>By continuing you agree to the <a href="https://serviceroad.ca/terms" target="_blank" rel="noreferrer">terms</a> and <a href="https://serviceroad.ca/privacy" target="_blank" rel="noreferrer">privacy policy</a>.</p>}
             <p className="tiny mute" style={{ margin: 0 }}>Does your company already use {PRODUCT}? Ask the owner to add {info.email} to the team instead, then sign in again.</p>
             {req?.status === 'open' && !info.pay && <button type="button" className="btn ghost block" onClick={() => setEditing(false)}>Cancel</button>}
           </form>

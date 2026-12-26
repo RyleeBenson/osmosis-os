@@ -188,7 +188,7 @@ function Shell() {
     <MetaCtx.Provider value={{ meta, reload: loadMeta }}>
       {meta?.viewing && <ViewingBar meta={meta} />}
       {!meta?.viewing && user?.is_test && !meta?.settings.presentation ? <div className="viewbar test">Test account · customer: real access rules.</div> : null}
-      {user?.id.startsWith('guest-') ? <div className="viewbar guest">Live demo of a made-up company, read-only. <a href="/try">Switch role</a> <a href="https://serviceroad.ca/#contact">Ask a question</a></div> : null}
+      {user?.id.startsWith('guest-') ? <div className="viewbar guest">A made-up company, read-only. <a href="/try">Switch role</a> <a href="/" onClick={async e => { e.preventDefault(); await api('/api/auth/signout', { method: 'POST' }).catch(() => {}); location.href = '/'; }}>Sign in</a></div> : null}
       <div className="app" style={{ gridTemplateColumns: '1fr' }}>
         <main className="main" style={{ margin: '0 auto', paddingBottom: 40 }}>
           <div className="row" style={{ marginBottom: 18 }}><img src="/logo.svg" alt="" style={{ width: 28, height: 28, borderRadius: 6 }} /><b>{meta?.company.name}</b><span className="sp" />{!meta?.viewing && <button className="btn ghost sm" onClick={async () => { await api('/api/auth/signout', { method: 'POST' }); location.href = '/'; }}>Sign out</button>}</div>
@@ -332,7 +332,7 @@ function Shell() {
       <div className={`app ${sideMin ? 'side-min' : ''}`}>
         {meta?.viewing && <ViewingBar meta={meta} />}
         {!meta?.viewing && user?.is_test && !meta?.settings.presentation ? <div className="viewbar test">Test account · {meta?.role}: real access rules. <button onClick={async () => { await api('/api/auth/signout', { method: 'POST' }); location.href = '/'; }}>Sign out</button></div> : null}
-        {user?.id.startsWith('guest-') ? <div className="viewbar guest">Live demo of a made-up company, read-only. <a href="/try">Switch role</a> <a href="https://serviceroad.ca/#contact">Ask a question</a></div> : null}
+        {user?.id.startsWith('guest-') ? <div className="viewbar guest">A made-up company, read-only. <a href="/try">Switch role</a> <a href="/" onClick={async e => { e.preventDefault(); await api('/api/auth/signout', { method: 'POST' }).catch(() => {}); location.href = '/'; }}>Sign in</a></div> : null}
         {!meta?.viewing && <SandboxBar meta={meta} />}
         <aside className="side" ref={sideRef}>
           <div className="brand">{own ? <span className="ws-mark" aria-hidden="true">{own}</span> : <img src="/logo.svg" alt="" />}<div><b>{own ? meta?.company.name : PRODUCT}</b><span>{own ? role : `${meta?.company.name ?? ''}${role ? ` · ${role}` : ''}`}</span></div>

@@ -79,16 +79,18 @@ export async function verifyCode(c: Context<{ Bindings: Env; Variables: any }>, 
   } }
   await env.DB.prepare('DELETE FROM login_codes WHERE email=?').bind(email).run();
   if (!user) {
-    const count = (await env.DB.prepare('SELECT COUNT(*) n FROM users').first<{ n: number }>())!.n;
+    const count = (await env.DB.prepare("SELECT COUNT(*) n FROM users WHERE COALESCE(is_test,0)=0 AND id NOT LIKE 'guest-%'").first<{ n: number }>())!.n;
     user = { id: crypto.randomUUID(), email, name: (profile.name ?? '').slice(0, 80), company: (profile.company ?? '').slice(0, 80), phone: (profile.phone ?? '').slice(0, 30), role: count === 0 ? 'owner' : 'sales' };
     await env.DB.prepare('INSERT INTO users (id,email,name,company,phone,role,created_at,kind,username) VALUES (?,?,?,?,?,?,?,?,?)')
       .bind(user.id, user.email, user.name, user.company, user.phone, user.role, new Date().toISOString(), pub ? 'public' : 'ops', pub ? profile.username!.trim().toLowerCase() : null).run();
     user.kind = pub ? 'public' : 'ops';
+    // The first person on a new server owns the sample company too, so there is something to work in right away (server/sample.ts).
+    if (count === 0) await env.DB.prepare("INSERT INTO memberships (user_id,company_id,role,created_at) SELECT ?, id, 'owner', ? FROM companies WHERE id='fairmeasure-demo' ON CONFLICT DO NOTHING").bind(user.id, new Date().toISOString()).run();
   }
   const token = randomToken();
   await env.DB.prepare('INSERT INTO sessions (token_hash,user_id,expires_at,created_at,last_seen) VALUES (?,?,?,?,?)').bind(await sha256(token), user.id, Date.now() + 30 * 86400_000, Date.now(), Date.now()).run();
   await platformAudit(env, 'signin', { actor: user.id, subject: who, ip });
-  setCookie(c, 'sh_session', token, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: 30 * 86400 });
+  setCookie(c, 'sh_session', token, { httpOnly: true, secure: env.APP_URL.startsWith('https'), sameSite: 'Lax', path: '/', maxAge: 30 * 86400 });
   return user;
 }
 

@@ -27,6 +27,8 @@ export async function acsFetch(endpoint: string, accessKey: string, pathAndQuery
 export async function sendEmail(env: Env, to: string[], subject: string, html: string, text: string, replyTo?: string) {
   // A practice workspace's requests never send mail, whichever route asked (sandbox.ts).
   if (inSandboxRequest()) throw Object.assign(new Error(SANDBOX_NO_SEND), { status: 403 });
+  // No email service set up: the server log says what would have gone out. The subject of a sign-in email holds the code.
+  if (!env.ACS_KEY || !env.ACS_ENDPOINT) { console.log(`Email not set up. For ${to.join(', ')}: ${subject}`); return 'not-sent'; }
   const body = JSON.stringify({
     senderAddress: env.MAIL_FROM,
     recipients: { to: to.map(address => ({ address })) },

@@ -26,9 +26,11 @@ export async function checkNeeds(db: D1Database, raw: unknown, max = 10, had: Un
   });
 }
 
-const STANDARD = new Map(Object.values(TYPES_BY_INDUSTRY).flat().map(t => [low(t.label), t.code]));
+// Made on first use: sample.ts and this file reach each other through other modules, so at load time the list may not exist yet.
+let standard: Map<string, string> | undefined;
+const standardTypes = () => standard ??= new Map(Object.values(TYPES_BY_INDUSTRY).flat().map(t => [low(t.label), t.code]));
 /** The standard code for a type the owner named the standard way ("Vac truck" is vac), so the price list lines up with it. */
-export const standardCode = (label: string) => STANDARD.get(low(label));
+export const standardCode = (label: string) => standardTypes().get(low(label));
 
 /** Which oilfield truck a type code means for the safety form, however the company's list spells it (vac-truck, hydrovac-truck). */
 export const truckKind = (code: unknown) => {

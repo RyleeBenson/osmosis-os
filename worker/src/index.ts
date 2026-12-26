@@ -113,7 +113,7 @@ app.get('/api/outside/back', passOn);
 // ---------- public ----------
 app.post('/api/auth/code', async c => {
   const { email } = await c.req.json<{ email: string }>();
-  try { await requestCode(c.env, email, ipOf(c)); return c.json({ ok: true }); } catch (e) { return err(c, e); }
+  try { await requestCode(c.env, email, ipOf(c)); return c.json({ ok: true, inLog: !c.env.ACS_KEY }); } catch (e) { return err(c, e); }
 });
 app.post('/api/auth/verify', async c => {
   const b = await c.req.json<{ email: string; code: string; name?: string; company?: string; phone?: string }>();
@@ -157,7 +157,7 @@ app.get('/api/auth/test/:token', async c => {
   const token = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join('');
   await c.env.DB.prepare('INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,?)').bind(await h(token), row.user_id, Date.now() + 7 * 86400_000).run();
   const { setCookie } = await import('hono/cookie');
-  setCookie(c, 'sh_session', token, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: 7 * 86400 });
+  setCookie(c, 'sh_session', token, { httpOnly: true, secure: c.env.APP_URL.startsWith('https'), sameSite: 'Lax', path: '/', maxAge: 7 * 86400 });
   return c.redirect('/');
 });
 
