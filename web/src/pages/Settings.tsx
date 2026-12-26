@@ -144,14 +144,11 @@ export default function Settings() {
               {csvMsg && <div className="tiny" style={{ marginTop: 6 }}>{csvMsg}</div>}
             </td><td className="n"><span className="pill amber">CSV</span></td></tr>}
           </tbody></table>
-          {user?.role === 'owner' && <table className="log"><tbody>
+          {user?.role === 'owner' && oil() && <table className="log"><tbody>
             {oil() && <tr><td><b>AER ST1 well licences</b><div className="tiny mute">Daily public file · new licences by licensee, field, depth</div></td><td className="n"><span className="pill green">Live</span></td></tr>}
             {oil() && <tr><td><b>AER ST49 drilling activity</b><div className="tiny mute">Daily public file · spuds, contractors, rig numbers</div>{lastAer && <div className="tiny faint">Last run {when(lastAer.ran_at)}</div>}</td><td className="n"><span className="pill green">Live</span></td></tr>}
             {oil() && <tr><td><b>Petrinex facilities</b><div className="tiny mute">125,113 facilities, owners, legal land locations · snapshot Oct 8</div></td><td className="n"><span className="pill green">Loaded</span></td></tr>}
             {oil() && <tr><td><b>Facility Explorer team notes</b><div className="tiny mute">Contacts, stars, turnarounds from explorer-stage{conn?.explorer ? ` · ${conn.explorer.contacts} contacts, ${conn.explorer.marks} marks` : ''}</div></td><td className="n"><span className="pill green">Linked</span></td></tr>}
-            <tr><td><b>Azure AI Foundry</b><div className="tiny mute">GPT-6 Luna retrieves · GPT-6.3 Astra writes · GPT-6.1 Terra briefs · Claude behind each</div></td><td className="n"><span className="pill green">Live</span></td></tr>
-            <tr><td><b>Azure Maps</b><div className="tiny mute">Satellite and road tiles, routing, best stop order</div></td><td className="n"><span className="pill green">Live</span></td></tr>
-            <tr><td><b>Email</b><div className="tiny mute">Azure Communication Services · mail.serviceroad.ca (SPF + DKIM verified)</div></td><td className="n"><span className="pill green">Live</span></td></tr>
           </tbody></table>}
           {user?.role === 'owner' && oil() && <div className="sheet-b"><button className="btn ghost sm" onClick={ingest} disabled={busy === 'ingest'}>{busy === 'ingest' ? 'Refreshing…' : 'Refresh AER data now'}</button></div>}
         </div>

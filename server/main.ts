@@ -1,12 +1,14 @@
-// Azure entry point: runs the same Hono app as the Cloudflare Worker on Node (Azure Container Apps),
-// with Postgres instead of D1, static files from dist/client, and the scheduled jobs in-process.
+// The server: the Hono app on Node with Postgres, static files from dist/client, and the scheduled jobs in-process.
+// On start it reads .env, makes its own keys once, and makes or updates the database tables (firstrun.ts).
 import { serve } from '@hono/node-server';
 import worker from '../worker/src/index';
 import { buildEnv } from './env';
+import { ensureTables, loadSettings, ownKeys } from './firstrun';
 import { JOBS, matches, runCron } from './cron';
 import { attachVoice } from './voice';
 import { ingressIp, CLIENT_IP_HEADER } from '../worker/src/clientip';
 import { PRODUCT } from '../worker/src/brand';
+import { openSample } from './sample';
 
 // Last line of defence: one stray error (a dropped database socket, a library emitting 'error' with no listener) must
 // not end the process and every request in flight on this replica (audit 2026-12-11, section 13). Log it and keep
@@ -14,22 +16,8 @@ import { PRODUCT } from '../worker/src/brand';
 process.on('uncaughtException', e => console.error('uncaught exception (kept serving):', e?.stack ?? e));
 process.on('unhandledRejection', e => console.error('unhandled rejection (kept serving):', (e as Error)?.stack ?? e));
 
-const env: any = buildEnv();
+let env: any;
 const ctx = { waitUntil: (p: Promise<unknown>) => { p.catch(e => console.error('background task failed', e)); }, passThroughOnException() {}, props: {} } as any;
-
-const port = Number(process.env.PORT ?? 8080);
-const server = serve({ port, fetch: (req: Request, { incoming }: any) => {
-  // Behind Azure's ingress: the only address to trust is the one it appended (rightmost X-Forwarded-For). Whatever the
-  // client sent as cf-connecting-ip or x-sr-client-ip is dropped (audit 2026-12-11: one header bypassed the sign-in limit).
-  const h = new Headers(req.headers);
-  h.delete('cf-connecting-ip'); h.delete(CLIENT_IP_HEADER);
-  const ip = ingressIp(req.headers.get('x-forwarded-for'));
-  if (ip) h.set(CLIENT_IP_HEADER, ip);
-  req = new Request(req, { headers: h });
-  return Promise.resolve(worker.fetch(req, env, ctx)).then(async (res: Response) => secure(res, await leftOver(incoming)));
-} }, () => console.log(`${PRODUCT} listening on :${port}`));
-// The AI receptionist's call audio (Twilio Media Streams) arrives as a WebSocket upgrade on /api/twilio/stream.
-attachVoice(server as any, env, { skipSignature: process.env.VOICE_SKIP_SIGNATURE === '1' && !(process.env.APP_URL ?? '').startsWith('https') });
 
 // Security headers on every response (pages, assets and API). The app loads nothing from other sites:
 // map tiles come through /api/tiles, fonts are bundled, MapLibre runs its worker from a blob.
@@ -73,11 +61,38 @@ function secure(res: Response, unread = false) {
 // ---- scheduled jobs (UTC), same as wrangler.jsonc ----
 // Today they run here, so the app must stay at one replica. Once each runs as its own Azure Container Apps job
 // (server/jobs.ts), set RUN_CRONS=0 on the web app and scale it to two or more replicas.
-if (process.env.RUN_CRONS !== '0') {
-  let last = '';
-  setInterval(() => {
-    const d = new Date(); const key = d.toISOString().slice(0, 16);
-    if (key === last) return; last = key;
-    for (const j of JOBS) if (matches(j.cron, d)) { console.log('cron', j.name); runCron(env, j.cron, 'web').catch(e => console.error('cron failed', e)); }
-  }, 15_000);
+function startJobs() {
+  if (process.env.RUN_CRONS !== '0') {
+    let last = '';
+    setInterval(() => {
+      const d = new Date(); const key = d.toISOString().slice(0, 16);
+      if (key === last) return; last = key;
+      for (const j of JOBS) if (matches(j.cron, d)) { console.log('cron', j.name); runCron(env, j.cron, 'web').catch(e => console.error('cron failed', e)); }
+    }, 15_000);
+  }
 }
+
+async function start() {
+  loadSettings();
+  await ownKeys();
+  env = buildEnv();
+  await ensureTables(process.env.DATABASE_URL!);
+  const port = Number(process.env.PORT ?? 8080);
+  const server = serve({ port, fetch: (req: Request, { incoming }: any) => {
+    // Behind Azure's ingress: the only address to trust is the one it appended (rightmost X-Forwarded-For). Whatever the
+    // client sent as cf-connecting-ip or x-sr-client-ip is dropped (audit 2026-12-11: one header bypassed the sign-in limit).
+    const h = new Headers(req.headers);
+    h.delete('cf-connecting-ip'); h.delete(CLIENT_IP_HEADER);
+    const ip = ingressIp(req.headers.get('x-forwarded-for'));
+    if (ip) h.set(CLIENT_IP_HEADER, ip);
+    req = new Request(req, { headers: h });
+    return Promise.resolve(worker.fetch(req, env, ctx)).then(async (res: Response) => secure(res, await leftOver(incoming)));
+  } }, () => console.log(`${PRODUCT} listening on :${port}`));
+  // The AI receptionist's call audio (Twilio Media Streams) arrives as a WebSocket upgrade on /api/twilio/stream.
+  attachVoice(server as any, env, { skipSignature: process.env.VOICE_SKIP_SIGNATURE === '1' && !(process.env.APP_URL ?? '').startsWith('https') });
+  startJobs();
+  await openSample(env);
+  const at = env.APP_URL;
+  console.log(`\n  ${PRODUCT} is ready: ${at}\n${process.env.SAMPLE_COMPANY === 'off' ? '' : `  Look around the sample company, no sign-in: ${at}/try\n`}${env.ACS_KEY ? '' : '  Email is not set up, so sign-in codes are printed here.\n'}`);
+}
+start().catch(e => { console.error(`${PRODUCT} could not start: ${e?.message ?? e}`); process.exit(1); });

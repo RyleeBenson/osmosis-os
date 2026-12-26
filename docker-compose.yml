@@ -1,4 +1,32 @@
+# docker compose up     then open http://localhost:8080
+# Nothing needs filling in first. Settings you want to change go in a file named .env (see .env.example).
 services:
+  app:
+    build: .
+    image: osmosis-os
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${PORT:-8080}:8080"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: 8080
+      DATABASE_URL: postgres://osmosis:${POSTGRES_PASSWORD:-osmosis}@db:5432/osmosis
+      APP_URL: ${APP_URL:-http://localhost:${PORT:-8080}}
+      DATA_DIR: /data
+    volumes:
+      - osmosis_data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8080/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
   db:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -6,15 +34,17 @@ services:
       POSTGRES_DB: osmosis
       POSTGRES_USER: osmosis
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-osmosis}
+    # Only this computer can reach it, for running the app without Docker or looking at the tables.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${DB_PORT:-54329}:5432"
     volumes:
       - osmosis_pg:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U osmosis"]
-      interval: 5s
+      interval: 2s
       timeout: 5s
-      retries: 10
+      retries: 30
 
 volumes:
   osmosis_pg:
+  osmosis_data:

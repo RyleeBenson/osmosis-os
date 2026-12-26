@@ -78,9 +78,9 @@ export const NO_KEY = `This workspace has no AI yet. An owner can add their own 
 
 /** The company's own key when it has one, null when Service Road's AI answers. A free account with no key gets neither. */
 export async function ownKey(env: Env): Promise<OwnKey | null> {
-  const m = await mineRow(env); if (!m?.row) return null;
+  const m = await mineRow(env); if (!m?.row) { if (!env.AI_KEY) throw new KeyTrouble(NO_KEY); return null; }   // no AI of the server's own either
   const r = m.row;
-  if (!isProvider(r.provider) || !r.key_sealed) { if (Number(r.needs_key)) throw new KeyTrouble(NO_KEY); return null; }
+  if (!isProvider(r.provider) || !r.key_sealed) { if (Number(r.needs_key) || !env.AI_KEY) throw new KeyTrouble(NO_KEY); return null; }
   return { company: m.company, provider: r.provider, key: await open(env, r.key_sealed), sizes: r.sizes.split(',').filter((s): s is Size => SIZES.includes(s as Size)), problem: r.problem };
 }
 /** Whether this company has its own key, or has to: what it may pick and what it is charged go by this. */
@@ -88,7 +88,7 @@ export async function ownAccount(env: Env): Promise<boolean> { const r = (await 
 /** What a screen may know. ours: Service Road's AI. own: the company's key. none: a free account with no key. */
 export interface AiState { mode: 'ours' | 'own' | 'none'; free: boolean; provider: Provider | ''; problem: string }
 export async function aiState(env: Env, company: string): Promise<AiState> {
-  const r = await rowOf(env, company), free = !!Number(r?.needs_key ?? 0);
+  const r = await rowOf(env, company), free = !!Number(r?.needs_key ?? 0) || !env.AI_KEY;
   return r && isProvider(r.provider) && r.key_sealed ? { mode: 'own', free, provider: r.provider, problem: r.problem } : { mode: free ? 'none' : 'ours', free, provider: '', problem: '' };
 }
 /** Things Service Road pays for by the use, beside the AI models (speech, the phone assistant, sealed computers). */

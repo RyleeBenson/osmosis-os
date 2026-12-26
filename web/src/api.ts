@@ -1,3 +1,8 @@
+// Browsers only offer randomUUID on https and localhost. A server on the office network is often opened as http://192.168.x.x.
+if (typeof crypto !== 'undefined' && !crypto.randomUUID) crypto.randomUUID = () => {
+  const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+  return [...b].map((x, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + x.toString(16).padStart(2, '0')).join('') as `${string}-${string}-${string}-${string}-${string}`;
+};
 export interface User { id: string; email: string; name: string; company: string; phone: string; role: string; is_test?: number; kind?: string; username?: string | null }
 
 // "View as": an owner previews the app as another role. The server only honours this for real owners.

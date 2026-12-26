@@ -16,7 +16,7 @@ export const GUEST_ROLES = ['owner', 'dispatcher', 'office', 'sales', 'field', '
 export type GuestRole = typeof GUEST_ROLES[number];
 const NAMES: Record<GuestRole, string> = { owner: 'Guest (owner)', dispatcher: 'Guest (dispatcher)', office: 'Guest (office)', sales: 'Guest (sales)', field: 'Guest (crew)', customer: 'Guest (customer)' };
 const HOURS = 4;
-export const READ_ONLY = 'This is a read-only demo of a made-up company, so nothing is saved. To try it with your own company, start setup at demo.serviceroad.ca/try or book a 20-minute walkthrough at serviceroad.ca';
+export const READ_ONLY = 'This is a read-only demo of a made-up company, so nothing is saved. Sign in to change things: on a new server the first person to sign in owns this company, and anyone can name a workspace of their own';
 
 export const isGuest = (u?: User | null) => !!u && u.id.startsWith('guest-');
 
@@ -37,7 +37,7 @@ export function allow(key: string, max: number, windowMs: number) {
 }
 /** The demo lives at demo.serviceroad.ca. The app's own addresses (app.serviceroad.ca, and solutions.serviceroad.ca from before 2026-12-17) send /try there instead of starting a guest session under its name. */
 export const DEMO_TRY_URL = 'https://demo.serviceroad.ca/try';
-export const isClientHost = (c: Ctx) => [c.req.header('host'), c.req.header('x-forwarded-host')].some(h => /^(solutions|app)\./.test((h || '').split(',')[0].trim()));
+export const isClientHost = (c: Ctx) => [c.req.header('host'), c.req.header('x-forwarded-host')].some(h => /^(solutions|app)\.serviceroad\.ca/.test((h || '').split(',')[0].trim()));
 /** The trusted caller address (worker/src/clientip.ts): never a header the client wrote. */
 export const ipOf = (c: Ctx) => clientIp(c) || 'local';
 
@@ -52,7 +52,7 @@ export async function guestGuard(c: Ctx, next: () => Promise<void>) {
   // Other visitors' activity (the audit log) and test-account links aren't for guests, even as owner.
   if (/^\/api\/ops\/(audit|test-accounts|members)/.test(path)) return c.json({ error: READ_ONLY, readOnly: true }, 403);
   if (AI.some(re => re.test(path)) && !await hasRoom(c.env, `ai:${ipOf(c)}`, 20, 3600_000))
-    return c.json({ error: 'The demo has answered a lot of questions from your network this hour. Try again later, or book a walkthrough and ask us directly.' }, 429);
+    return c.json({ error: 'The demo has answered a lot of questions from your network this hour. Try again later.' }, 429);
   return next();
 }
 
@@ -60,6 +60,7 @@ export async function guestGuard(c: Ctx, next: () => Promise<void>) {
 export async function startGuest(c: Ctx) {
   const { role } = await c.req.json<{ role: string }>().catch(() => ({ role: '' }));
   if (!GUEST_ROLES.includes(role as GuestRole)) return c.json({ error: 'Pick a role to look around as.' }, 400);
+  if (process.env.SAMPLE_COMPANY === 'off') return c.json({ error: 'The sample company is switched off on this server.' }, 404);
   if (isClientHost(c)) return c.json({ error: `The demo is at ${DEMO_TRY_URL}` }, 404);
   // Per network, so a room sharing one office or trade-show connection can all try it; the AI has its own, lower limit.
   if (!await hasRoom(c.env, `try:${ipOf(c)}`, 120, 3600_000)) return c.json({ error: 'Too many demo sessions from this network. Try again in an hour.' }, 429);

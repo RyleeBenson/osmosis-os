@@ -29,6 +29,9 @@ export async function provisionSchema(db: PgD1, schema: string) {
     await c.query(`CREATE SCHEMA ${schema}`);
     await c.query(`SET LOCAL search_path TO ${schema}`);
     await c.query(sql);
+    // Which migrations it was made from, so a later version applies only the newer ones (server/firstrun.ts).
+    const files = fs.readdirSync(process.env.MIGRATIONS_DIR ?? path.resolve('migrations')).filter(f => f.endsWith('.sql'));
+    await c.query('INSERT INTO public.osmosis_migrations (target, file) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING', [schema, files]);
     await c.query('COMMIT');
   } catch (e: any) {
     await c.query('ROLLBACK').catch(() => {});

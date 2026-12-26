@@ -42,7 +42,7 @@ export default function WorkspaceSignIn({ slug }: { slug: string }) {
             <li><span><b>One approval path.</b> The supervisor checks, dispatch reviews, the office approves the rates.</span></li>
           </ul>
         </div>
-        <div className="tiny" style={{ color: '#8f8775', position: 'relative' }}>Private workspace · stored in Canada</div>
+        <div className="tiny" style={{ color: '#8f8775', position: 'relative' }}>Private workspace</div>
       </section>
       <section className="auth-form">
         <div className="box">
