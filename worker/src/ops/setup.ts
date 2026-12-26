@@ -52,12 +52,12 @@ async function yardBody(c: any, b: any) {
   const name = str(b.name, 80);
   if (!name) throw fail('Give the location a name, like "Main shop".');
   const address = words(b.address);
-  let lat = coord(b.lat, 41, 84), lon = coord(b.lon, -142, -52);
+  let lat = coord(b.lat, -90, 90), lon = coord(b.lon, -180, 180), found = '';   // found: the address the map picked, so a wrong one is noticed
   if ((lat == null || lon == null) && address) {
     const [p] = await findPlaces(c.env, address, countryOf(c.get('tenant').company.timezone));
-    if (p) { lat = p.lat; lon = p.lon; }
+    if (p) { lat = p.lat; lon = p.lon; found = p.label; }
   }
-  return { name, address, lat, lon };
+  return { name, address, lat, lon, found };
 }
 
 /** Every location on the map: directions links start at the nearest one. Any role may read it. */

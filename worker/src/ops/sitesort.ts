@@ -1,6 +1,7 @@
 // Sorts what a company's website says into the parts of Ops, and describes how the company sounds (2026-12-16). The fast
 // model reads the pages; this file decides what is kept. Every fact names the page it came from and is looked up on that
 // page again: a phone number, rate, date or email that is not really there is dropped, and quotes must be word for word.
+import { lessPhones } from '../country.ts';
 import type { Site, Page } from './siteread';
 import { PRODUCT } from '../brand.ts';
 
@@ -51,6 +52,7 @@ const nums = (s: string) => s.replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d
 const mails = (s: string) => s.toLowerCase().match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? [];
 /** Whether a page really holds every number and email in a fact. */
 export function onPage(text: string, page: string) {
+  text = lessPhones(text, page);
   // A phone number is the same number however it is spaced; everything else has to match as written.
   const phones = (x: string) => (x.match(PHONE) ?? []).map(p => p.replace(/\D/g, '').slice(-10));
   const have = new Set(nums(page)), low = page.toLowerCase(), lines = new Set(phones(page));

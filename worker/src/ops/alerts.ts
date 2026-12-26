@@ -18,7 +18,7 @@ import { openSegment, dayTaps } from './clockday';
 import { keepVersion } from './versions';
 import { companyDb } from '../db/companies';
 import { pushToUser } from '../push';
-import { sendSms, e164 } from '../sms';
+import { sendSms, phoneIn } from '../sms';
 import { askAs, MORE } from '../textask';
 import { partNeeds, draftOrders, nextWeek } from './parts';
 import { renewalsDue } from './renewals';
@@ -141,7 +141,7 @@ interface Member { id: string; name: string; role: Role; person_id: string | nul
 async function members(env: Env, t: Tenant): Promise<Member[]> {
   const rows = (await env.DB.prepare(`SELECT u.id, u.name, u.phone, m.role, m.person_id FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=? AND m.role<>'customer' AND u.id NOT LIKE 'guest-%'${demoMembers(t)} ORDER BY u.name`).bind(t.company.id).all<any>()).results;
   const phones = new Map((await all(t.db.prepare(`SELECT id, phone FROM people WHERE phone<>''`))).map(p => [p.id, p.phone]));
-  return rows.map(r => ({ ...r, phone: e164(r.phone) || e164(phones.get(r.person_id) ?? '') }));
+  return rows.map(r => ({ ...r, phone: phoneIn(t, r.phone) || phoneIn(t, phones.get(r.person_id) ?? '') }));
 }
 const ids = (a: any): string[] => { try { return JSON.parse(a.recipients || '[]'); } catch { return []; } };
 const toWho = (a: any, ms: Member[]) => { const r = new Set(ids(a)); return ms.filter(m => r.has(`u:${m.id}`) || r.has(`r:${m.role}`)); };

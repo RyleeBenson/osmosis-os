@@ -5,7 +5,8 @@
 // The owner turns it off in Settings > Phone (companies.settings.textAnswers === false).
 import type { Hono } from 'hono';
 import type { Env } from './env';
-import { e164 } from './sms';
+import { e164, zoneFor } from './sms';
+import { countryOf } from './country';
 import { sha256 } from './auth';
 import { AGENT, PRODUCT } from './brand.ts';
 /** Closes an answer sent as a text. alerts.ts takes it off again when an answer goes out as an alert. */
@@ -20,20 +21,20 @@ export type Sender = { name: string; userId: string | null; role: string | null;
 /** Who a number is in this company: a person on the team (linked to a login through memberships.person_id, or a login
  * with that phone), or a customer contact (linked to a customer login through memberships.customer_id). */
 export async function senderFor(env: Env, db: any, companyId: string, phone: string): Promise<Sender | null> {
-  const k = e164(phone); if (!k) return null;
+  const k = e164(phone); if (!k) return null; const cc = countryOf(await zoneFor(env, companyId));
   const people = (await db.prepare("SELECT id, name, phone FROM people WHERE phone<>''").all()).results as any[];
-  const p = people.find(x => e164(x.phone) === k);
+  const p = people.find(x => e164(x.phone, cc) === k);
   if (p) {
     const m = await env.DB.prepare("SELECT user_id, role FROM memberships WHERE company_id=? AND person_id=? ORDER BY CASE WHEN user_id LIKE 'guest-%' THEN 1 ELSE 0 END LIMIT 1").bind(companyId, p.id).first<any>();
     if (m?.user_id) return { name: p.name, person: p.id, userId: m.user_id, role: m.role };
   }
   const logins = (await env.DB.prepare("SELECT u.id, u.name, u.phone, m.role, m.customer_id FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=? AND u.phone<>'' AND u.id NOT LIKE 'guest-%'").bind(companyId).all<any>()).results;
-  const u = logins.find(x => e164(x.phone) === k);
+  const u = logins.find(x => e164(x.phone, cc) === k);
   if (u) return { name: u.name || 'there', userId: u.id, role: u.role, customer: u.customer_id || undefined };
   // A person record with no login of its own (often the owner): known to the team, but answers need a login.
   if (p) return { name: p.name, person: p.id, userId: null, role: null };
   const contacts = (await db.prepare("SELECT ct.name, ct.phone, ct.customer_id FROM contacts ct WHERE ct.phone<>''").all()).results as any[];
-  const c = contacts.find(x => e164(x.phone) === k);
+  const c = contacts.find(x => e164(x.phone, cc) === k);
   if (c) {
     const m = c.customer_id ? await env.DB.prepare("SELECT user_id, role FROM memberships WHERE company_id=? AND customer_id=? AND role='customer' ORDER BY CASE WHEN user_id LIKE 'guest-%' THEN 1 ELSE 0 END LIMIT 1").bind(companyId, c.customer_id).first<any>() : null;
     return { name: c.name, customer: c.customer_id || undefined, userId: m?.user_id ?? null, role: m?.role ?? null };

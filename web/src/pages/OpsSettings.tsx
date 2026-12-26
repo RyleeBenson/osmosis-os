@@ -366,8 +366,8 @@ export function CompanyDetailsCard() {
     ['phone', 'Office phone', '212-555-0100'],
     ['email', 'Billing email', 'office@yourcompany.ca'],
     ['gst', taxNumber(meta.tax), isGst5(meta.tax) ? '123456789 RT0001' : ''],
-    ['website', 'Website', 'yourcompany.ca'],
-    ['terms', 'Payment terms and remit-to note', 'Net 30. E-transfer to office@yourcompany.ca or cheque to the address above.'],
+    ['website', 'Website', inCanada() ? 'yourcompany.ca' : 'yourcompany.com'],
+    ['terms', 'Payment terms and remit-to note', inCanada() ? 'Net 30. E-transfer to office@yourcompany.ca or cheque to the address above.' : 'Net 30. Say how to pay you, like your bank details.'],
   ];
   return (
     <div className="sheet" id="company">
@@ -405,7 +405,7 @@ export function YardsCard() {
   }
   async function save(id: string) {
     setBusy(true);
-    try { const r = await api(`/api/ops/setup/yards/${id}`, { method: 'PATCH', json: e }); toast(r.located ? 'Saved.' : "Saved, but that address wasn't found on the map."); setEdit(''); reload(); } catch (err: any) { toastErr(err.message); } finally { setBusy(false); }
+    try { const r = await api(`/api/ops/setup/yards/${id}`, { method: 'PATCH', json: e }); toast(r.located ? `Saved.${r.found ? ` On the map at ${r.found}.` : ''}` : "Saved, but that address wasn't found on the map."); setEdit(''); reload(); } catch (err: any) { toastErr(err.message); } finally { setBusy(false); }
   }
   async function remove(id: string, name: string) {
     if (!confirm(`Remove ${name}?`)) return;

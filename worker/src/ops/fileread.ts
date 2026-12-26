@@ -2,6 +2,7 @@
 // good enough, and only a file that fails goes up a size. Nothing here trusts what a model says about its own work: a file
 // with text is checked against its own text, and one without (a photo, a PDF) is read by two different models and compared.
 import { figuresIn } from './currency.ts';
+import { lessPhones } from '../country.ts';
 import type { AiModel } from '../ai';
 
 /** What a reading comes back as. `facts` is part key -> one record per line. */
@@ -42,7 +43,7 @@ export function marks(text: string) {
 /** What a reading says that the file's own text does not: a changed digit or something made up. */
 export function unbacked(facts: string, source: string): string[] {
   // In a sheet, 120,480,500 is three prices and not one number, so the source counts both ways.
-  const a = marks(facts), b = marks(source), low = source.toLowerCase(); for (const n of source.match(/\d+(?:\.\d+)?/g) ?? []) b.nums.add(Number(n));
+  const a = marks(lessPhones(facts, source)), b = marks(source), low = source.toLowerCase(); for (const n of source.match(/\d+(?:\.\d+)?/g) ?? []) b.nums.add(Number(n));
   // "Feb 28" read as 2027-02-28 is right: a month's number counts as there when its name is.
   MONTHS.forEach((m, i) => { if (new RegExp(`\\b${m}[a-z]*\\b`).test(low)) b.nums.add(i + 1); });
   const digits = source.replace(/\D/g, '');

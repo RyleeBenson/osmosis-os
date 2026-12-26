@@ -1,6 +1,5 @@
 // /api/ops/*: fleet, people, customers, jobs, the board, availability, import, day sheets.
 import { localTime, zoneOf } from '../zones';
-import { placeOf } from '../country';
 import { once } from '../limits';
 import { vocab, cap as capWord, type Vocab } from './words';
 import { readSite } from '../web';
@@ -20,7 +19,7 @@ import { settleMenu } from './menu';
 import { INDUSTRY_SCREENS, MENU_FIXED, areaScreens, menuAdd, menuRemove, screenOf, shortMenu, type MenuPrefs } from './screens';
 import { tenantMiddleware, need, demoMembers, can, permissions, DEFAULT_SETTINGS, PROFILE_FIELDS, BRAND_FIELDS, DETAIL_FIELDS, AREAS, INDUSTRIES, type Tenant, isCrew } from './tenant';
 import { setup, findPlaces } from './setup';
-import { countryOf } from '../country';
+import { countryName, countryOf, placeOf } from '../country';
 import { wizard, setupVocab } from './wizard';
 import { projects } from './projects';
 import { roster } from './roster';
@@ -1544,7 +1543,9 @@ ops.get('/import/template/:kind', async c => {
     : !v.oil && kind !== 'customers'
     ? `Unit #,Type,Make,Model,Year,VIN,Plate,${capWord(v.yard)},Status,Registration expiry,Inspection expiry,Odometer km,Next service,Notes\nV-12,Service ${v.vehicle},Ford,Transit 250,2023,,,Main ${v.yard},Active,2027-03-31,2027-05-15,64000,2027-01-20,\n`
     : kind === 'customers'
-    ? 'Customer name,Contact name,Job title,Phone,Email,Billing email,Site name,Address,City,Province,Postal code,Notes\nBirchwood Condos,Jane Doe,Property manager,902-555-0100,jane@birchwood.example,ap@birchwood.example,Building A,1200 Example Street,Halifax,NS,B3H 0A0,Gate code at the office\n'
+    ? !t0 || countryOf(t0.company.timezone) === 'CA' ? 'Customer name,Contact name,Job title,Phone,Email,Billing email,Site name,Address,City,Province,Postal code,Notes\nBirchwood Condos,Jane Doe,Property manager,902-555-0100,jane@birchwood.example,ap@birchwood.example,Building A,1200 Example Street,Halifax,NS,B3H 0A0,Gate code at the office\n'
+      : countryOf(t0.company.timezone) === 'US' ? 'Customer name,Contact name,Job title,Phone,Email,Billing email,Site name,Address,City,State,ZIP code,Notes\nBirchwood Condos,Jane Doe,Property manager,415-555-0100,jane@birchwood.example,ap@birchwood.example,Building A,1200 Example Street,Springfield,IL,62701,Gate code at the office\n'
+      : `Customer name,Contact name,Job title,Phone,Email,Billing email,Site name,Address,City,Region,Postal code,Country,Notes\nBirchwood Flats,Jane Doe,Property manager,,jane@birchwood.example,ap@birchwood.example,Building A,1 Example Street,Example Town,,,${countryName(countryOf(t0.company.timezone)).replace(/,/g, '')},Gate code at the office\n`
     : kind === 'people'
     ? 'Name,Position,Location,Phone,Email,Licence class,Air brake,Licence expiry,H2S Alive expiry,First Aid expiry,TDG expiry,WHMIS expiry,Ground Disturbance 201 expiry\nJane Doe,Vac operator,Drayton Valley,902-555-0100,,3,Y,2029-04-30,2027-06-01,2027-02-15,2028-01-10,2026-12-31,\n'
     : 'Unit #,Type,Make,Model,Year,VIN,Plate,Location,Status,Registration expiry,inspection expiry,Odometer km,Engine hours,Next service,Capacity,Notes\nV-110,Vac truck,Kenworth,T880,2023,,,Drayton Valley,Active,2027-03-31,2027-05-15,182000,6100,2027-01-20,16 m³,\n';

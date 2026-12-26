@@ -5,7 +5,7 @@ import { moneyIs } from './ops/currency-scope';
 import { lockedCompanies } from './ops/billing';
 import { Hono } from 'hono';
 import type { Env, User } from './env';
-import { tenantMiddleware, can, DEFAULT_SETTINGS, type Tenant, type Role, type CompanySettings } from './ops/tenant';
+import { tenantMiddleware, can, isClosed, DEFAULT_SETTINGS, type Tenant, type Role, type CompanySettings } from './ops/tenant';
 import { companyDb } from './db/companies';
 import { homeNumbers } from './ops/home';
 import { localToday } from './ops/sample';
@@ -250,7 +250,7 @@ export function emailOff(settings: any, userId: string) { return Array.isArray(s
 const realEmail = (e: string) => !!e && !/\.invalid$|\.example$|@example\.com$/i.test(e);
 
 export async function tenantFor(env: Env, row: { company_id: string; name: string; timezone: string; db_binding: string; settings: string; role: Role; person_id?: string | null }, actor: string): Promise<Tenant | null> {
-  const db = companyDb(env, row.db_binding); if (!db) return null;
+  const db = companyDb(env, row.db_binding); if (!db || isClosed(row.settings)) return null;   // nothing runs for a deleted workspace
   let settings = DEFAULT_SETTINGS; try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(row.settings || '{}') }; } catch { /* defaults */ } moneyIs(settings);
   return { company: { id: row.company_id, name: row.name, timezone: row.timezone }, role: row.role, personId: row.person_id ?? null, customerId: null, viewing: null, db, settings, actor };
 }

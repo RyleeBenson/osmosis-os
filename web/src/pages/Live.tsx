@@ -2,7 +2,7 @@
 // vehicle and job they're booked on. Only people who turned sharing on for the shift appear on the map.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { makeMap, maplibregl } from '../map';
+import { homeView, makeMap, maplibregl } from '../map';
 import { Link, Skeleton } from '../ui';
 import { useMeta, can } from '../ops';
 import { PRODUCT } from '../../../worker/src/brand';
@@ -33,7 +33,7 @@ export default function Live() {
 
   useEffect(() => {
     if (!el.current || mapRef.current) return;
-    const map = makeMap(el.current);
+    const map = makeMap(el.current, 'road', ...homeView());
     map.on('load', () => {
       map.addSource('trails', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addLayer({ id: 'trails', type: 'line', source: 'trails', paint: { 'line-color': '#b45309', 'line-width': 2, 'line-opacity': 0.5 } });

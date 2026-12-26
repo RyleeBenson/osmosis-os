@@ -10,7 +10,7 @@ import { useMeta, can, coTax } from './ops';
 import { isGst5 } from '../../worker/src/ops/tax';
 import { Link, useRoute, toast, toastErr } from './ui';
 import { Modal } from './pages/Projects';
-import { makeMap, maplibregl, type Base } from './map';
+import { homeView, makeMap, maplibregl, type Base } from './map';
 import { mathOf, sayFormula, workOut } from '../../worker/src/ops/workedout';
 import { checkSpec, withCalcs, daysUntilDate, CORE_SOURCES, coreRows, corePath, placeOf, sourceOpen, DATE_RANGES, RANGE_LABEL, passes, dateWindow, type DateRange, type FilterItem, type Field, type ViewSpec, type ViewElement } from '../../worker/src/ops/viewspec';
 
@@ -362,7 +362,7 @@ function MapBlock({ p, rows, ctx }: { p: any; rows: Rows; ctx: Ctx }) {
   const key = layers.map(l => l.placed.map(r => r.id).join(',')).join('|');
   useEffect(() => {
     if (!el.current) return;
-    if (!map.current) map.current = makeMap(el.current, (p.base as Base) ?? 'satellite');
+    if (!map.current) map.current = makeMap(el.current, (p.base as Base) ?? 'satellite', ...homeView());
     const m = map.current; pins.current.forEach(x => x.remove());
     const { markers, bounds: b } = placePins(m, layers, go, ctx.sources); pins.current = markers;
     const fit = () => { if (!b.isEmpty()) m.fitBounds(b, { padding: 48, maxZoom: 12, duration: 0 }); };

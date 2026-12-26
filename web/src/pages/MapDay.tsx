@@ -4,7 +4,7 @@
 // location. Satellite by default (DECISIONS, location map standard).
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { makeMap, setBase, maplibregl, type Base, homeView } from '../map';
+import { homeView, makeMap, setBase, maplibregl, type Base } from '../map';
 import { hm, typeLabel, useMeta, can, type Board } from '../ops';
 
 type Layer = 'trucks' | 'crew';

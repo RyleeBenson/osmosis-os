@@ -86,7 +86,7 @@ export default function SetUpCompany({ info }: { info: NoCompany }) {
             <div className="field"><label htmlFor="nm">Your name</label><input id="nm" className="input" required maxLength={80} autoComplete="name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></div>
             <div className="field"><label htmlFor="tz">Time zone</label><ZonePick id="tz" value={f.timezone} onChange={timezone => setF({ ...f, timezone })} /></div>
             {(p && info.pay || info.free) && <fieldset className="plan-pick">
-              <legend>{info.free ? 'How to start' : `Plan to try${o?.days ? `, free for ${o.days} days` : ''}`}</legend>
+              <legend>{info.free ? 'How to start' : `Plan to try${o?.days ? `, free for ${o.days} days` : ''}`}{p && info.pay && <span className="tiny mute"> Prices are in Canadian dollars.</span>}</legend>
               {p && info.pay && <div className="plan-opts" role="radiogroup" aria-label="Plan to try">
                 {PLANS.map(x => <label key={x.seat} className={`plan-opt ${!free && plan === x.seat ? 'on' : ''}`}>
                   <input type="radio" id={`plan-${x.seat}`} name="plan" value={x.seat} checked={!free && plan === x.seat} onChange={() => { setPlan(x.seat); setFree(false); setError(''); try { localStorage.setItem(PLAN_KEY, x.seat); } catch { /* private mode */ } }} />

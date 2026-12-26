@@ -26,7 +26,7 @@ import { publicOrigin } from './calendar';
 import { realInbox } from './reports';
 import { putFile, getFile, fileBase64, fileResponse, dropFile } from '../files';
 import { sendEmail, shell, esc } from '../email';
-import { sendSms, smsConfigured, e164 } from '../sms';
+import { sendSms, smsConfigured, phoneIn } from '../sms';
 import { claude, newMeter } from '../ai';
 import { pushToUser } from '../push';
 import { hasRoom } from '../limits';
@@ -111,7 +111,7 @@ renewals.post('/send', async c => {
   const b = await c.req.json<any>(), how = String(b.how); if (!['email', 'text', 'copy'].includes(how)) throw fail('Pick email, text or copy.');
   const x = await itemFor(c, str(b.item, 200)), to = str(b.to, 200), name = str(b.to_name, 120), said = words(b.message); if (said.length < 10) throw fail('Write the message first.');
   if (how === 'email' && !ADDRESS.test(to)) throw fail('Enter an email address first.');
-  if (how === 'text' && !e164(to)) throw fail('Enter a mobile number first.');
+  if (how === 'text' && !phoneIn(t, to)) throw fail('Enter a mobile number first.');
   if (how === 'email' && !realInbox(to)) throw fail(`${to} is a made-up address, so ${PRODUCT} won't mail it. Copy the message instead.`);
   if (how === 'text' && !smsConfigured(c.env)) throw fail('No texting line is connected. Copy the message and send it from your phone.');
   if (!await hasRoom(c.env, `renew-send:${t.company.id}`, DAY_SENDS, 86400_000)) throw fail('That is a lot of reminders for one day. Try again tomorrow.', 429);

@@ -5,7 +5,8 @@ import { syncAllSeats } from './ops/billing';
 import { finishPaidSignups, signup } from './signup';
 import { billBuilding } from './ops/builder/overage';
 import { Hono } from 'hono';
-import { smsHooks, e164 } from './sms';
+import { smsHooks } from './sms';
+import { badPhone, countryOf, e164 } from './country';
 import { aircallHooks, syncAircallCalls } from './aircall';
 import { mailHooks, syncMailboxes } from './connectors/mailbox';
 import { twilioHooks } from './twilio';
@@ -254,8 +255,11 @@ app.post('/api/me', async c => {
   const b = await c.req.json<{ name?: string; company?: string; phone?: string }>();
   const u = (c.get('user') as User);
   // The phone is how a company line recognises this person's texts (Ask by text), so it must be a real number.
-  if (b.phone !== undefined && String(b.phone).trim() && !e164(String(b.phone))) return err(c, 'Enter your mobile as a 10-digit phone number, or leave it empty.');
-  if (b.phone !== undefined) b.phone = String(b.phone).trim() ? e164(String(b.phone)) : '';
+  if (b.phone !== undefined && String(b.phone).trim()) {
+    const cos = (await c.env.DB.prepare('SELECT co.id, co.timezone FROM memberships m JOIN companies co ON co.id=m.company_id WHERE m.user_id=? ORDER BY m.created_at').bind(u.id).all<any>()).results;
+    const country = countryOf((cos.find(x => x.id === c.req.header('x-company')) ?? cos[0])?.timezone), phone = e164(b.phone, country);
+    if (!phone) return err(c, `${badPhone('your mobile', country)} Or leave it empty.`); b.phone = phone;
+  } else if (b.phone !== undefined) b.phone = '';
   if (u.id.startsWith('guest-')) return err(c, 'The demo logins can’t be changed.');
   await c.env.DB.prepare('UPDATE users SET name=?, company=?, phone=? WHERE id=?').bind((b.name ?? u.name).slice(0, 80), (b.company ?? u.company).slice(0, 80), (b.phone ?? u.phone).slice(0, 30), u.id).run();
   return c.json({ ok: true });
