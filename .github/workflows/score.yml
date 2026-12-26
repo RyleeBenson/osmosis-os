@@ -1,0 +1,40 @@
+name: Score local models
+# Asks the sample company's questions of a real Ollama, through the Docker install from the readme.
+on:
+  push:
+    branches: [claude/ollama-score]
+permissions:
+  contents: read
+jobs:
+  ask:
+    name: ask ${{ matrix.model }} ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{"model":"gemma4:e4b","shard":1,"of":5},{"model":"gemma4:e4b","shard":2,"of":5},{"model":"gemma4:e4b","shard":3,"of":5},{"model":"gemma4:e4b","shard":4,"of":5},{"model":"gemma4:e4b","shard":5,"of":5},{"model":"qwen3.5:4b","shard":1,"of":6},{"model":"qwen3.5:4b","shard":2,"of":6},{"model":"qwen3.5:4b","shard":3,"of":6},{"model":"qwen3.5:4b","shard":4,"of":6},{"model":"qwen3.5:4b","shard":5,"of":6},{"model":"qwen3.5:4b","shard":6,"of":6},{"model":"gemma4:12b-it-qat","shard":1,"of":9},{"model":"gemma4:12b-it-qat","shard":2,"of":9},{"model":"gemma4:12b-it-qat","shard":3,"of":9},{"model":"gemma4:12b-it-qat","shard":4,"of":9},{"model":"gemma4:12b-it-qat","shard":5,"of":9},{"model":"gemma4:12b-it-qat","shard":6,"of":9},{"model":"gemma4:12b-it-qat","shard":7,"of":9},{"model":"gemma4:12b-it-qat","shard":8,"of":9},{"model":"gemma4:12b-it-qat","shard":9,"of":9}]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ollama, on this computer and outside Docker
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          mkdir -p ~/oll && curl -fsSL https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-linux-amd64.tar.zst | tar --zstd -x -C ~/oll --exclude='*cuda*' --exclude='*vulkan*' --exclude='*mlx*'
+          OLLAMA_HOST=172.17.0.1 nohup ~/oll/bin/ollama serve > ~/ollama.log 2>&1 &
+          sleep 4; OLLAMA_HOST=172.17.0.1 ~/oll/bin/ollama pull ${{ matrix.model }} > pull.log 2>&1 || tail -5 pull.log; OLLAMA_HOST=172.17.0.1 ~/oll/bin/ollama list
+      - name: The readme's Docker install, with OLLAMA_MODEL set
+        run: |
+          echo "OLLAMA_MODEL=${{ matrix.model }}" > .env
+          docker compose up -d --build > up.log 2>&1 || tail -40 up.log
+          for i in $(seq 90); do curl -s -XPOST localhost:8080/api/try -H 'content-type: application/json' -d '{"role":"owner"}' | grep -q '"ok":true' && break; sleep 1; done
+          docker compose logs app --no-log-prefix | head -8
+      - name: Ask
+        run: |
+          (while sleep 5; do free -m | awk 'NR==2{print $2-$7}' >> mem.txt; done) &
+          node score/ask.mjs http://localhost:8080 score/questions.txt ${{ matrix.shard }} ${{ matrix.of }}
+          echo "SCORE_MEM most used MB: $(sort -n mem.txt | tail -1)"; OLLAMA_HOST=172.17.0.1 ~/oll/bin/ollama ps; lscpu | grep "Model name"
+      - if: always()
+        run: docker compose logs app --no-log-prefix | grep "ask:" || true
