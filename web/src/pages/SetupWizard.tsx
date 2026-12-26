@@ -1,6 +1,7 @@
 // The setup assistant (worker/src/ops/wizard.ts). A new company's owner sees SetupStart first; choosing the assistant opens
 // SetupWizard: the interview on the left, how far along the company is on the right. "Build my company" drafts every
 // part at once with its progress on screen, then one review shows the whole company; nothing is added until Finish setup.
+import { sym } from '../../../worker/src/ops/currency';
 import { TooLong, overLimit } from '../askbox';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
@@ -10,7 +11,7 @@ import { ToolsList, type Tool } from './Tools';
 import { ImportPanel } from './Import';
 import { askNext } from '../ask';
 import { signInWindow } from '../linkin';
-import { ow, useMeta } from '../ops';
+import { useMeta } from '../ops';
 import { localAi, noAi } from '../aikey';
 import { hasDesk } from '../computers';
 import { fromInput, fromDrop, fromComputer, fromDesk, readComputer, onComputer, dropEntries, hasFolder, FolderReview, FolderProgress, type Folder, type Step } from '../folder';
@@ -98,7 +99,7 @@ export function SetupStart({ company, onPick }: { company: string; onPick: (c: s
 }
 
 
-// Draft order: what other parts point at goes first (a unit names its type and yard), the rest after, a few at a time.
+// Draft order: what other parts point at goes first (a unit names its type and location), the rest after, a few at a time.
 const SETTING = ['company', 'brand', 'areas'];
 const FIRST = ['company', 'areas', 'yards', 'types'];
 const ADD_ORDER = ['company', 'brand', 'areas', 'yards', 'types', 'units', 'equipment', 'inventory', 'people', 'customers', 'prices', 'rentals', 'bookings'];
@@ -439,8 +440,8 @@ function UploadCard({ busy, onFiles, onDrop, onFolder }: { busy: boolean; onFile
   return (
     <div className={`wz-card wz-drop ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={e => { e.preventDefault(); setOver(false); onDrop(e.dataTransfer); }}>
       <b className="small">{onComputer() ? 'Set up from this computer' : 'Upload lists, documents or a whole folder'}</b>
-      <span className="tiny mute">{ow('Fleet lists, crew lists, rate sheets, customer lists, old invoices or field tickets.', 'Vehicle lists, staff lists, price sheets, customer lists, old invoices or work orders.')} Excel, CSV, Word, PDF, saved emails, photos or text, 20 MB each. {onComputer() ? hasDesk() ? "Pick folders on this computer, or open the whole computer. I'll look through what you open and show you what I'll read before I read anything. Files that look like passwords stay on the computer." : "Pick a folder on this computer, like your Desktop, Documents or a shared drive. I'll look through every folder in it and show you what I'll read before I read anything. Files that look like passwords stay on the computer." : "Pick a folder, like your Desktop or Documents, and I'll look through every folder in it and show you what I'll read before I read anything."}</span>
-      <span className="tiny">Don't upload personal documents you don't want in {PRODUCT}: driver's licences, SIN cards, medical or banking papers. {AGENT} skips those details if it finds them.</span>
+      <span className="tiny mute">{'Vehicle lists, staff lists, price sheets, customer lists, old invoices or work orders.'} Excel, CSV, Word, PDF, saved emails, photos or text, 20 MB each. {onComputer() ? hasDesk() ? "Pick folders on this computer, or open the whole computer. I'll look through what you open and show you what I'll read before I read anything. Files that look like passwords stay on the computer." : "Pick a folder on this computer, like your Desktop, Documents or a shared drive. I'll look through every folder in it and show you what I'll read before I read anything. Files that look like passwords stay on the computer." : "Pick a folder, like your Desktop or Documents, and I'll look through every folder in it and show you what I'll read before I read anything."}</span>
+      <span className="tiny">Don't upload personal documents you don't want in {PRODUCT}: driver's licences, tax ID cards, medical or banking papers. {AGENT} skips those details if it finds them.</span>
       <span className="tiny mute">Your files are read to fill in your setup and are not stored. Only what they say about your company is kept, and only owners see it.</span>
       <input ref={ref} type="file" multiple hidden accept={ACCEPT} onChange={e => onFiles(e.target.files)} />
       <div className="row wrap" style={{ gap: 8 }}><button className="btn sm" disabled={busy} onClick={onFolder}>{hasDesk() ? 'Choose what to open' : onComputer() ? 'Choose a folder on this computer' : 'Choose a folder'}</button><button className="btn sm ghost" disabled={busy} onClick={() => ref.current?.click()}>{busy ? 'Reading…' : 'Choose files'}</button></div>
@@ -516,7 +517,7 @@ function Build({ d, again: fresh0, onAgain, onClose, onDone, onPhase }: { d: Wiz
       }
       const rows = r.rows ?? [];
       put(key, { state: rows.length ? 'done' : 'none', rows, keep: rows.map((x: any) => !x.found && !x.unsure), gaps: r.gaps ?? [] });
-      // A truck of a kind the types step missed brings its type with it.
+      // A vehicle of a kind the types step missed brings its type with it.
       const extra: string[] = r.newTypes ?? [];
       if (extra.length && live.current) setDrafts(x => { const ty = x.types, add = extra.filter(l => ty && !ty.rows.some(y => String(y.label ?? '').toLowerCase() === l.toLowerCase())); return add.length ? { ...x, types: { ...ty, state: 'done', rows: [...ty.rows, ...add.map(label => ({ label }))], keep: [...ty.keep, ...add.map(() => true)] } } : x; });
       return rows;
@@ -678,7 +679,7 @@ function LogoPick({ id, value, on }: { id: string; value: any; on: (v: unknown) 
 const empty = (v: unknown) => v == null || String(v).trim() === '';
 const named = (rows: any[]) => rows.map(r => String(r.name ?? '').trim()).filter(Boolean);
 const places = (rows: any[]) => rows.map(r => ({ name: String(r.name ?? '').trim(), address: String(r.address ?? '') })).filter(y => y.name);
-/** The fields that would get a record refused: a needed one left blank, or a type or yard that isn't in this company. */
+/** The fields that would get a record refused: a needed one left blank, or a type or location that isn't in this company. */
 function missing(p: Part, r: any, choices: Record<string, Choice[]>): { key: string; say: string }[] {
   if (p.single || p.key === 'areas') return [];
   return p.fields.flatMap(f => {
@@ -727,7 +728,7 @@ function PartRows({ part, draft, choices, onChange, flag }: { part: Part; draft:
             {r.found && <span className="tiny mute wz-from">Found in {r.found}</span>}
             <div className="wz-fields">{part.fields.map(f => (
               <div key={f.key} className={`field ${f.type === 'long' || f.type === 'logo' ? 'wide' : ''} ${f.type === 'bool' ? 'bool' : ''}`}>
-                <label htmlFor={`${part.key}-${i}-${f.key}`}>{f.label}{f.required ? ' *' : ''}</label>
+                <label htmlFor={`${part.key}-${i}-${f.key}`}>{f.label.replace('($)', () => `(${sym().trim()})`)}{f.required ? ' *' : ''}</label>
                 {input(f, r[f.key], v => set(i, f.key, v), `${part.key}-${i}-${f.key}`, flag && keep[i] && missing(part, r, choices).some(m => m.key === f.key))}
               </div>))}</div>
             {part.subs.map(s => (

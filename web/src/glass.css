@@ -1,4 +1,4 @@
-/* Liquid glass (2026-12-23, Rylee: "the liquid glass through everything"). Loads after styles.css and calm.css, so taking
+/* Liquid glass. Loads after styles.css and calm.css, so taking
    its import out of main.tsx puts the calm look back, as calm.css does for the look before it.
 
    Two kinds of surface, so a long list still scrolls smoothly:

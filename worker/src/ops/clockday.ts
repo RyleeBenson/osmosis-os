@@ -1,4 +1,4 @@
-// A crew day from the phone clock (Start day / End day). Rylee's rule (2026-12-13): after End day, Start day reopens the
+// A team day from the phone clock (Start day / End day). After End day, Start day reopens the
 // same day. The gap between End day and the restart is a stoppage: it is not paid, and the day's timeline and timesheet
 // say it was reactivated, by whom and when. One day with stoppages, never two overlapping stretches.
 export type Tap = { action: string; at: string; user_id?: string | null; created_at?: string };

@@ -21,7 +21,7 @@ export type Block = TextBlock | FactsBlock | ListBlock | FormBlock;
 export interface PageDef { access: Access; /** What each private link is about: '' | 'job' | a category id. */ about: string; heading: string; intro: string; blocks: Block[] }
 export interface PageCtx { cats: Map<string, { name: string; fields: Field[] }> }
 
-/** What a customer's link may show about a job. Fixed: no money, notes, crew names or other customers. */
+/** What a customer's link may show about a job. Fixed: no money, notes, staff names or other customers. */
 export const JOB_FACTS: Field[] = [
   { key: 'number', label: 'Job', type: 'text' }, { key: 'work', label: 'Work', type: 'text' }, { key: 'status', label: 'Status', type: 'text' },
   { key: 'date', label: 'Date', type: 'date' }, { key: 'site', label: 'Site', type: 'text' }, { key: 'units', label: 'Units', type: 'text' },
@@ -145,11 +145,11 @@ export function opens(d: PageDef, ctx: PageCtx): { who: string; sees: string[]; 
 /** The blocks, for the drafter's instructions. */
 export const pagePrompt = () => `Blocks:
 - text {heading?, body}: only what the asker said or the page itself shows. Never promise what people here will do (call, confirm, reply within a time) unless the asker said it; a page with facts needs no extra text.
-- facts {heading?, fields[]}: facts of the record a private link is for. Job facts: ${JOB_FACTS.map(f => f.key).join(', ')}. arrival is when the crew is expected, kept up to date from their own taps; include it whenever the person asks for status, ETA, tracking or "where is my truck". Show only the facts the asker named: "only status and ETA" or "nothing else" means status and arrival, and no other fact.
+- facts {heading?, fields[]}: facts of the record a private link is for. Job facts: ${JOB_FACTS.map(f => f.key).join(', ')}. arrival is when the team is expected, kept up to date from their own taps; include it whenever the person asks for status, ETA, tracking or "where is my vehicle". Show only the facts the asker named: "only status and ETA" or "nothing else" means status and arrival, and no other fact.
 - list {heading?, source, fields[], where[], empty?}: rows of one list. where items: {field, is} or {field, within: ${DATE_RANGES.join('|')}}.
 - form {heading?, note?, into, fields: [{field, required?}], files?: {label, max, required?}, pick?, fill?: [{field, from: 'linked'|'pick', take}], gates?: [{field, rule: 'not_expired'|'filled'|'is', value?}], button, thanks}
   into is a list id (each answer is a new record there) or "linked" (a change to the linked record that a person accepts).
   pick is the id of a list block on the same page the visitor chooses a row from. fill copies a field ("_title" for its name) from the linked record or picked row, so the visitor can't type someone else's name.
-  gates are checked on the server against the linked record: use not_expired for insurance, WCB, licences and the like.
+  gates are checked on the server against the linked record: use not_expired for insurance, workers' compensation, licences and the like.
 Field types: ${FIELD_TYPES.map(([k]) => k).filter(k => k !== 'calc').join(', ')}.`;
 export { isExpiryField };

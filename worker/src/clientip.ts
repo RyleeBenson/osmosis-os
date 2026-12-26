@@ -1,4 +1,4 @@
-// The caller's real network address, for rate limits and the audit log (audit 2026-12-11, section 7).
+// The caller's real network address, for rate limits and the audit log.
 // Ops is not behind Cloudflare: it is served by Azure Container Apps, whose ingress appends the address it saw to
 // X-Forwarded-For. Anything to the left of that last entry, and any cf-connecting-ip, came from the client and can say
 // anything. server/main.ts takes the rightmost X-Forwarded-For entry, removes whatever the client sent in

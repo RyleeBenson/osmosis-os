@@ -1,5 +1,5 @@
 import { PRODUCT } from './brand.ts';
-// What a person types to the AI, whole or not at all (Rylee, 2026-12-16: an owner must be able to send a 10,000-word ask).
+// What a person types to the AI, whole or not at all.
 // Ask used to cut everything past 800 characters without saying so, and the builders stopped at 600. Now one limit holds
 // everywhere, far above what anyone types, and going over it is refused in plain words instead of cut.
 // Shared by the server and the screens (web/src/askbox.tsx), so both say the same.

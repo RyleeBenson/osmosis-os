@@ -1,4 +1,4 @@
--- Online payments through Stripe (Wave 3, 2026-12-13; DECISIONS "Custom workspace, payments"). Each company connects its
+-- Online payments through Stripe. Each company connects its
 -- own Stripe account (Stripe sets its pricing, direct charges); Service Road's disclosed platform fee is the application
 -- fee on each payment. Written to be rerun.
 

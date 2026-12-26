@@ -1,7 +1,8 @@
-// Project controls across the company (private SSI demo 2026-12-08): every project's contract, budget as awarded and
+// Project controls across the company: every project's contract, budget as awarded and
 // now, spent, committed, forecast at completion, margin, earned and billed, by division. The numbers are projects.ts
 // money() for each project, so the portfolio and the project page always agree. Owner, office and managers
 // (a manager sees their own division).
+import { cash0, big } from './currency';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, divisionScope, type Tenant } from './tenant';
@@ -24,11 +25,11 @@ export async function portfolio(t: Tenant, opts: { division?: string; status?: s
     const m = await money(t, p, today);
     const flags: string[] = [];
     if (m.margin_forecast != null && m.margin_baseline != null && m.margin_forecast < m.margin_baseline - 2) flags.push(`Margin heading for ${m.margin_forecast}% against ${m.margin_baseline}% at award`);
-    const overCats = m.categories.filter(c => c.over > 1000 && c.current > 0);
-    if (overCats.length) flags.push(`Over budget: ${overCats.map(c => `${c.category} $${r0(c.over).toLocaleString('en-CA')}`).join(', ')}`);
+    const overCats = m.categories.filter(c => c.over > big(1000) && c.current > 0);
+    if (overCats.length) flags.push(`Over budget: ${overCats.map(c => `${c.category} ${cash0(c.over)}`).join(', ')}`);
     if (m.changes.pending) flags.push(`${m.changes.pending} change order${m.changes.pending === 1 ? '' : 's'} waiting`);
-    if (m.purchasing.unbilled > 0.5) flags.push(`$${r0(m.purchasing.unbilled).toLocaleString('en-CA')} billable purchases not on a master ticket`);
-    if (m.earned - m.billed > 25000) flags.push(`$${r0(m.earned - m.billed).toLocaleString('en-CA')} earned and not billed yet`);
+    if (m.purchasing.unbilled > 0.5) flags.push(`${cash0(m.purchasing.unbilled)} billable purchases not on a master work order`);
+    if (m.earned - m.billed > big(25000)) flags.push(`${cash0(m.earned - m.billed)} earned and not billed yet`);
     for (const f of m.purchasing.flags.filter(f => /off-rent/.test(f.text))) flags.push(`${f.po} ${f.text}`);
     out.push({
       id: p.id, number: p.number, name: p.name, customer: p.customer, status: p.status, kind: p.kind, start_date: p.start_date, end_date: p.end_date,
@@ -43,7 +44,7 @@ export async function portfolio(t: Tenant, opts: { division?: string; status?: s
   return {
     today, division, scoped: !!scope, divisions: scope ? divisions.filter((d: any) => d.id === scope) : divisions, projects: out,
     totals: { contract, baseline: sum('baseline'), current: sum('current'), spent: sum('spent'), committed: sum('committed'), forecast, earned: sum('earned'), billed: sum('billed'), margin_forecast: contract > 0 ? Math.round((contract - forecast) / contract * 1000) / 10 : null },
-    method: 'Per project: spent from tickets, timesheets, truck and supplier costs and purchase orders; committed is approved purchase orders not spent; forecast at completion is spent plus the larger of committed and the current budget share for the days left. Margin is contract value less forecast cost.',
+    method: 'Per project: spent from work orders, timesheets, vehicle and supplier costs and purchase orders; committed is approved purchase orders not spent; forecast at completion is spent plus the larger of committed and the current budget share for the days left. Margin is contract value less forecast cost.',
   };
 }
 

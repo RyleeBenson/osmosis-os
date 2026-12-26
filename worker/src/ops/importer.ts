@@ -1,5 +1,5 @@
-// Fleet, crew and customer import from an Excel or CSV file or a Google Sheet. Columns are matched by name (with synonyms),
-// the dispatcher can override the mapping, and the preview shows every row's problems before anything is saved.
+// Fleet, staff and customer import from an Excel or CSV file or a Google Sheet. Columns are matched by name (with synonyms),
+// the scheduler can override the mapping, and the preview shows every row's problems before anything is saved.
 // Customers (2026-12-15) is the "move over" path from accounting, CRM and field service software: those all export a
 // customer or contact list, and no AI reads it, so thousands of rows come in as they are.
 
@@ -45,7 +45,7 @@ export const FIELDS = {
     { key: 'year', label: 'Year', syn: ['year', 'yr', 'model year'] },
     { key: 'vin', label: 'VIN', syn: ['vin', 'serial', 'serial #', 'serial number'] },
     { key: 'plate', label: 'Plate', syn: ['plate', 'licence plate', 'license plate', 'plate #'] },
-    { key: 'yard', label: 'Yard', syn: ['yard', 'location', 'base', 'home yard', 'branch', 'shop'] },
+    { key: 'yard', label: 'Location', syn: ['yard', 'location', 'base', 'home yard', 'branch', 'shop'] },
     { key: 'status', label: 'Status', syn: ['status', 'state', 'condition'] },
     { key: 'reg_expiry', label: 'Registration expiry', syn: ['registration', 'registration expiry', 'reg expiry', 'reg exp', 'rego'] },
     { key: 'cvip_expiry', label: 'CVIP expiry', syn: ['cvip', 'cvip expiry', 'cvip due', 'inspection', 'cvip exp'] },
@@ -60,7 +60,7 @@ export const FIELDS = {
     { key: 'first', label: 'First name', syn: ['first', 'first name', 'given name'] },
     { key: 'last', label: 'Last name', syn: ['last', 'last name', 'surname', 'family name'] },
     { key: 'position', label: 'Position', syn: ['position', 'role', 'title', 'job title', 'trade'] },
-    { key: 'yard', label: 'Yard', syn: ['yard', 'location', 'base', 'home yard', 'branch'] },
+    { key: 'yard', label: 'Location', syn: ['yard', 'location', 'base', 'home yard', 'branch'] },
     { key: 'phone', label: 'Phone', syn: ['phone', 'cell', 'mobile', 'phone #', 'cell #'] },
     { key: 'email', label: 'Email', syn: ['email', 'e-mail', 'email address'] },
     { key: 'licence', label: 'Licence class', syn: ['licence', 'license', 'licence class', 'license class', 'class', 'dl class', 'drivers licence'] },
@@ -82,8 +82,9 @@ export const FIELDS = {
     { key: 'site', label: 'Site name', syn: ['site name', 'site', 'property name', 'job site', 'location name'] },
     { key: 'address', label: 'Job or service address', syn: ['service address', 'property address', 'site address', 'job address', 'shipping address', 'ship address', 'service street 1', 'service street', 'shipping street', 'lsd', 'legal land description', 'address', 'street address', 'address line 1', 'street 1', 'street', 'address 1 - formatted', 'business street'] },
     { key: 'city', label: 'City', syn: ['service city', 'property city', 'site city', 'shipping city', 'city', 'town', 'business city'] },
-    { key: 'province', label: 'Province', syn: ['service province', 'service state', 'property province', 'shipping state', 'shipping province', 'province', 'state', 'state/region', 'state/province', 'business state'] },
-    { key: 'postal', label: 'Postal code', syn: ['service postal code', 'service zip code', 'property postal code', 'shipping zip', 'shipping postal code', 'postal code', 'zip', 'zip code', 'postal', 'business postal code'] },
+    { key: 'province', label: 'Province, state or region', syn: ['service province', 'service state', 'property province', 'shipping state', 'shipping province', 'province', 'state', 'state/region', 'state/province', 'business state', 'region', 'county', 'prefecture', 'emirate'] },
+    { key: 'postal', label: 'Postal or ZIP code', syn: ['service postal code', 'service zip code', 'property postal code', 'shipping zip', 'shipping postal code', 'postal code', 'zip', 'zip code', 'postal', 'postcode', 'post code', 'eircode', 'pin code', 'business postal code'] },
+    { key: 'country', label: 'Country', syn: ['service country', 'property country', 'shipping country', 'country', 'country/region', 'business country'] },
     { key: 'access', label: 'Site access notes', syn: ['access notes', 'access', 'site access', 'access instructions', 'gate code', 'gate', 'directions', 'site notes', 'property notes'] },
     { key: 'billing_address', label: 'Billing address (kept in notes)', syn: ['billing address', 'bill address', 'mailing address', 'billing street 1', 'billing street', 'billing address line 1'] },
     { key: 'notes', label: 'Notes', syn: ['notes', 'note', 'comments', 'remarks', 'internal notes'] },
@@ -92,7 +93,7 @@ export const FIELDS = {
 export type ImportKind = keyof typeof FIELDS;
 export const isKind = (k: unknown): k is ImportKind => k === 'units' || k === 'people' || k === 'customers';
 
-// Ticket columns: a header that names a known ticket gets its cells read as an expiry date (or "yes").
+// Work order columns: a header that names a known work order gets its cells read as an expiry date (or "yes").
 export const KNOWN_TICKETS: [string, RegExp][] = [
   ['H2S Alive', /h2s/i], ['Standard First Aid', /first aid|\bsfa\b|cpr/i], ['TDG', /\btdg\b|dangerous goods/i], ['WHMIS', /whmis/i],
   ['Ground Disturbance 201', /ground dist|\bgd\s?2|\bgd\b/i], ['Confined Space', /confined/i], ['Fall Protection', /fall prot/i],
@@ -160,9 +161,11 @@ const footer = (r: string[]) => { const f = r.filter(Boolean); return f.length =
 export function customerRows(headers: string[], body: string[][], map: Record<string, number>, firstLine = 2): CustomerRow[] {
   const get = (r: string[], k: string) => map[k] != null && map[k] >= 0 ? (r[map[k]] ?? '').replace(/\s+/g, ' ').trim() : '';
   // A billing address split over columns (street, city, province, postal code) is put back together.
-  const bill = map.billing_address != null && /street|line 1/.test(normHeader(headers[map.billing_address] ?? '')) ? headers.map((h, i) => [normHeader(h), i] as const).filter(([h]) => /^bill(ing)? (street 2|address line 2|city|town|province|state|postal code|zip( code)?)$/.test(h)).map(x => x[1]) : [];
+  const bill = map.billing_address != null && /street|line 1/.test(normHeader(headers[map.billing_address] ?? '')) ? headers.map((h, i) => [normHeader(h), i] as const).filter(([h]) => /^bill(ing)? (street 2|address line 2|city|town|province|state|region|county|postal code|post ?code|zip( code)?|country)$/.test(h)).map(x => x[1]) : [];
   const by = new Map<string, CustomerRow>(); const out: CustomerRow[] = [];
   const mails = new Map<string, string>();
+  // The country is worth writing on each address only when the list has more than one.
+  const abroad = new Set(body.map(r => low(get(r, 'country'))).filter(Boolean)).size > 1;
   body.forEach((r, i) => {
     if (footer(r)) return;
     const company = get(r, 'name').slice(0, 120), person = (get(r, 'contact') || [get(r, 'first'), get(r, 'last')].filter(Boolean).join(' ')).slice(0, 80);
@@ -171,7 +174,7 @@ export function customerRows(headers: string[], body: string[][], map: Record<st
     const phone = get(r, 'phone').slice(0, 60);
     if (raw && !email) warns.push(`Email "${raw.slice(0, 60)}" not understood`);
     if (rawBill && !billTo) warns.push(`Billing email "${rawBill.slice(0, 60)}" not understood`);
-    const cell = get(r, 'address'), rest = [get(r, 'city'), get(r, 'province'), get(r, 'postal')].filter(x => x && !low(cell).includes(low(x)));
+    const cell = get(r, 'address'), rest = [get(r, 'city'), get(r, 'province'), get(r, 'postal'), abroad ? get(r, 'country') : ''].filter(x => x && !low(cell).includes(low(x)));
     const address = (cell ? [cell, ...rest].join(', ') : '').slice(0, 160), site = get(r, 'site').slice(0, 120);
     const billing = [get(r, 'billing_address'), ...bill.map(k => (r[k] ?? '').trim())].filter(Boolean).join(', ');
     const access = get(r, 'access').slice(0, 500), hasSite = !!(address || site);

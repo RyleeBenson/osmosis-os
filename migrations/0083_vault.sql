@@ -1,4 +1,4 @@
--- Files (Rylee, 2026-12-19): one place for every company file, like a Finder running behind Ops.
+-- Files: one place for every company file, like a Finder running behind Ops.
 -- Files already kept elsewhere (team chat, comments, job logs, records, certificates) are not moved or copied:
 -- the Files screen reads them where they are, under the rules of the place they live (worker/src/ops/vault.ts).
 -- These two tables only hold what the company files on purpose: its own folders, the files put in them, and who

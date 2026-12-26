@@ -1,5 +1,4 @@
-// Help inside the app, so a new company can set itself up with no one to ask. The articles are sales' help drafts,
-// copied into web/src/help by scripts/sync-help.sh (sales owns the words; never edit them here).
+// Help inside the app, so a new company can set itself up with no one to ask. The articles are in web/src/help.
 import type { ReactNode } from 'react';
 import { Link } from '../ui';
 import { PRODUCT } from '../../../worker/src/brand';
@@ -85,7 +84,7 @@ export default function Help({ slug }: { slug?: string }) {
   }
   return (
     <>
-      <div className="head"><div><h1>Help</h1><p>Setting up and running your company on {PRODUCT}, step by step. Stuck? <a href="https://serviceroad.ca/#contact" target="_blank" rel="noreferrer">Ask us at serviceroad.ca</a>.</p></div></div>
+      <div className="head"><div><h1>Help</h1><p>Setting up and running your company on {PRODUCT}, step by step. Stuck? <a href="https://github.com/RyleeBenson/osmosis-os/issues" target="_blank" rel="noreferrer">Ask on GitHub</a>.</p></div></div>
       <div className="sheet help-index">
         <ol>{ARTICLES.map(x => <li key={x.slug}><Link to={`/help/${x.slug}`}>{x.title}</Link></li>)}</ol>
       </div>

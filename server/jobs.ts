@@ -1,15 +1,9 @@
 // Runs one scheduled job and exits: `node dist/jobs.mjs <name|cron>` (names in server/cron.ts JOBS).
-// Meant for Azure Container Apps scheduled jobs (same image as the web app), one per entry in JOBS.
-// Exit code 0 when it succeeded, 1 when it failed, so Azure marks the execution failed and can alert.
+// For a scheduler of your own: one entry per job in JOBS. Exit code 0 when it succeeded, 1 when it failed.
 import { buildEnv } from './env';
 import { runCron, JOBS } from './cron';
 
 const which = process.argv[2];
-if (which === 'approve-signups') {
-  const { approveSignups } = await import('./approver');
-  await approveSignups(buildEnv(), String(process.env.APPROVE_EMAILS ?? '').split(','), Date.parse(String(process.env.APPROVE_UNTIL ?? '')), 'Service Road (approved for the ad shoot)')
-    .then(() => process.exit(0), e => { console.error(`APPROVER failed ${e?.message ?? e}`); process.exit(1); });
-}
 if (which === 'tidy-menus') {
   // Existing companies onto the short menu (worker/src/ops/menu.ts). Reports only; TIDY_APPLY=1 saves. TIDY_ONLY=id,id limits it.
   const { tidyMenus } = await import('../worker/src/ops/menu');
@@ -30,7 +24,7 @@ if (which === 'remove-companies') {
   const env = buildEnv() as any; let bad = 0;
   for (const pair of String(process.env.REMOVE ?? '').split(';').map(x => x.trim()).filter(Boolean)) {
     const i = pair.indexOf('='), id = pair.slice(0, i), name = pair.slice(i + 1);
-    try { const r = await companyLeaves(env, id, name, String(process.env.BY ?? 'Service Road')); console.log(`REMOVED ${id} ${JSON.stringify({ accountsRemoved: r.accountsRemoved, files: r.files, sharedRows: r.sharedRows, schema: r.schema })}`); }
+    try { const r = await companyLeaves(env, id, name, String(process.env.BY ?? 'The server owner')); console.log(`REMOVED ${id} ${JSON.stringify({ accountsRemoved: r.accountsRemoved, files: r.files, sharedRows: r.sharedRows, schema: r.schema })}`); }
     catch (e: any) { bad++; console.error(`REMOVE failed ${id}: ${e?.message ?? e}`); }
   }
   process.exit(bad ? 1 : 0);

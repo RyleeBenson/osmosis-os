@@ -1,18 +1,18 @@
-// Safety: hazard assessments (FLHA) the whole crew signs on one phone before work starts (works with no signal),
-// tailgate meetings, near-miss and incident reports with corrective actions, and journey management: every trip
-// to a site has an ETA and check-in times, and dispatch sees anyone overdue.
+// Safety: safety checks (safety check) the whole team signs on one phone before work starts (works with no signal),
+// safety meetings, near-miss and incident reports with corrective actions, and trip management: every trip
+// to a site has an ETA and check-in times, and the office sees anyone overdue.
 import { EditedMark } from '../history';
 import { Fragment, useEffect, useState } from 'react';
 import { api, openCompany, waitingHere } from '../api';
 import { RecordFiles } from '../attach';
 import { placeTo } from '../place';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, dayLabel, isCrew, ow, vw, cap } from '../ops';
+import { useMeta, can, dayLabel, isCrew, vw, cap } from '../ops';
 import { SignaturePad } from './Tickets';
 
 const TONE: Record<string, string> = { submitted: 'amber', reviewed: 'green', open: 'red', investigating: 'amber', closed: 'green' };
 const STATUS: Record<string, string> = { submitted: 'Signed, not reviewed', reviewed: 'Reviewed', open: 'Open', investigating: 'Fix in progress', closed: 'Closed' };
-const KIND: Record<string, string> = { flha: 'Hazard assessment', tailgate: 'Tailgate meeting', near_miss: 'Near miss', incident: 'Incident' };
+const KIND: Record<string, string> = { flha: 'Hazard assessment', tailgate: 'Safety meeting', near_miss: 'Near miss', incident: 'Incident' };
 const SEV: Record<string, string> = { first_aid: 'First aid', medical_aid: 'Medical aid', lost_time: 'Lost time', property: 'Property or equipment damage', spill: 'Spill or release', vehicle: 'Vehicle incident' };
 const t12 = (iso: string) => iso ? new Date(iso).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }) : '';
 const mins = (ms: number) => { const m = Math.round(Math.abs(ms) / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim(); };
@@ -35,7 +35,7 @@ const OUT = 'sf-outbox';
 const outbox = (): Record<string, any> => { try { return JSON.parse(localStorage.getItem(OUT) || '{}'); } catch { return {}; } };
 const setOutbox = (o: Record<string, any>) => { localStorage.setItem(OUT, JSON.stringify(o)); window.dispatchEvent(new Event('sf-outbox')); };
 export const flhaDone = (bid: string) => !!localStorage.getItem(`sf-done:${bid}`) || Object.values(outbox()).some((x: any) => x.booking_id === bid);
-/** Save today's FLHA context for each stop on the phone, so it can be filled in at a site with no signal. */
+/** Save today's safety check context for each stop on the phone, so it can be filled in at a site with no signal. */
 export function cacheSafety(bookingIds: string[]) {
   if (!navigator.onLine) return;
   api('/api/ops/safety/templates').then(t => localStorage.setItem('sf-templates', JSON.stringify(t))).catch(() => {});
@@ -65,7 +65,7 @@ async function submit(body: any): Promise<{ id?: string; number?: string; queued
 }
 const templates = async () => { try { const t = await api('/api/ops/safety/templates'); localStorage.setItem('sf-templates', JSON.stringify(t)); return t; } catch { const c = localStorage.getItem('sf-templates'); if (c) return JSON.parse(c); throw new Error('No signal, and the safety forms aren’t saved on this phone yet. Open My day once with signal.'); } };
 
-// ---------------- journeys: the driver's strip on My day ----------------
+// ---------------- trips: the driver's strip on My day ----------------
 export function MyJourney({ bump }: { bump?: unknown }) {
   const [j, setJ] = useState<any>(undefined); const [busy, setBusy] = useState(''); const [late, setLate] = useState(false);
   const load = () => api('/api/ops/journeys/mine').then(r => setJ(r.journey)).catch(() => setJ(null));
@@ -77,7 +77,7 @@ export function MyJourney({ bump }: { bump?: unknown }) {
     setBusy(what);
     try { const pos = await where(); await api(`/api/ops/journeys/${j.id}/${what}`, { method: 'POST', json: pos }); toast(label); load(); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); }
   }
-  // The same step as saying "running 30 late" to Ask: dispatch is told and everyone who can see the job sees the new time.
+  // The same step as saying "running 30 late" to Ask: the office is told and everyone who can see the job sees the new time.
   async function running(minutes: number) {
     setBusy('late');
     try { const r = await api('/api/ops/field/checkin', { method: 'POST', json: { action: 'late', minutes_late: minutes } }); toast(`${r.title}.`); setLate(false); load(); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); }
@@ -86,23 +86,23 @@ export function MyJourney({ bump }: { bump?: unknown }) {
   return (
     <div className={`journey ${due < 0 ? 'late' : due < 15 * 60000 ? 'soon' : ''}`}>
       <div className="jr-main">
-        <div className="eyebrow">Journey check-in</div>
+        <div className="eyebrow">Trip check-in</div>
         <b>{head}</b>
-        <div className="small">{due < 0 ? <>Check-in overdue by <b>{mins(due)}</b>. Dispatch is alerted 15 min after a missed check-in.</> : <>Check in by <b>{t12(j.next_due_at)}</b> ({mins(due)}){j.status !== 'on_site' && j.eta_at ? ` · ETA ${t12(j.eta_at)}` : ''}</>}</div>
+        <div className="small">{due < 0 ? <>Check-in overdue by <b>{mins(due)}</b>. The office is alerted 15 min after a missed check-in.</> : <>Check in by <b>{t12(j.next_due_at)}</b> ({mins(due)}){j.status !== 'on_site' && j.eta_at ? ` · ETA ${t12(j.eta_at)}` : ''}</>}</div>
       </div>
       <div className="jr-acts">
         <button className={`btn ${due < 15 * 60000 ? '' : 'ghost'}`} disabled={!!busy} onClick={() => act('checkin', 'Checked in. Thanks.')}>{busy === 'checkin' ? '…' : 'I’m OK: check in'}</button>
         {j.status === 'travelling' && <button className="btn ghost" disabled={!!busy} onClick={() => act('arrive', 'Arrived. Next check-in in 2 hours.')}>Arrived</button>}
         {j.status === 'travelling' && !late && <button className="btn ghost" disabled={!!busy} onClick={() => setLate(true)}>Running late</button>}
         {j.status === 'on_site' && <button className="btn ghost" disabled={!!busy} onClick={() => act('leave', 'Safe trip back.')}>Leaving site</button>}
-        {j.status === 'returning' && <button className="btn ghost" disabled={!!busy} onClick={() => act('close', 'Trip closed. Good work today.')}>Back at the yard</button>}
+        {j.status === 'returning' && <button className="btn ghost" disabled={!!busy} onClick={() => act('close', 'Trip closed. Good work today.')}>Back at the location</button>}
       </div>
       {late && j.status === 'travelling' && <div className="jr-acts jr-late-by" role="group" aria-label="How late"><span className="small">How late?</span>{([[15, '15 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']] as [number, string][]).map(([n, l]) => <button key={n} className="btn ghost" disabled={!!busy} onClick={() => running(n)}>{l}</button>)}<button className="btn ghost" disabled={!!busy} onClick={() => setLate(false)}>Cancel</button></div>}
     </div>
   );
 }
 
-// ---------------- journeys: dispatch board ----------------
+// ---------------- trips: the office board ----------------
 export function JourneyBoard({ compact }: { compact?: boolean }) {
   const [d, setD] = useState<any>(null); const [, tick] = useState(0); const [edit, setEdit] = useState<{ id: string; at: string } | null>(null);
   const load = () => api('/api/ops/journeys').then(setD).catch(e => toastErr(e.message));
@@ -115,7 +115,7 @@ export function JourneyBoard({ compact }: { compact?: boolean }) {
     if (!edit) return;
     try { const r = await api(`/api/ops/journeys/${edit.id}/eta`, { method: 'POST', json: { at: edit.at } }); toast(`${r.number || 'Arrival'} now expected at ${t12(r.eta_at)}.`); setEdit(null); load(); } catch (e: any) { toastErr(e.message); }
   }
-  if (!rows.length) return <div className="empty small">Nobody is out right now. Trips start when a crew taps “On my way” on My day.</div>;
+  if (!rows.length) return <div className="empty small">Nobody is out right now. Trips start when a team taps “On my way” on My day.</div>;
   return (
     <table className="log cards jr-table">
       <thead><tr><th>Who</th><th>Trip</th><th>Status</th><th>Check in by</th><th>Last heard</th><th /></tr></thead>
@@ -125,7 +125,7 @@ export function JourneyBoard({ compact }: { compact?: boolean }) {
           <tr key={j.id} className={j.overdue ? 'jr-late' : ''}>
             <td><b>{j.name}</b><div className="tiny mute mono">{j.unit_no}</div></td>
             <td className="small">{j.from_label} → {j.to_label}{j.job_number && <div className="tiny mute"><Link to={`/jobs/${j.job_id}`}>{j.job_number}</Link></div>}</td>
-            <td>{j.status === 'closed' ? <span className="pill">Back {t12(j.closed_at)}</span> : j.overdue ? <span className="pill red">Overdue {mins(due)}</span> : <span className={`pill ${j.status === 'on_site' ? 'blue' : 'amber'}`}>{j.status === 'travelling' ? `Driving · ETA ${t12(j.eta_at)}` : j.status === 'on_site' ? 'On site' : `Returning · ETA ${t12(j.eta_at)}`}</span>}{j.alert_level >= 2 && j.status !== 'closed' && <div className="tiny" style={{ color: 'var(--red)' }}>Dispatch alerted {t12(j.escalated_at)}</div>}{j.safe_by && <div className="tiny mute">{j.safe_by}</div>}</td>
+            <td>{j.status === 'closed' ? <span className="pill">Back {t12(j.closed_at)}</span> : j.overdue ? <span className="pill red">Overdue {mins(due)}</span> : <span className={`pill ${j.status === 'on_site' ? 'blue' : 'amber'}`}>{j.status === 'travelling' ? `Driving · ETA ${t12(j.eta_at)}` : j.status === 'on_site' ? 'On site' : `Returning · ETA ${t12(j.eta_at)}`}</span>}{j.alert_level >= 2 && j.status !== 'closed' && <div className="tiny" style={{ color: 'var(--red)' }}>Office alerted {t12(j.escalated_at)}</div>}{j.safe_by && <div className="tiny mute">{j.safe_by}</div>}</td>
             <td className="small">{j.status === 'closed' ? '—' : <>{t12(j.next_due_at)} <span className="tiny mute">{due > 0 ? `in ${mins(due)}` : ''}</span></>}</td>
             <td className="small">{t12(j.last_checkin_at)}{j.truck ? <div className="tiny mute">{cap(vw().vehicle)} GPS: {j.truck.place || `${Number(j.truck.lat).toFixed(3)}, ${Number(j.truck.lon).toFixed(3)}`}</div> : j.lat != null ? <div className="tiny mute">Phone: {Number(j.lat).toFixed(3)}, {Number(j.lon).toFixed(3)}</div> : null}</td>
             <td className="n">{j.status !== 'closed' && <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>{j.phone && <a className="btn ghost sm" href={`tel:${j.phone}`}>Call</a>}{j.overdue && <button className="btn sm" onClick={() => safe(j)}>Reached them: safe</button>}
@@ -140,7 +140,7 @@ export function JourneyBoard({ compact }: { compact?: boolean }) {
 
 // ---------------- the safety page ----------------
 const TABS_OIL: [string, string][] = [['journeys', 'Journeys'], ['flha', 'Hazard assessments'], ['tailgate', 'Tailgates'], ['reports', 'Near misses and incidents'], ['actions', 'Corrective actions']];
-/** The tabs in the company's words: outside the oilfield a journey is a check-in and an FLHA is a safety check. */
+/** The tabs in the company's words. */
 const tabs = (): [string, string][] => vw().oil ? TABS_OIL : TABS_OIL.map(([k, l]) => [k, k === 'journeys' ? 'Check-ins' : k === 'flha' ? 'Safety checks' : k === 'tailgate' ? 'Toolbox talks' : l]);
 export default function Safety({ tab: initial }: { tab?: string }) {
   const { meta } = useMeta(); const { go } = useRoute();
@@ -154,33 +154,33 @@ export default function Safety({ tab: initial }: { tab?: string }) {
   return (
     <>
       <div className="head">
-        <div><h1>Safety</h1><p>{vw().oil ? 'Hazard assessments signed by the crew before work starts, tailgates, near misses and incidents with the fix, and check-ins for everyone on the road.' : 'Safety checks signed before work starts, toolbox talks, near misses and incidents with the fix, and check-ins for people working alone.'}</p></div>
+        <div><h1>Safety</h1><p>Safety checks signed before work starts, toolbox talks, near misses and incidents with the fix, and check-ins for people working alone.</p></div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <Link to="/safety/new/near_miss" className="btn ghost sm">Report a near miss</Link>
           <Link to="/safety/new/incident" className="btn ghost sm">Report an incident</Link>
-          {review && <Link to="/safety/new/tailgate" className="btn sm">{vw().oil ? 'Tailgate meeting' : 'Toolbox talk'}</Link>}
+          {review && <Link to="/safety/new/tailgate" className="btn sm">Toolbox talk</Link>}
         </div>
       </div>
       {review && f && (
         <div className="grid g4" style={{ marginBottom: 14 }}>
-          <button className={`sheet stat tap ${f.journeys.overdue.length ? 'leak' : ''}`} onClick={() => setTab('journeys')}><div className="eyebrow">{vw().oil ? 'On the road now' : 'Out now'}</div><div className="v">{f.journeys.out}</div><div className="d">{f.journeys.overdue.length ? <b style={{ color: 'var(--red)' }}>{f.journeys.overdue.length} overdue checking in</b> : `${f.journeys.travelling} driving · ${f.journeys.onSite} on site`}</div></button>
+          <button className={`sheet stat tap ${f.journeys.overdue.length ? 'leak' : ''}`} onClick={() => setTab('journeys')}><div className="eyebrow">Out now</div><div className="v">{f.journeys.out}</div><div className="d">{f.journeys.overdue.length ? <b style={{ color: 'var(--red)' }}>{f.journeys.overdue.length} overdue checking in</b> : `${f.journeys.travelling} driving · ${f.journeys.onSite} on site`}</div></button>
           <button className={`sheet stat tap ${f.missingFlha.length ? 'leak' : ''}`} onClick={() => setTab('flha')}><div className="eyebrow">{cap(vw().safetyChecks)}</div><div className="v">{f.flhaRate30 ?? '–'}{f.flhaRate30 != null && '%'}</div><div className="d">{f.missingFlha.length ? `${f.missingFlha.length} crew${f.missingFlha.length > 1 ? 's' : ''} working today without one` : 'of jobs in the last 30 days'}</div></button>
           <button className="sheet stat tap" onClick={() => setTab('reports')}><div className="eyebrow">Open reports</div><div className="v">{f.openReports.length}</div><div className="d">{f.actions.filter((a: any) => a.overdue).length ? `${f.actions.filter((a: any) => a.overdue).length} fix${f.actions.filter((a: any) => a.overdue).length > 1 ? 'es' : ''} past due` : `${f.actions.length} corrective action${f.actions.length === 1 ? '' : 's'} open`}</div></button>
           <div className="sheet stat"><div className="eyebrow">Days since a recordable</div><div className="v">{f.daysSinceRecordable ?? '—'}</div><div className="d">{f.daysSinceRecordable == null ? 'No medical aid or lost time on file' : 'medical aid or lost time'}</div></div>
         </div>
       )}
       <div className="filters"><div className="seg">{tabs().filter(([k]) => review || !['journeys', 'actions'].includes(k)).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div></div>
-      {tab === 'journeys' && <div className="sheet scroll-x"><div className="sheet-h"><div><h2>{vw().oil ? 'Journeys today' : 'Check-ins today'}</h2><div className="tiny mute">Check-in every 2 hours on site. A missed check-in reminds the driver, then alerts dispatch and #safety 15 minutes later.</div></div></div><JourneyBoard /></div>}
+      {tab === 'journeys' && <div className="sheet scroll-x"><div className="sheet-h"><div><h2>Check-ins today</h2><div className="tiny mute">Check-in every 2 hours on site. A missed check-in reminds the driver, then alerts the office and #safety 15 minutes later.</div></div></div><JourneyBoard /></div>}
       {tab === 'flha' && review && f?.missingFlha.length > 0 && (
         <div className="sheet" style={{ marginBottom: 14 }}>
-          <div className="sheet-h"><div><h2>{vw().oil ? 'Working today with no hazard assessment' : 'Jobs under way with no safety check'}</h2><div className="tiny mute">{vw().oil ? 'Crews dispatched or on site with no FLHA on file. Operators ask for it before work starts.' : 'People sent out or on site with no safety check on file.'}</div></div></div>
+          <div className="sheet-h"><div><h2>Jobs under way with no safety check</h2><div className="tiny mute">People sent out or on site with no safety check on file.</div></div></div>
           <table className="log dense cards"><tbody>{f.missingFlha.map((m: any) => <tr key={m.booking_id}><td><NameLink to={`/jobs/${m.job_id}`}><b className="mono">{m.number}</b></NameLink></td><td>{m.customer}</td><td className="mono small">{m.unit_no}</td><td className="small">{m.crew}</td><td className="n"><Link to={`/safety/new/flha/${m.booking_id}`} className="btn ghost sm">Start one</Link></td></tr>)}</tbody></table>
         </div>
       )}
       {tab === 'actions' && f && <div className="sheet scroll-x"><div className="sheet-h"><h2>Open corrective actions</h2></div>{f.actions.length === 0 ? <div className="empty small">Nothing open.</div> : <table className="log cards"><thead><tr><th>Fix</th><th>Who</th><th>Due</th><th>From</th></tr></thead><tbody>{f.actions.map((a: any) => <tr key={a.id} className="click" onClick={() => go(`/safety/${a.form_id}`)}><td>{a.what}</td><td className="small">{a.owner || '—'}</td><td className="small">{a.due_date ? <span className={a.overdue ? 'pill red' : ''}>{short(a.due_date)}</span> : '—'}</td><td className="mono small">{a.number}</td></tr>)}</tbody></table>}</div>}
       {!['journeys', 'actions'].includes(tab) && (
         <div className="sheet scroll-x">
-          {!forms ? <Skeleton rows={8} /> : list.length === 0 ? <div className="empty small">{tab === 'flha' ? 'No hazard assessments yet. Crews start one from a job on My day.' : tab === 'tailgate' ? 'No tailgate meetings yet.' : 'Nothing reported. Near misses are worth reporting: they’re the free lessons.'}</div> : (
+          {!forms ? <Skeleton rows={8} /> : list.length === 0 ? <div className="empty small">{tab === 'flha' ? 'No safety checks yet. Teams start one from a job on My day.' : tab === 'tailgate' ? 'No safety meetings yet.' : 'Nothing reported. Near misses are worth reporting: they’re the free lessons.'}</div> : (
             <table className="log cards">
               <thead><tr><th>Form</th><th>{tab === 'reports' ? 'What happened' : tab === 'tailgate' ? 'Topic' : 'Job'}</th><th>Day</th><th>{tab === 'reports' ? 'Reported by' : 'Signed'}</th><th>Status</th></tr></thead>
               <tbody>{list.map(x => (
@@ -200,7 +200,7 @@ export default function Safety({ tab: initial }: { tab?: string }) {
   );
 }
 
-// ---------------- signatures for a whole crew on one phone ----------------
+// ---------------- signatures for a whole team on one phone ----------------
 function CrewSign({ crew, setCrew }: { crew: any[]; setCrew: (c: any[]) => void }) {
   const [open, setOpen] = useState<number | null>(crew.findIndex(c => !c.signature) === -1 ? null : crew.findIndex(c => !c.signature));
   const [extra, setExtra] = useState('');
@@ -220,7 +220,7 @@ function CrewSign({ crew, setCrew }: { crew: any[]; setCrew: (c: any[]) => void 
 const yn = ['yes', 'no', 'na'];
 const YNL: Record<string, string> = { yes: 'Yes', no: 'No', na: 'N/A' };
 
-// ---------------- new FLHA ----------------
+// ---------------- new safety check ----------------
 export function NewFlha({ bookingId }: { bookingId: string }) {
   const { go } = useRoute();
   const [tp, setTp] = useState<any>(null); const [x, setX] = useState<any>(null); const [err, setErr] = useState('');
@@ -249,7 +249,7 @@ export function NewFlha({ bookingId }: { bookingId: string }) {
   const signed = crew.filter(c => c.signature).length;
   async function save() {
     if (!hz.length) return toast('Pick at least one hazard.');
-    if (!signed) return toast('Everyone on the crew signs before work starts.');
+    if (!signed) return toast('Everyone on the team signs before work starts.');
     if (signed < crew.length && !confirm(`${crew.length - signed} ${crew.length - signed === 1 ? 'person hasn’t' : 'people haven’t'} signed. Submit anyway? They can sign later.`)) return;
     setBusy(true);
     try {
@@ -269,7 +269,7 @@ export function NewFlha({ bookingId }: { bookingId: string }) {
       <div className="sheet"><div className="sheet-h"><h2>1. The job</h2></div><div className="sheet-b stack">
         <div className="field"><label>Task and steps</label><textarea className="input" rows={2} value={task} onChange={e => setTask(e.target.value)} placeholder="e.g. Suck out the flare knockout, haul to disposal" /></div>
       </div></div>
-      <div className="sheet"><div className="sheet-h"><div><h2>2. Hazards and controls</h2><div className="tiny mute">Pre-picked from the truck type and job. Tap to add or remove; edit the controls to fit today.</div></div><span className="pill">{hz.length}</span></div><div className="sheet-b stack">
+      <div className="sheet"><div className="sheet-h"><div><h2>2. Hazards and controls</h2><div className="tiny mute">Pre-picked from the vehicle type and job. Tap to add or remove; edit the controls to fit today.</div></div><span className="pill">{hz.length}</span></div><div className="sheet-b stack">
         <div className="chips">{tp.hazards.map(([h, c]: [string, string]) => <button key={h} className={`chip ${has(h) ? 'on' : ''}`} onClick={() => toggle(h, c)}>{has(h) ? '✓ ' : ''}{h}</button>)}</div>
         {hz.map((z, i) => (
           <div key={z.hazard} className="hz-row">
@@ -291,13 +291,13 @@ export function NewFlha({ bookingId }: { bookingId: string }) {
         {x.lat != null && <div className="tiny mute">Site GPS for 911: <span className="mono">{x.lat.toFixed(5)}, {x.lon.toFixed(5)}</span> · {x.lsd}</div>}
       </div></div>
       <div className="sheet"><div className="sheet-h"><h2>5. Photos</h2><span className="tiny mute">optional: the site, the hazard, the permit</span></div><div className="sheet-b"><div className="row" style={{ flexWrap: 'wrap' }}>{photos.map((p, i) => <img key={i} src={p} alt="" className="thumb" onClick={() => setPhotos(photos.filter((_, j) => j !== i))} />)}<label className="btn ghost sm">Add photo<input type="file" accept="image/*" capture="environment" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) setPhotos([...photos, await shrink(f)].slice(0, 40)); }} /></label></div></div></div>
-      <div className="sheet"><div className="sheet-h"><div><h2>6. Crew signs</h2><div className="tiny mute">Pass the phone around. Everyone working on this job signs.</div></div><span className={`pill ${signed === crew.length && crew.length ? 'green' : 'amber'}`}>{signed} of {crew.length}</span></div><div className="sheet-b"><CrewSign crew={crew} setCrew={setCrew} /></div></div>
+      <div className="sheet"><div className="sheet-h"><div><h2>6. Staff signs</h2><div className="tiny mute">Pass the phone around. Everyone working on this job signs.</div></div><span className={`pill ${signed === crew.length && crew.length ? 'green' : 'amber'}`}>{signed} of {crew.length}</span></div><div className="sheet-b"><CrewSign crew={crew} setCrew={setCrew} /></div></div>
       <div className="flha-f"><button className="btn ghost" onClick={() => history.back()}>Cancel</button><span className="sp" /><button className="btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : `Submit hazard assessment`}</button></div>
     </div>
   );
 }
 
-// ---------------- near miss / incident / tailgate ----------------
+// ---------------- near miss / incident / safety meeting ----------------
 export function NewReport({ kind }: { kind: string }) {
   const { go } = useRoute(); const { meta } = useMeta();
   const [tp, setTp] = useState<any>(null); const [busy, setBusy] = useState(false);
@@ -318,26 +318,26 @@ export function NewReport({ kind }: { kind: string }) {
   }
   return (
     <div className="flha">
-      <div className="head"><div><div className="eyebrow">{vw().oil ? KIND[kind] : kind === 'tailgate' ? 'Toolbox talk' : kind === 'flha' ? 'Safety check' : KIND[kind]}</div><h1>{kind === 'near_miss' ? 'Something almost went wrong' : kind === 'incident' ? 'Report an incident' : vw().oil ? 'Tailgate meeting' : 'Toolbox talk'}</h1><p>{kind === 'near_miss' ? 'Nobody got hurt, but it could have gone differently. Reporting it is how the next one gets prevented.' : kind === 'incident' ? 'Someone was hurt, equipment was damaged, or something spilled. Get the facts down while they’re fresh. Call 911 first if anyone needs it.' : 'Topic, what was said, and who was there.'}</p></div></div>
+      <div className="head"><div><div className="eyebrow">{vw().oil ? KIND[kind] : kind === 'tailgate' ? 'Toolbox talk' : kind === 'flha' ? 'Safety check' : KIND[kind]}</div><h1>{kind === 'near_miss' ? 'Something almost went wrong' : kind === 'incident' ? 'Report an incident' : 'Toolbox talk'}</h1><p>{kind === 'near_miss' ? 'Nobody got hurt, but it could have gone differently. Reporting it is how the next one gets prevented.' : kind === 'incident' ? 'Someone was hurt, equipment was damaged, or something spilled. Get the facts down while they’re fresh. Call 911 first if anyone needs it.' : 'Topic, what was said, and who was there.'}</p></div></div>
       <div className="sheet"><div className="sheet-b stack">
         {kind === 'tailgate' ? <>
-          <div className="field"><label>Topic</label><input className="input" value={d.topic} onChange={e => set('topic', e.target.value)} list="sf-topics" placeholder={ow('e.g. H2S awareness', 'e.g. Lifting test weights')} /><datalist id="sf-topics">{tp.topics.map((x: string) => <option key={x} value={x} />)}</datalist></div>
+          <div className="field"><label>Topic</label><input className="input" value={d.topic} onChange={e => set('topic', e.target.value)} list="sf-topics" placeholder={`e.g. ${tp.topics[0] ?? ''}`} /><datalist id="sf-topics">{tp.topics.map((x: string) => <option key={x} value={x} />)}</datalist></div>
           <div className="field"><label>What was covered</label><textarea className="input" rows={4} value={d.notes} onChange={e => set('notes', e.target.value)} /></div>
           <div className="field"><label>Questions or concerns raised</label><textarea className="input" rows={2} value={d.questions} onChange={e => set('questions', e.target.value)} /></div>
         </> : <>
           {kind === 'incident' && <div className="field"><label>What kind</label><div className="chips">{Object.entries(tp.severity).map(([k, l]: any) => <button key={k} className={`chip ${severity === k ? 'on' : ''}`} onClick={() => setSeverity(k)}>{l}</button>)}</div></div>}
           <div className="grid g2" style={{ gap: 10 }}>
             <div className="field"><label>When</label><input className="input" type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} /></div>
-            <div className="field"><label>Where</label><input className="input" value={location} onChange={e => setLocation(e.target.value)} placeholder={ow('LSD, lease road, yard', 'Site, road, yard')} /></div>
+            <div className="field"><label>Where</label><input className="input" value={location} onChange={e => setLocation(e.target.value)} placeholder="Site, road, location" /></div>
           </div>
           <div className="field"><label>What happened</label><textarea className="input" rows={4} value={d.what} onChange={e => set('what', e.target.value)} placeholder="Plain words. What you saw, in order." /></div>
           {kind === 'near_miss' && <div className="field"><label>What could have happened</label><input className="input" value={d.could} onChange={e => set('could', e.target.value)} /></div>}
           {kind === 'incident' && <>
             <div className="field"><label>People involved or hurt</label><input className="input" value={d.people} onChange={e => set('people', e.target.value)} /></div>
             {['first_aid', 'medical_aid', 'lost_time'].includes(severity) && <div className="grid g2" style={{ gap: 10 }}><div className="field"><label>Injury</label><input className="input" value={d.injury} onChange={e => set('injury', e.target.value)} /></div><div className="field"><label>Treatment</label><input className="input" value={d.treatment} onChange={e => set('treatment', e.target.value)} placeholder="First aid on site, clinic, hospital" /></div></div>}
-            {severity === 'spill' && <div className="grid g2" style={{ gap: 10 }}><div className="field"><label>Substance</label><input className="input" value={d.spill_substance} onChange={e => set('spill_substance', e.target.value)} placeholder="Produced water, crude, emulsion" /></div><div className="field"><label>Roughly how much</label><input className="input" value={d.spill_volume} onChange={e => set('spill_volume', e.target.value)} placeholder="e.g. 0.5 m³" /></div></div>}
-            {severity === 'spill' && <div className="cf warn"><i>!</i>Tell the operator right away. Releases on a licensed site may have to be reported to the AER; the operator usually files it.</div>}
-            <div className="field"><label>Operator / customer told?</label><div className="chips">{yn.slice(0, 2).map(v => <button key={v} className={`chip ${d.operator_told === v ? 'on' : ''}`} onClick={() => set('operator_told', v)}>{YNL[v]}</button>)}</div></div>
+            {severity === 'spill' && <div className="grid g2" style={{ gap: 10 }}><div className="field"><label>Substance</label><input className="input" value={d.spill_substance} onChange={e => set('spill_substance', e.target.value)} placeholder={vw().oil ? 'Produced water, crude, emulsion' : 'Diesel, cleaner, paint'} /></div><div className="field"><label>Roughly how much</label><input className="input" value={d.spill_volume} onChange={e => set('spill_volume', e.target.value)} placeholder="e.g. 20 litres" /></div></div>}
+            {severity === 'spill' && <div className="cf warn"><i>!</i>{vw().oil ? 'Tell the operator right away. Releases on a licensed site may have to be reported to the AER; the operator usually files it.' : 'Tell the customer and the office right away. Some spills have to be reported to the authorities where you are.'}</div>}
+            <div className="field"><label>{vw().oil ? 'Operator / customer told?' : 'Customer told?'}</label><div className="chips">{yn.slice(0, 2).map(v => <button key={v} className={`chip ${d.operator_told === v ? 'on' : ''}`} onClick={() => set('operator_told', v)}>{YNL[v]}</button>)}</div></div>
           </>}
           <div className="field"><label>What you did right away</label><input className="input" value={d.immediate} onChange={e => set('immediate', e.target.value)} placeholder="Stopped work, first aid, cleaned up" /></div>
           <div className="field"><label>How do we stop it happening again?</label><input className="input" value={d.fix} onChange={e => set('fix', e.target.value)} placeholder="Your idea counts" /></div>
@@ -413,7 +413,7 @@ export function SafetyCard({ s }: { s: any }) {
   if (!s) return null;
   return (
     <div className="sheet">
-      <div className="sheet-h"><h2><Link to="/safety">Safety</Link></h2>{s.journeys.overdue.length ? <span className="pill red">{s.journeys.overdue.length} overdue</span> : <span className="pill green">{s.journeys.out} {vw().oil ? 'on the road' : 'out'}</span>}</div>
+      <div className="sheet-h"><h2><Link to="/safety">Safety</Link></h2>{s.journeys.overdue.length ? <span className="pill red">{s.journeys.overdue.length} overdue</span> : <span className="pill green">{s.journeys.out} {'out'}</span>}</div>
       <div className="sheet-b stack" style={{ gap: 8 }}>
         {s.journeys.overdue.map((o: any) => <Link key={o.id} to="/safety/journeys" className="cf block"><i>!</i><span><b>{o.name}</b> is {o.minutes} min past check-in · {o.to}</span></Link>)}
         <div className="row small"><span>{cap(vw().safetyChecks)}, 30 days</span><span className="sp" /><b>{s.flhaRate30 ?? '–'}{s.flhaRate30 != null && '%'}</b></div>
@@ -431,7 +431,7 @@ export function PortalSafety() {
   if (open) return <><button className="linkbtn small" onClick={() => setOpen(null)}>‹ All safety records</button><SafetyPage id={open} portal /></>;
   return (
     <div className="sheet" style={{ marginTop: 16 }}>
-      <div className="sheet-h"><div><h2>Safety on your sites</h2><div className="tiny mute">{vw().oil ? 'Hazard assessments signed by the crew before work started.' : 'Safety checks signed before work started.'}</div></div></div>
+      <div className="sheet-h"><div><h2>Safety on your sites</h2><div className="tiny mute">Safety checks signed before work started.</div></div></div>
       <table className="log cards dense"><tbody>{d.forms.slice(0, 12).map((x: any) => <tr key={x.id} className="click" onClick={() => setOpen(x.id)}><td><b className="mono">{x.number}</b><div className="tiny mute">{x.kind === 'incident' ? x.severity_label : x.kind_label}</div></td><td className="small">{x.job_number} {x.lsd && <span className="mono mute">{x.lsd}</span>}</td><td className="small">{short(x.form_date)}</td><td className="small">{x.kind === 'incident' ? '' : `${x.signed} signed`}</td></tr>)}</tbody></table>
     </div>
   );

@@ -1,13 +1,14 @@
-// Purchasing (large-project companies, private SSI demo 2026-12-08): suppliers, purchase orders and their lines tied to a
+// Purchasing (large-project companies): suppliers, purchase orders and their lines tied to a
 // project (or one job), what was received or used, rentals on and off rent, and cost recovery from the customer.
 //   PO        draft -> approved (over the company's limit, by someone other than the requester; owner may approve own)
 //             -> issued (sent to the supplier by a person) -> closed. Void any time before closed.
 //   Lines     a rental is charged per day from on-rent to returned (or to today while it is still out); everything else
 //             is charged on what was received or used. Planned cost is the PO total.
 //   Recovery  a billable line is billed at its bill rate, or at cost plus markup. Billable rentals go onto the project's
-//             day-shift master ticket while on rent; other billable lines on the day they were received.
-//   Flags     rentals past their off-rent date and not returned; billable costs that are on no approved master ticket.
+//             day-shift master work order while on rent; other billable lines on the day they were received.
+//   Flags     rentals past their off-rent date and not returned; billable costs that are on no approved master work order.
 // Money: committed (approved or issued, not yet spent) and actual cost feed project controls (projects.ts money()).
+import { bare, cash, cash0, roundRate, roundTo } from './currency';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, can, divisionScope, type Tenant } from './tenant';
@@ -17,6 +18,8 @@ import { keepVersion } from './versions';
 import { daysBetween } from './finance';
 import { addStock } from './parts';
 import { realInbox } from './reports';
+import { isGst5 } from './tax';
+import { companyTax } from './companytax';
 import { sendEmail, shell, esc } from '../email';
 import { typed, words } from '../asktext';
 import { PRODUCT } from '../brand.ts';
@@ -28,9 +31,10 @@ const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 10)}`;
 const nowIso = () => new Date().toISOString();
 const str = typed;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const r2 = (n: number) => Math.round(n * 100) / 100;
-const num = (v: unknown, lo: number, hi: number, dflt: number) => { const n = Number(String(v ?? '').replace(/[$,\s%]/g, '')); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; };
-const cad = (n: number) => `$${Math.round(n).toLocaleString('en-CA')}`;
+const q2 = (n: number) => Math.round(n * 100) / 100;   // hours and quantities
+const r2 = (n: number) => roundTo(n);
+const num = (v: unknown, lo: number, hi: number, dflt: number) => { const n = Number(bare(String(v ?? '').replace(/%/g, ''))); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; };
+const cad = (n: number) => cash0(n);
 
 export const PO_CATEGORIES = ['rental', 'subcontract', 'consumables', 'materials', 'freight', 'accommodation', 'other'] as const;
 export const PO_CAT_LABEL: Record<string, string> = { rental: 'Rental', subcontract: 'Subcontract', consumables: 'Consumables', materials: 'Materials', freight: 'Freight', accommodation: 'Accommodation', other: 'Other' };
@@ -59,11 +63,11 @@ export function poLineMath(l: any, today: string) {
     planned = l.qty * l.unit_cost; used = l.received_qty || 0; actual = used * l.unit_cost;
     if (used > l.qty + 1e-9) flags.push(`${used} received against ${l.qty} ordered`);
   }
-  return { rental, planned: r2(planned), actual: r2(actual), used: r2(used), days_on: daysOn, bill_rate: l.billable ? r2(billRate) : null, billable_amount: r2(used * billRate), flags };
+  return { rental, planned: r2(planned), actual: r2(actual), used: q2(used), days_on: daysOn, bill_rate: l.billable ? roundRate(billRate) : null, billable_amount: r2(used * billRate), flags };
 }
 
 /** Purchasing money for one project, by budget category: committed (approved or issued and not yet spent) and actual.
- *  Plus the billable amount that is on no approved master ticket yet. */
+ *  Plus the billable amount that is on no approved master work order yet. */
 export async function poMoney(db: D1Database, projectId: string, today: string) {
   const rows = (await db.prepare(`SELECT l.*, po.status po_status, po.number po_number FROM po_lines l JOIN purchase_orders po ON po.id=l.po_id WHERE po.project_id=? AND po.status IN ('approved','issued','closed')`).bind(projectId).all<any>()).results;
   const billed = await billedDays(db, projectId);
@@ -73,17 +77,17 @@ export async function poMoney(db: D1Database, projectId: string, today: string) 
     actual[cat] += m.actual;
     if (l.po_status !== 'closed') committed[cat] += Math.max(0, m.planned - m.actual);
     for (const f of m.flags) flags.push({ po: l.po_number, text: `${l.label}: ${f}` });
-    if (l.billable) { recoverable += m.billable_amount; const u = unbilledOf(l, m, billed.get(l.id) ?? 0, today); unbilled += u.amount; if (u.amount > 0.5) flags.push({ po: l.po_number, text: `${l.label}: ${cad(u.amount)} billable not on an approved master ticket` }); }
+    if (l.billable) { recoverable += m.billable_amount; const u = unbilledOf(l, m, billed.get(l.id) ?? 0, today); unbilled += u.amount; if (u.amount > 0.5) flags.push({ po: l.po_number, text: `${l.label}: ${cad(u.amount)} billable not on an approved master work order` }); }
   }
   return { committed: { rentals: r2(committed.rentals), other: r2(committed.other) }, actual: { rentals: r2(actual.rentals), other: r2(actual.other) }, recoverable: r2(recoverable), unbilled: r2(unbilled), flags };
 }
-/** How many units of each PO line are on approved master tickets of the project. */
+/** How many units of each PO line are on approved master work orders of the project. */
 async function billedDays(db: D1Database, projectId: string) {
   const r = (await db.prepare(`SELECT ml.ref_id, SUM(ml.qty) q FROM master_ticket_lines ml JOIN master_tickets m ON m.id=ml.master_id WHERE m.project_id=? AND m.status='approved' AND ml.source LIKE '%"po"%' GROUP BY ml.ref_id`).bind(projectId).all<any>()).results;
   return new Map(r.map((x: any) => [x.ref_id as string, Number(x.q) || 0]));
 }
 function unbilledOf(l: any, m: ReturnType<typeof poLineMath>, billedQty: number, today: string) {
-  // Units used up to yesterday (today's master ticket is still being worked on) less what approved tickets carry.
+  // Units used up to yesterday (today's master work order is still being worked on) less what approved work orders carry.
   let usedToDate = m.used;
   if (m.rental && !l.returned_date && l.start_date <= today) usedToDate = Math.max(0, m.used - l.qty);
   if (!m.rental && l.received_date === today) usedToDate = Math.max(0, m.used - (l.received_qty || 0));
@@ -91,8 +95,8 @@ function unbilledOf(l: any, m: ReturnType<typeof poLineMath>, billedQty: number,
   return { qty, amount: r2(qty * (m.bill_rate ?? 0)) };
 }
 
-/** Billable purchase lines for one project's master ticket: rentals on rent that day (day shift), other lines received
- *  that day. Returned in master.ts Line shape (without id), so the master ticket carries them like any other line. */
+/** Billable purchase lines for one project's master work order: rentals on rent that day (day shift), other lines received
+ *  that day. Returned in master.ts Line shape (without id), so the master work order carries them like any other line. */
 export async function poMasterLines(db: D1Database, projectId: string, day: string, shift: 'day' | 'night') {
   const rows = (await db.prepare(`SELECT l.*, po.number po_number, po.id po_id2, po.status po_status, s.name supplier FROM po_lines l JOIN purchase_orders po ON po.id=l.po_id LEFT JOIN suppliers s ON s.id=po.supplier_id
     WHERE po.project_id=? AND po.status IN ('approved','issued','closed') AND l.billable=1`).bind(projectId).all<any>()).results;
@@ -200,11 +204,11 @@ purchasing.get('/flags', async c => {
     if (l.billable && l.project_id) {
       if (!billedBy.has(l.project_id)) billedBy.set(l.project_id, await billedDays(t.db, l.project_id));
       const u = unbilledOf(l, m, billedBy.get(l.project_id)!.get(l.id) ?? 0, today);
-      if (u.amount > 0.5) unbilled.push({ po: l.po_number, project: l.project_number, item: l.label, qty: r2(u.qty), uom: l.uom, amount: u.amount });
+      if (u.amount > 0.5) unbilled.push({ po: l.po_number, project: l.project_number, item: l.label, qty: q2(u.qty), uom: l.uom, amount: u.amount });
     }
   }
   const drafts = (await t.db.prepare(`SELECT po.number, po.total, po.needed_by, p.number project FROM purchase_orders po LEFT JOIN projects p ON p.id=po.project_id WHERE po.status='draft' ${scope ? 'AND po.division_id=?' : ''} ORDER BY po.needed_by`).bind(...(scope ? [scope] : [])).all<any>()).results;
-  return c.json({ today, not_returned, unbilled, unbilled_total: r2(unbilled.reduce((n, x) => n + x.amount, 0)), drafts, method: 'Rentals are charged per day until returned. Billable means used up to yesterday and not on an approved master ticket.' });
+  return c.json({ today, not_returned, unbilled, unbilled_total: r2(unbilled.reduce((n, x) => n + x.amount, 0)), drafts, method: 'Rentals are charged per day until returned. Billable means used up to yesterday and not on an approved master work order.' });
 });
 
 purchasing.get('/:id', async c => {
@@ -304,7 +308,7 @@ purchasing.post('/:id/approve', async c => {
 });
 
 // ---------------- the email to the supplier ----------------
-const money = (n: number) => `$${n.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (n: number) => cash(n);
 const longDay = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 /** Exactly what goes out, shown on the order before anyone approves it. Nothing internal is in it: not the notes, the project or who approved. */
 function emailOf(t: Tenant, po: any, ls: any[], from: string) {
@@ -320,13 +324,13 @@ function sendTo(t: Tenant, po: any, ls: any[]) {
 }
 /** Sends it once. The order is claimed first, so two presses can't send two; a failed send gives the claim back. */
 async function emailPo(env: Env, t: Tenant, po: any, u: User) {
-  const ls = await poLines(t, po.id), to = sendTo(t, po, ls), m = emailOf(t, po, ls, u.name), at = nowIso();
+  const ls = await poLines(t, po.id), to = sendTo(t, po, ls), m = emailOf(t, po, ls, u.name), before = isGst5(await companyTax(t)) ? 'GST' : 'tax', at = nowIso();
   const got = await t.db.prepare("UPDATE purchase_orders SET status='issued', issued_at=?, emailed_at=?, emailed_by=?, updated_at=? WHERE id=? AND emailed_at='' AND status='approved'").bind(at, at, t.actor, at, po.id).run();
   if (!got.meta.changes) return { emailed: false, why: `${po.number} was already sent, or changed just now.` };
   const log = (title: string, body: string) => logEvent(t.db, { kind: 'status', actor: t.actor, title, body, links: po.project_id ? [['project', po.project_id]] : [] } as any);
   const cell = 'padding:6px 8px 6px 0;vertical-align:top', right = `${cell};text-align:right;white-space:nowrap`;
-  const html = shell(`Purchase order ${po.number}`, `<p style="margin:0 0 10px">${esc(m.hello)}</p><p style="white-space:pre-wrap;margin:0 0 14px">${esc(m.opening)}</p><table width="100%" style="font-size:14px;border-collapse:collapse"><tr style="color:#5D6589"><td style="${cell}">Item</td><td style="${right}">Qty</td><td style="${right}">Price</td><td style="${right}">Total</td></tr>${m.rows.map(x => `<tr style="border-top:1px solid #e3ddcf"><td style="${cell}">${esc(x.what)}</td><td style="${right}">${esc(x.qty)}</td><td style="${right}">${x.price}</td><td style="${right}">${x.total}</td></tr>`).join('')}<tr style="border-top:1px solid #e3ddcf"><td colspan="3" style="${cell}"><b>Total before GST</b></td><td style="${right}"><b>${m.total}</b></td></tr></table>${m.needed_by ? `<p style="margin:14px 0 0">Needed by <b>${m.needed_by}</b>.</p>` : ''}<p style="margin:14px 0 0">Please put ${po.number} on the invoice.</p><p style="margin:14px 0 0">${esc(m.from)}</p>`);
-  const text = [m.hello, '', m.opening, '', ...m.rows.map(x => `${x.what}: ${x.qty} at ${x.price} = ${x.total}`), `Total before GST: ${m.total}`, ...(m.needed_by ? ['', `Needed by ${m.needed_by}.`] : []), '', `Please put ${po.number} on the invoice.`, '', m.from].join('\n');
+  const html = shell(`Purchase order ${po.number}`, `<p style="margin:0 0 10px">${esc(m.hello)}</p><p style="white-space:pre-wrap;margin:0 0 14px">${esc(m.opening)}</p><table width="100%" style="font-size:14px;border-collapse:collapse"><tr style="color:#5D6589"><td style="${cell}">Item</td><td style="${right}">Qty</td><td style="${right}">Price</td><td style="${right}">Total</td></tr>${m.rows.map(x => `<tr style="border-top:1px solid #e3ddcf"><td style="${cell}">${esc(x.what)}</td><td style="${right}">${esc(x.qty)}</td><td style="${right}">${x.price}</td><td style="${right}">${x.total}</td></tr>`).join('')}<tr style="border-top:1px solid #e3ddcf"><td colspan="3" style="${cell}"><b>Total before ${before}</b></td><td style="${right}"><b>${m.total}</b></td></tr></table>${m.needed_by ? `<p style="margin:14px 0 0">Needed by <b>${m.needed_by}</b>.</p>` : ''}<p style="margin:14px 0 0">Please put ${po.number} on the invoice.</p><p style="margin:14px 0 0">${esc(m.from)}</p>`);
+  const text = [m.hello, '', m.opening, '', ...m.rows.map(x => `${x.what}: ${x.qty} at ${x.price} = ${x.total}`), `Total before ${before}: ${m.total}`, ...(m.needed_by ? ['', `Needed by ${m.needed_by}.`] : []), '', `Please put ${po.number} on the invoice.`, '', m.from].join('\n');
   // A made-up address (demos, tests) is never mailed. The order still moves on, and says so.
   if (!realInbox(to)) {
     await t.db.prepare("UPDATE purchase_orders SET emailed_at='', emailed_by='' WHERE id=? AND emailed_at=?").bind(po.id, at).run();
@@ -378,7 +382,7 @@ purchasing.post('/:id/lines/:lid/receive', async c => {
   const b = await c.req.json<any>(); const qty = num(b.qty, -100000, 100000, 0);
   if (!qty) throw fail('Type how many were received or used.');
   const day = DAY.test(b.date ?? '') ? b.date : localToday(t.company.timezone);
-  const total = r2((l.received_qty || 0) + qty); if (total < 0) throw fail('That takes the received amount below zero.');
+  const total = q2((l.received_qty || 0) + qty); if (total < 0) throw fail('That takes the received amount below zero.');
   await keepVersion(t.db, 'po_lines', l.id, 'edit', t.actor, `Received ${qty} ${l.uom}`);
   await t.db.prepare('UPDATE po_lines SET received_qty=?, received_date=? WHERE id=?').bind(total, day, l.id).run();
   // A part we stock goes onto the shelf with it: its usual place, else where most of it is, else the first place there is.

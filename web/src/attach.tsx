@@ -1,5 +1,5 @@
-// The one attach control (brand spec E, Mac app review finding 8a). The same button sits in every box where you
-// write to someone: a photo, a file, or a link to a job, ticket or day report. Drop a file on the box or paste a
+// The one attach control. The same button sits in every box where you
+// write to someone: a photo, a file, or a link to a job, work order or day report. Drop a file on the box or paste a
 // picture and it attaches too. Attachments ride with the message when it is sent.
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
@@ -9,7 +9,7 @@ import { Link, toast, toastErr } from './ui';
 export type Pending = { key: string; kind: 'photo' | 'file' | 'job' | 'ticket' | 'report'; name: string; detail: string; data?: string; id?: string; thumb?: string; ext?: string; sending?: Promise<string> };
 export type Sent = { id: string; kind: Pending['kind']; name: string; detail: string; url: string; plays?: 'video' | 'audio' };
 export const MAX_ATTACH = 20;
-const REC = { job: 'Job', ticket: 'Ticket', report: 'Report' } as const;
+const REC = { job: 'Job', ticket: 'Work order', report: 'Report' } as const;
 const Clip = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" /></svg>;
 export const Glyph = ({ kind, ext }: { kind: Pending['kind']; ext?: string }) => <span className={`at-ico ${kind === 'photo' || kind === 'file' ? '' : 'rec'}`} aria-hidden="true">{kind === 'file' ? (ext || 'FILE').slice(0, 4) : kind === 'job' ? 'J' : kind === 'ticket' ? 'FT' : kind === 'report' ? 'R' : ''}</span>;
 
@@ -95,7 +95,7 @@ export function AttachButton({ at, records = true, hotkeyRef }: { at: Attachment
   const menu = useRef<HTMLDivElement>(null); useEffect(() => { if (open === 'menu') menu.current?.focus(); }, [open]);
   return (
     <div className="at-wrap" ref={wrap}>
-      <button ref={btn} type="button" className={`btn ghost sm at-btn ${open ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={!!open} title="Attach a photo, file, job, ticket or report" onClick={() => open ? close() : (setOpen('menu'), setHi(0))}>{Clip}<span className="at-word">Attach</span></button>
+      <button ref={btn} type="button" className={`btn ghost sm at-btn ${open ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={!!open} title="Attach a photo, file, job, work order or report" onClick={() => open ? close() : (setOpen('menu'), setHi(0))}>{Clip}<span className="at-word">Attach</span></button>
       <input ref={photo} type="file" accept="image/*,video/*" multiple hidden onChange={e => { if (e.target.files) at.add(e.target.files); e.target.value = ''; }} />
       <input ref={file} type="file" multiple hidden onChange={e => { if (e.target.files) at.add(e.target.files); e.target.value = ''; }} />
       {open === 'menu' && <div ref={menu} className="at-menu" role="menu" tabIndex={-1} onKeyDown={menuKey}>
@@ -103,7 +103,7 @@ export function AttachButton({ at, records = true, hotkeyRef }: { at: Attachment
       </div>}
       {(open === 'job' || open === 'ticket' || open === 'report') && <div className="at-menu at-pick" onKeyDown={menuKey}>
         <input className="input" autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${open === 'job' ? 'jobs' : open === 'ticket' ? 'tickets' : 'day reports'}`} aria-label={`Search ${REC[open]}s`} />
-        {res === null ? <div className="tiny mute at-none">Searching…</div> : res.length === 0 ? <div className="tiny mute at-none">{open === 'job' ? 'No jobs match.' : open === 'ticket' ? 'No tickets match.' : 'No day reports match.'}</div> :
+        {res === null ? <div className="tiny mute at-none">Searching…</div> : res.length === 0 ? <div className="tiny mute at-none">{open === 'job' ? 'No jobs match.' : open === 'ticket' ? 'No work orders match.' : 'No day reports match.'}</div> :
           res.map((r, i) => <button key={r.id} type="button" className={`at-item at-rec ${i === hi ? 'hi' : ''}`} onMouseEnter={() => setHi(i)} onClick={() => take(r)}><b>{r.name}</b><span>{[r.detail, r.status].filter(Boolean).join(' · ')}</span></button>)}
       </div>}
     </div>

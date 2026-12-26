@@ -12,7 +12,7 @@ In **Company details**, **Kind of work** says what your business is: media and c
 Facts only, **no prices**. Fill in what applies:
 - **What the company does**: what you do, for whom, and where. Fairmeasure: "We calibrate, repair and rent scales and lab instruments for labs, plants and grocery chains."
 - **Services and units**: the work and what you do it with.
-- **Areas and yards**: towns and areas you cover, and where your shops or offices are.
+- **Areas and locations**: towns and areas you cover, and where your shops or offices are.
 - **Words you use**: your own names for things ("the big balance" is the 220 g analytical balance).
 - **Customers' short names**: what your team calls them. These are never shown to customers.
 - **How written things should sound**: "Short and plain. Like the front desk wrote it."

@@ -28,7 +28,7 @@ const LATER: [RegExp, string][] = [
 ];
 export const FILE_MAX = 20_000_000, PHOTO_MAX_BYTES = 40_000_000;
 /** Past this many files the review says about how long the read takes before the owner presses Read. It is not a limit
- *  (Rylee 2026-12-20: setup reads the whole company folder, no setup fee). */
+ * . */
 export const FOLDER_READ_MAX = 100;
 /** About how long one file takes to read, for that estimate (the 2026-12-20 batch runs: 9 files in 29 s). */
 export const FOLDER_SECONDS_A_FILE = 4;

@@ -54,7 +54,7 @@ export async function auditWrites(c: Context<Ctx>, next: Next) {
 export const audit = new Hono<Ctx>();
 
 /** Ask posts here after it answers: the question, the tools it used and what it cost (not the answer). Server only:
- *  a browser can't write an "Asked:" row (audit 2026-12-11 forged one as a field login). */
+ *  a browser can't write an "Asked:" row. */
 audit.post('/ai', async c => {
   if (!isInternal(c.req.header(INTERNAL_HEADER))) return c.json({ error: 'Not found' }, 404);
   const t = c.get('tenant') as Tenant;

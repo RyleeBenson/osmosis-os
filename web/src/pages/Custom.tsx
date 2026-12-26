@@ -1,8 +1,9 @@
 // Your own categories (Layer 2) and experimental views (Layer 3). Server: worker/src/ops/custom.ts.
 // /custom: Ask Ops if it can do something (it already does / it can build it here / here is the closest thing it can set up), the
-//   company's own categories, the owner's experimental switch, and requests sent to Service Road.
+//   company's own categories, the owner's experimental switch, and requests noted for whoever runs the server.
 // /custom/<slug>: one category's records (add, change, remove, each keeping the earlier version), its views, and who sees it.
 // /custom/view/<id>: a view that is not tied to one category.
+import { signed, sym } from '../../../worker/src/ops/currency';
 import { AskBox, overLimit } from '../askbox';
 import { openAsk } from '../ask';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -21,7 +22,7 @@ import { isExpiryField, dueOf, daysUntilDate, type Field, type FieldType } from 
 import { MAX_FORMULA, SHOWS, mathOf, sayFormula, sayShown, usable, workOut } from '../../../worker/src/ops/workedout';
 import { AGENT, PRODUCT } from '../../../worker/src/brand';
 
-const ROLE: Record<string, string> = { owner: 'Owners', dispatcher: 'Dispatch', office: 'Office', field: 'Field crew', supervisor: 'Supervisors', sales: 'Sales', manager: 'Managers' };
+const ROLE: Record<string, string> = { owner: 'Owners', dispatcher: 'Schedulers', office: 'Office', field: 'Staff', supervisor: 'Supervisors', sales: 'Sales', manager: 'Managers' };
 const TERMS = 'v2-2026-12-13';
 type Cat = { id: string; slug: string; name: string; description: string; fields: Field[]; visibility: string; shared_roles: string[]; keep_days?: number | null; created_by_name: string; made_from: string; records?: number; runs?: boolean; updated_at: string };
 type View = { id: string; category_id: string | null; name: string; spec: any; asked: string; visibility: string; shared_roles: string[]; status: string; support_status: string; created_by_name: string; runs?: boolean; updated_at: string };
@@ -79,8 +80,8 @@ export function Custom() {
     </div>
 
     {d.canBuild && reqs && reqs.length > 0 && <div className="sheet">
-      <div className="sheet-h"><h2>What you told Service Road you want</h2></div>
-      <div className="yo-list">{reqs.map(r => <div key={r.id} className="yo-row" style={{ cursor: 'default' }}><div style={{ minWidth: 0 }}><b className="small">{r.title}</b><div className="tiny mute">{r.kind === 'promote_view' ? 'Official support for a view' : r.kind === 'connection' ? 'Live connection' : 'Custom work'} · {r.requested_by_name} · {day(r.created_at)}</div>{r.reply && <div className="small yo-reply">Service Road: {r.reply}</div>}</div><span className="sp" /><span className={`pill ${r.status === 'done' ? 'green' : r.status === 'declined' ? 'red' : r.status === 'open' ? '' : 'blue'}`}>{({ open: 'Noted', talking: 'Talking it over', building: 'Being built', done: 'Done', declined: 'Not now' } as any)[r.status] ?? r.status}</span></div>)}</div>
+      <div className="sheet-h"><h2>What you asked for</h2></div>
+      <div className="yo-list">{reqs.map(r => <div key={r.id} className="yo-row" style={{ cursor: 'default' }}><div style={{ minWidth: 0 }}><b className="small">{r.title}</b><div className="tiny mute">{r.kind === 'promote_view' ? 'Official support for a view' : r.kind === 'connection' ? 'Live connection' : 'Custom work'} · {r.requested_by_name} · {day(r.created_at)}</div>{r.reply && <div className="small yo-reply">Reply: {r.reply}</div>}</div><span className="sp" /><span className={`pill ${r.status === 'done' ? 'green' : r.status === 'declined' ? 'red' : r.status === 'open' ? '' : 'blue'}`}>{({ open: 'Noted', talking: 'Talking it over', building: 'Being built', done: 'Done', declined: 'Not now' } as any)[r.status] ?? r.status}</span></div>)}</div>
     </div>}
 
     {making && <CategoryForm start={making} shareable={d.shareable} onClose={() => setMaking(null)} onSaved={slug => { setMaking(null); navChanged(); go(`/custom/${slug}`); }} />}
@@ -125,13 +126,12 @@ export function Terms({ onClose, onOn, again }: { onClose: () => void; onOn: () 
       <ul>
         <li>{PRODUCT} draws them only from its own fixed set of blocks (tables, counts, charts, boards). It does not write new software for your company.</li>
         <li>A view shows each person only what their own role can already open. It never widens who sees what.</li>
-        <li>A view can open records and, after a person confirms, set a pick-list or yes/no field on your own category records. It cannot change jobs, tickets, invoices, pay or customers.</li>
-        <li>Views are not tested by Service Road the way the regular screens are. They can be wrong or awkward. Check what a view shows against the regular list before you rely on it. The regular list is the record that counts.</li>
-        <li>Every view has Revert to default, which puts the regular list back, and Request official support, which sends it to Service Road. Sending a request costs nothing.</li>
-        <li>Asking {AGENT} to draw a view uses AI. What you type, your company name and the names and choices of your fields are sent to OpenAI's GPT models, with Anthropic's Claude models as backup, both run through Microsoft Azure, and may be processed outside Canada. They are not used to train AI models.</li>
+        <li>A view can open records and, after a person confirms, set a pick-list or yes/no field on your own category records. It cannot change jobs, work orders, invoices, pay or customers.</li>
+        <li>Views are not tested the way the regular screens are. They can be wrong or awkward. Check what a view shows against the regular list before you rely on it. The regular list is the record that counts.</li>
+        <li>Every view has Revert to default, which puts the regular list back, and Request official support, which notes it for whoever runs this server.</li>
+        <li>Asking {AGENT} to draw a view uses AI. What you type, your company name and the names and choices of your fields are sent to the AI set up on this server or on your company's own key, under that provider's terms.</li>
         <li>An owner can turn experimental views off at any time, on the Build with {PRODUCT} page. Your records stay as they are.</li>
       </ul>
-      <div className="tiny mute">How we handle AI: <a href="https://serviceroad.ca/privacy" target="_blank" rel="noreferrer">serviceroad.ca/privacy</a></div>
       <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} style={{ marginTop: 3 }} /><span>I read this. Turn on experimental views for the whole company.</span></label>
     </div>
   </Modal>;
@@ -165,12 +165,12 @@ function Answer({ a, d, onMade }: { a: any; d: any; onMade: () => void }) {
     {a.tier === 'build' && a.build?.kind === 'category' && <div className="stack" style={{ gap: 8 }}>
       <div className="small"><b>{a.build.name}</b>{a.build.description ? `: ${a.build.description}` : ''}</div>
       <div className="yo-fields small">{a.build.fields.map((f: Field) => <span key={f.key} className="chip">{f.label} <span className="tiny mute">{typeName(f.type)}{f.formula ? `: ${sayFormula(f.formula, a.build.fields)}` : ''}</span></span>)}</div>
-      {a.canBuild ? <div><button className="btn sm" onClick={() => setForm(true)}>Check the fields and make it</button></div> : <div className="small mute">Ask your owner, dispatch, office, sales or a manager to make it.</div>}
+      {a.canBuild ? <div><button className="btn sm" onClick={() => setForm(true)}>Check the fields and make it</button></div> : <div className="small mute">Ask your owner, schedulers, office, sales or a manager to make it.</div>}
       {form && <CategoryForm start={{ name: a.build.name, description: a.build.description, fields: a.build.fields, personal: a.build.personal, made_from: a.asked }} shareable={d.shareable} onClose={() => setForm(false)} onSaved={slug => { setForm(false); onMade(); navChanged(); go(`/custom/${slug}`); }} />}
     </div>}
     {a.tier === 'build' && a.build?.kind === 'view' && (
       !a.experimental ? <div className="small mute">{a.isOwner ? 'Turn on experimental views first: press Turn them on lower on this page, then ask again.' : 'Experimental views are off for your company. Only an owner can turn them on.'}</div>
-        : !a.canBuild ? <div className="small mute">Ask your owner, dispatch, office, sales or a manager to draw it.</div>
+        : !a.canBuild ? <div className="small mute">Ask your owner, schedulers, office, sales or a manager to draw it.</div>
           : <ViewDraft ask={a.asked} now shareable={d.shareable} onSaved={id => { onMade(); go(`/custom/view/${id}`); }} />)}
     {a.tier === 'custom' && a.custom && <Closest c={a.custom} closest={a.closest} asked={a.asked} canSend={a.canBuild} />}
     <div className="tiny mute">AI answer. Check it before you act on it.</div>
@@ -178,7 +178,7 @@ function Answer({ a, d, onMade }: { a: any; d: any; onMade: () => void }) {
 }
 const typeName = (t: string) => ({ text: 'short text', longtext: 'long text', number: 'number', money: 'money', date: 'date', yesno: 'yes or no', choice: 'pick list', calc: 'worked out', email: 'email', phone: 'phone', link: 'web link' } as Record<string, string>)[t] ?? t;
 
-/** Nothing stops at "can't" (Rylee, 2026-12-17): what Ops can set up now comes first. Telling Service Road is only a note. */
+/** Nothing stops at "can't": what Ops can set up now comes first. Noting the full version is only a note. */
 function Closest({ c, closest, asked, canSend }: { c: any; closest?: { headline: string; ask: string; send?: string }; asked: string; canSend: boolean }) {
   const [sent, setSent] = useState(false); const [busy, setBusy] = useState(false);
   async function send() { setBusy(true); try { await api('/api/ops/custom/requests', { method: 'POST', json: { title: c.title, problem: c.problem, needs: c.needs, data_used: c.data_used, asked } }); setSent(true); toast('Noted. Nothing you do here waits on it.'); } catch (e) { toastErr(errOf(e)); } finally { setBusy(false); } }
@@ -187,13 +187,15 @@ function Closest({ c, closest, asked, canSend }: { c: any; closest?: { headline:
     {closest?.send && <div className="small"><b>Have ready:</b> {closest.send}</div>}
     {canSend ? <>
       <div><button className="btn" onClick={() => openAsk(closest?.ask ?? asked)}>Set this up now</button></div>
-      {sent ? <div className="tiny mute">Noted for Service Road. Nothing here waits on it.</div>
-        : <div className="tiny mute">Want the full thing one day? <button className="linkbtn tiny" disabled={busy} onClick={send}>Tell Service Road</button> Only your request goes, not your records, and nothing here waits on it.</div>}
-    </> : <div className="small mute">Ask your owner, dispatch, office, sales or a manager to set it up.</div>}
+      {sent ? <div className="tiny mute">Noted. Nothing here waits on it.</div>
+        : <div className="tiny mute">Want the full thing one day? <button className="linkbtn tiny" disabled={busy} onClick={send}>Note it</button> Only your request goes, not your records, and nothing here waits on it.</div>}
+    </> : <div className="small mute">Ask your owner, schedulers, office, sales or a manager to set it up.</div>}
   </div>;
 }
 
 // ---------------- making and changing a category ----------------
+/** "Money ($)" with the company's own sign. */
+const inOurs = (l: string) => l.replace('($)', () => `(${sym().trim()})`);
 const TYPES: [FieldType, string][] = [['text', 'Short text'], ['longtext', 'Long text'], ['number', 'Number'], ['money', 'Money ($)'], ['date', 'Date'], ['yesno', 'Yes or no'], ['choice', 'Pick from a list'], ['email', 'Email'], ['phone', 'Phone'], ['link', 'Web link'], ['calc', 'Worked out']];
 
 function Visibility({ v, set, shareable, locked }: { v: { visibility: string; shared_roles: string[] }; set: (x: { visibility: string; shared_roles: string[] }) => void; shareable: string[]; locked?: boolean }) {
@@ -232,7 +234,7 @@ export function CategoryForm({ start, shareable, onClose, onSaved, edit, lockVis
   return <Modal title={edit ? `Change ${edit.name}` : 'Make a category'} onClose={onClose} foot={<div className="row" style={{ gap: 8, justifyContent: 'flex-end', flex: 1 }}><button className="btn ghost sm" onClick={onClose}>Cancel</button><button className="btn sm" disabled={busy || !name.trim() || !fields.some(f => f.label.trim())} onClick={save}>{busy ? 'Saving…' : edit ? 'Save changes' : 'Make it'}</button></div>}>
     {!edit && !start.fields?.length && <div className="yo-draft stack" style={{ gap: 6 }}>
       <label className="small" htmlFor="yo-words">Say what it is for and {PRODUCT} drafts the fields. Or fill them in yourself below.</label>
-      <div className="row" style={{ gap: 8 }}><AskBox id="yo-words" rows={1} placeholder="Example: resumes that come in, with the job they want and their tickets" value={words} onText={setWords} /><button className="btn sm ghost" disabled={drafting || words.trim().length < 3 || overLimit(words)} onClick={draft}>{drafting ? 'Drafting…' : 'Draft fields'}</button></div>
+      <div className="row" style={{ gap: 8 }}><AskBox id="yo-words" rows={1} placeholder="Example: resumes that come in, with the job they want and their work orders" value={words} onText={setWords} /><button className="btn sm ghost" disabled={drafting || words.trim().length < 3 || overLimit(words)} onClick={draft}>{drafting ? 'Drafting…' : 'Draft fields'}</button></div>
     </div>}
     <div className="field"><label htmlFor="yo-name">Name</label><input id="yo-name" className="input" maxLength={300} placeholder="Products to sell" value={name} onChange={e => setName(e.target.value)} /></div>
     <div className="field"><label htmlFor="yo-desc">What it is for <span className="mute">(optional)</span></label><input id="yo-desc" className="input" maxLength={100000} value={desc} onChange={e => setDesc(e.target.value)} /></div>
@@ -240,7 +242,7 @@ export function CategoryForm({ start, shareable, onClose, onSaved, edit, lockVis
       <div className="small"><b>Fields</b> <span className="tiny mute">The first short-text field names each record.{edit ? ' A field you take off keeps its values in the history.' : ''}</span></div>
       {fields.map((f, i) => <div key={i} className="yo-frow">
         <input className="input" aria-label={`Field ${i + 1} name`} placeholder="Field name" maxLength={300} value={f.label} onChange={e => upd(i, { label: e.target.value })} />
-        <select className="select" aria-label={`Field ${i + 1} type`} value={f.type} onChange={e => upd(i, { type: e.target.value as FieldType, ...(e.target.value === 'calc' ? { required: undefined, formula: f.formula ?? '', shows: f.shows ?? 'money' } : { formula: undefined, shows: undefined }) })}>{TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <select className="select" aria-label={`Field ${i + 1} type`} value={f.type} onChange={e => upd(i, { type: e.target.value as FieldType, ...(e.target.value === 'calc' ? { required: undefined, formula: f.formula ?? '', shows: f.shows ?? 'money' } : { formula: undefined, shows: undefined }) })}>{TYPES.map(([k, l]) => <option key={k} value={k}>{inOurs(l)}</option>)}</select>
         <label className="row tiny" style={{ gap: 4, visibility: f.type === 'calc' ? 'hidden' : undefined }}><input type="checkbox" checked={!!f.required} onChange={e => upd(i, { required: e.target.checked || undefined })} />Needed</label>
         <span className="row" style={{ gap: 2 }}><button className="btn sm ghost yo-ib" aria-label={`Move ${f.label || 'field'} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button><button className="btn sm ghost yo-ib" aria-label={`Move ${f.label || 'field'} down`} disabled={i === fields.length - 1} onClick={() => move(i, 1)}>↓</button><button className="btn sm ghost yo-ib" aria-label={`Take off ${f.label || 'field'}`} disabled={fields.length === 1} onClick={() => setFields(fs => fs.filter((_, n) => n !== i))}>×</button></span>
         {f.type === 'choice' && <input className="input yo-opts" aria-label={`Choices for ${f.label || 'field'}`} placeholder="Choices, with commas: For sale, Sold, On hold" value={(f.options ?? []).join(', ')} onChange={e => upd(i, { options: e.target.value.split(',').map(s => s.trimStart()) })} onBlur={e => upd(i, { options: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} />}
@@ -248,7 +250,7 @@ export function CategoryForm({ start, shareable, onClose, onSaved, edit, lockVis
       </div>)}
       {fields.length < 30 && <div><button className="btn sm ghost" onClick={() => setFields(fs => [...fs, { key: '', label: '', type: 'text' }])}>Add a field</button></div>}
     </div>
-    {personal && <p className="yo-pipa small" role="note"><b>This list holds people's personal details.</b> Alberta's privacy law (PIPA) asks you to collect only what you need, let only the people who need it see it, and not keep it longer than you need it. It starts private to you and the people above you, and records are deleted after a year. Change either below.</p>}
+    {personal && <p className="yo-pipa small" role="note"><b>This list holds people's personal details.</b> Privacy law in most places asks you to collect only what you need, let only the people who need it see it, and not keep it longer than you need it. It starts private to you and the people above you, and records are deleted after a year. Change either below.</p>}
     {edit && <ListButtonsHeld cat={edit} />}
     <Visibility v={vis} set={setVis} shareable={shareable} locked={lockVis} />
     <div className="field"><label htmlFor="yo-keep">Keep records</label>
@@ -264,7 +266,7 @@ function FormulaRow({ f, fields, upd }: { f: Field; fields: Field[]; upd: (x: Pa
   const can = fields.filter(x => x !== f && x.label.trim() && usable(x));
   return <div className="yo-formula stack" style={{ gap: 6 }}>
     <div className="row" style={{ gap: 8 }}><input ref={box} className="input" aria-label={`Formula for ${f.label || 'field'}`} placeholder="Example: [Customer rate] - [Bid]" maxLength={MAX_FORMULA} value={f.formula ?? ''} onChange={e => { at.current = e.target.selectionStart; upd({ formula: e.target.value }); }} onSelect={e => { at.current = e.currentTarget.selectionStart; }} />
-      <select className="select" aria-label={`${f.label || 'Field'} shows as`} value={f.shows ?? 'number'} onChange={e => upd({ shows: e.target.value as Field['shows'] })}>{SHOWS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+      <select className="select" aria-label={`${f.label || 'Field'} shows as`} value={f.shows ?? 'number'} onChange={e => upd({ shows: e.target.value as Field['shows'] })}>{SHOWS.map(([k, l]) => <option key={k} value={k}>{inOurs(l)}</option>)}</select></div>
     <div className="row wrap" style={{ gap: 6 }}>{can.map(x => <button key={x.label} type="button" className="chip" onClick={() => put(`[${x.label}]`)}>{x.label}</button>)}</div>
     {can.length > 0 && <div className="row" style={{ gap: 6 }}>{['+', '-', '*', '/', '(', ')'].map(s => <button key={s} type="button" className="chip mono" aria-label={{ '+': 'Plus', '-': 'Minus', '*': 'Times', '/': 'Divided by', '(': 'Open bracket', ')': 'Close bracket' }[s]} onClick={() => put(s)}>{{ '*': '×', '/': '÷', '-': '−' }[s] ?? s}</button>)}</div>}
     <span className="tiny mute">{can.length ? `${PRODUCT} works this out on every record. Nobody types it in.${f.shows === 'percent' ? ' For a percent, divide: ([Rate] - [Bid]) / [Rate].' : ''}` : 'Add a number, money, date or yes/no field to use here.'}</span>
@@ -287,7 +289,7 @@ function input(f: Field, v: any, set: (v: any) => void, id: string) {
     default: return <input id={id} className="input" maxLength={1000} value={v ?? ''} onChange={e => set(e.target.value)} />;
   }
 }
-const showVal = (f: Field, v: any) => v === undefined || v === null || v === '' ? '' : f.type === 'money' ? Number(v).toLocaleString('en-CA', { style: 'currency', currency: 'CAD' }) : f.type === 'yesno' ? (v === 'yes' ? 'Yes' : 'No') : f.type === 'date' ? day(`${v}T12:00:00`) : String(v);
+const showVal = (f: Field, v: any) => v === undefined || v === null || v === '' ? '' : f.type === 'money' ? signed(Number(v)) : f.type === 'yesno' ? (v === 'yes' ? 'Yes' : 'No') : f.type === 'date' ? day(`${v}T12:00:00`) : String(v);
 
 // ---------------- buttons on a list (worker/src/ops/listbuttons.ts) ----------------
 interface BtnStep { title: string; lines: { label: string; from?: string; to: string }[]; state: '' | 'done' | 'had'; why: string; number: string; opens: string }
@@ -442,7 +444,7 @@ export function CustomCategory({ slug }: { slug: string }) {
 function ViewPanel({ v, sources, experimental, onChange }: { v: View; sources: Sources; experimental: boolean; onChange: (tab?: string) => void }) {
   const [busy, setBusy] = useState(false); const [why, setWhy] = useState<string | null>(null); const [removing, setRemoving] = useState(false);
   async function patch(json: any, msg: string, tab?: string) { setBusy(true); try { await api(`/api/ops/custom/views/${v.id}`, { method: 'PATCH', json }); toast(msg); onChange(tab); } catch (e) { toastErr(errOf(e)); } finally { setBusy(false); } }
-  async function support() { setBusy(true); try { await api(`/api/ops/custom/views/${v.id}/support`, { method: 'POST', json: { why: why ?? '' } }); toast('Asked Service Road to support this view properly. Their reply shows on Your own categories.'); setWhy(null); onChange(v.id); } catch (e) { toastErr(errOf(e)); } finally { setBusy(false); } }
+  async function support() { setBusy(true); try { await api(`/api/ops/custom/views/${v.id}/support`, { method: 'POST', json: { why: why ?? '' } }); toast('Noted. A reply shows on Your own categories.'); setWhy(null); onChange(v.id); } catch (e) { toastErr(errOf(e)); } finally { setBusy(false); } }
   async function remove() { setBusy(true); try { await api(`/api/ops/custom/views/${v.id}`, { method: 'DELETE' }); toast('View removed. A copy is kept.'); onChange('list'); } catch (e) { toastErr(errOf(e)); } finally { setBusy(false); } }
   return <><div className="sheet yo-view">
     <div className="yo-vbar">
@@ -456,9 +458,9 @@ function ViewPanel({ v, sources, experimental, onChange }: { v: View; sources: S
       </div>}
     </div>
     {why !== null && <div className="yo-why stack" style={{ gap: 8 }}>
-      <label className="small" htmlFor="yo-why">Ask Service Road to build this view properly, checked like the rest of {PRODUCT}. What does your team use it for? <span className="mute">(optional)</span></label>
+      <label className="small" htmlFor="yo-why">Ask for this view to be built properly, checked like the rest of {PRODUCT}. What does your team use it for? <span className="mute">(optional)</span></label>
       <AskBox id="yo-why" rows={2} value={why} onText={setWhy} />
-      <div className="row" style={{ gap: 8 }}><button className="btn sm" disabled={busy} onClick={support}>Send the request</button><button className="btn sm ghost" onClick={() => setWhy(null)}>Cancel</button><span className="tiny mute">The view and what it was asked for go to Service Road, not your records.</span></div>
+      <div className="row" style={{ gap: 8 }}><button className="btn sm" disabled={busy} onClick={support}>Send the request</button><button className="btn sm ghost" onClick={() => setWhy(null)}>Cancel</button><span className="tiny mute">The view and what it was asked for go to whoever runs this server, not your records.</span></div>
     </div>}
     <div className="sheet-b">{v.status === 'off' ? <div className="small mute">This view is turned off, so its tab shows only to the people who run it.{!experimental ? ' Experimental views are off for your company.' : ''}</div>
       : !experimental ? <div className="small mute">Experimental views are off for your company, so this view is not drawn. An owner can turn them on in Your own categories.</div>
@@ -493,7 +495,7 @@ export function ViewDraft({ ask: start = '', now, category, shareable, onSaved }
   </div>;
 }
 
-/** A view that is not tied to one category (jobs by customer, trucks by status). */
+/** A view that is not tied to one category (jobs by customer, vehicles by status). */
 export function CustomViewPage({ id }: { id: string }) {
   const [d, setD] = useState<any | null>(null); const [err, setErr] = useState('');
   const { go } = useRoute();

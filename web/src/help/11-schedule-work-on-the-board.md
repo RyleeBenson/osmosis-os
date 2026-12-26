@@ -10,7 +10,7 @@ Before you book, you need at least one customer, and the people and equipment th
 - Along the top: today's jobs, what's booked, the jobs still short a person or a unit, what's free all day, what's in the shop, and who's off.
 - **To schedule**: jobs still missing someone or something. **Covered**: jobs that have everything.
 - Switch between views and filter by location.
-- People on the Field role see only their own jobs and bookings.
+- People on the Staff role see only their own jobs and bookings.
 
 ## Make a job
 1. Click **+ Job**.
@@ -31,12 +31,12 @@ Or ask for it: "Book a scale test at Ridgeview on Tuesday morning." OSMO prepare
 The board checks for conflicts before you book: a unit already booked, someone without the licence or certification the unit needs, too many hours.
 
 ## The day of the job
-- **Crew sheets** sends each person their day (automatically each evening if it's turned on in **Settings** → **Menu and areas** → **Dispatch rules**).
+- **Day sheets** sends each person their day (automatically each evening if it's turned on in **Settings** → **Menu and areas** → **Scheduling rules**).
 - On their phone, under **My day**, each person sees the job: the site and directions, the contact, the PO, the scope, and buttons for **On my way**, **On site** and **Job done**.
-- If a vehicle breaks down, it shows as in the shop on the board and dispatch is told which jobs it affects. A person decides what happens next.
+- If a vehicle breaks down, it shows as in the shop on the board and whoever schedules is told which jobs it affects. A person decides what happens next.
 
 ## See where people on shift are (optional)
-When an owner turns it on, owners and dispatchers get a **Live location** page. It shows each person on shift who has turned sharing on.
+When an owner turns it on, owners and schedulers get a **Live location** page. It shows each person on shift who has turned sharing on.
 - Each person decides for their own shift. On **My day** they tap **Start day**, then **Share my location**, read a short notice and tap **Share until End day**. They can turn it off any time, and it stops at **End day**.
 - A phone sends its position about once a minute, and only while OSMOSIS is open on its screen. A locked phone stops sending.
 - With sharing off, a tap on the clock records the location once, and nothing else is sent.

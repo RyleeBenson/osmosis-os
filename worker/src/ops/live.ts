@@ -1,13 +1,13 @@
-// Live location of people on shift (DECISIONS 2026-12-04 "Live location"; Alberta PIPA and PIPEDA).
+// Live location of people on shift.
 // - A person turns sharing on for the day on My day, after a plain notice of what is collected, who sees it and why.
 // - Their phone sends a point only while they are on shift (Start day tapped, End day not yet) with sharing on.
 //   Sharing lapses at End day and at midnight; nothing is taken in the background by the server, and the web app can
 //   only send while Ops is open on the phone's screen.
-// - Only owner and dispatch see positions (CAN live.view). Office, sales, crew and customers never do.
+// - Only owner and schedulers see positions (CAN live.view). Office, sales, staff and customers never do.
 // - Points are deleted after the company's keep period (settings.liveKeepDays, default LIVE_KEEP days).
-// - The public demo shows made-up Northbound positions from the demo truck feed; nothing about a real person.
+// - The public demo shows made-up positions from the demo vehicle feed; nothing about a real person.
 import { dayTaps, openSegment } from './clockday';
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, type Tenant } from './tenant';
 import { logEvent } from './timeline';
@@ -32,9 +32,9 @@ export const keepDays = (t: Tenant) => KEEP_CHOICES.includes(Number(t.settings.l
 export function liveNotice(t: Tenant) {
   return `While you share your location, your phone sends where you are about once a minute, but only after you tap Start day and until you tap End day, and only while ${PRODUCT} is open on your screen.
 
-Who sees it: the owner and dispatch at ${t.company.name}. Not the office, not other crew, not customers.
+Who sees it: the owner and schedulers at ${t.company.name}. Not the office, not other team, not customers.
 
-Why: so dispatch knows who is closest to a call, when a truck will reach a site, and where to look if someone working alone stops checking in.
+Why: so the office knows who is closest to a call, when a vehicle will reach a site, and where to look if someone working alone stops checking in.
 
 How long: positions are deleted after ${keepDays(t)} day${keepDays(t) === 1 ? '' : 's'}.
 
@@ -101,7 +101,7 @@ live.post('/point', async c => {
   if (!(await sharingOn(t, u.id, date))) return c.json({ ok: false, stop: true, reason: 'Sharing is off.' });
   const prev = await t.db.prepare('SELECT at FROM live_positions WHERE user_id=? ORDER BY at DESC LIMIT 1').bind(u.id).first<any>();
   if (prev && Date.now() - Date.parse(prev.at) < MIN_GAP_S * 1000) return c.json({ ok: true, skipped: true, next: SEND_EVERY_S });
-  // Which truck and job: the booking this person is on right now, if any.
+  // Which vehicle and job: the booking this person is on right now, if any.
   const here = utcToLocal(nowIso(), t.company.timezone);
   const stop = await t.db.prepare(`SELECT b.id booking_id, b.job_id, b.unit_id FROM crew cr JOIN bookings b ON b.id=cr.booking_id
     WHERE cr.person_id=? AND b.kind='job' AND b.start_at <= ? AND b.end_at >= ? ORDER BY b.start_at LIMIT 1`).bind(t.personId, here, here).first<any>()
@@ -114,7 +114,7 @@ live.post('/point', async c => {
   return c.json({ ok: true, next: SEND_EVERY_S });
 });
 
-// ---------------- the map for owner and dispatch ----------------
+// ---------------- the map for owner and schedulers ----------------
 live.get('/', async c => {
   const t = need(c, 'live.view'); const date = localToday(t.company.timezone);
   if (t.settings.presentation) return c.json(await demoLive(t, date));
@@ -158,7 +158,7 @@ async function lookup(t: Tenant, ids: string[], pts: any[]) {
   };
 }
 
-/** The demo: Northbound's made-up crews, placed on the demo truck feed (worker/src/connectors/gps.ts). */
+/** The demo's made-up teams, placed on the demo vehicle feed (worker/src/connectors/gps.ts). */
 async function demoLive(t: Tenant, date: string) {
   const { refreshDemoPositions } = await import('../connectors/gps');
   await refreshDemoPositions(t).catch(() => null);
@@ -176,7 +176,7 @@ async function demoLive(t: Tenant, date: string) {
   for (const r of ordered) {
     if (seen.has(r.person_id)) continue; seen.add(r.person_id);
     const p = byUnit.get(r.unit_id); if (!p) continue;
-    const jitter = (r.person_id.charCodeAt(r.person_id.length - 1) % 7) * 0.00004; // two crew in one truck don't stack exactly
+    const jitter = (r.person_id.charCodeAt(r.person_id.length - 1) % 7) * 0.00004; // two staff in one vehicle don't stack exactly
     people.push({
       person_id: r.person_id, name: r.name, onShift: true, sharing: true, at: p.at, local: here.slice(11, 16), minutes: 0,
       lat: p.lat + jitter, lon: p.lon + jitter, accuracy: 8, speed_kmh: p.speed_kmh, status: p.status, place: p.place,

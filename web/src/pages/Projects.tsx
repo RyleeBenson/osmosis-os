@@ -2,17 +2,18 @@
 // today's people and units needed against assigned. A project page shows one day's staffing by shift, the short days
 // across the whole project, the budget (baseline as awarded, current, spent, forecast with the method), its jobs, the
 // people assigned directly and what it needs. Server: worker/src/ops/projects.ts. Money shows for owner and office only.
+import { cash0, sym } from '../../../worker/src/ops/currency';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { toast, toastErr, Skeleton, Link, NameLink, useRoute } from '../ui';
-import { useMeta, can, dayLabel, typeLabel, JOB_STATUS, roleWord, ow } from '../ops';
+import { useMeta, can, dayLabel, typeLabel, JOB_STATUS, roleWord } from '../ops';
 import { EditedMark } from '../history';
 import { ProjectMasterList } from './MasterTickets';
 import { ProjectRoster, FillDialog, StretchExtras } from './Roster';
 import { NewPoDialog } from './Purchasing';
 
-const cad = (n: number | null | undefined) => n == null ? '—' : `$${Math.round(n).toLocaleString('en-CA')}`;
+const cad = (n: number | null | undefined) => n == null ? '—' : cash0(n);
 const shortDay = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const ROLE_LABEL: Record<string, string> = { supervisor: 'Supervisors', operator: 'Operators', get swamper() { return roleWord('swamper', true); }, labourer: 'Labourers' };
 const PEOPLE_ROLES = ['supervisor', 'operator', 'swamper', 'labourer'];
@@ -122,9 +123,9 @@ function ProjectDialog({ project, onClose, onDone }: { project?: any; onClose: (
       <div className="field"><label htmlFor="pj-shifts">Shifts</label><select id="pj-shifts" className="select" value={f.shifts} onChange={set('shifts')}><option value="day">Days only</option><option value="day_night">Days and nights</option></select></div>
       <div className="field"><label htmlFor="pj-po">Customer PO</label><input id="pj-po" className="input" value={f.po ?? ''} onChange={set('po')} /></div>
     </div>
-    {money && <div className="field"><label htmlFor="pj-cv">Contract value</label><input id="pj-cv" className="input" inputMode="decimal" value={f.contract_value ?? ''} onChange={set('contract_value')} placeholder="$0" /></div>}
+    {money && <div className="field"><label htmlFor="pj-cv">Contract value</label><input id="pj-cv" className="input" inputMode="decimal" value={f.contract_value ?? ''} onChange={set('contract_value')} placeholder={cash0(0)} /></div>}
     {money && !project && <><div className="small"><b>Budget as awarded</b> <span className="mute">(kept as the baseline; changes later need a reason)</span></div>
-      <div className="two">{['labour', 'equipment', 'rentals', 'other'].map(k => <div key={k} className="field"><label htmlFor={`pj-b-${k}`}>{CAT_LABEL[k]}</label><input id={`pj-b-${k}`} className="input" inputMode="decimal" value={f.budget?.[k] ?? ''} onChange={setB(k)} placeholder="$0" /></div>)}</div></>}
+      <div className="two">{['labour', 'equipment', 'rentals', 'other'].map(k => <div key={k} className="field"><label htmlFor={`pj-b-${k}`}>{CAT_LABEL[k]}</label><input id={`pj-b-${k}`} className="input" inputMode="decimal" value={f.budget?.[k] ?? ''} onChange={setB(k)} placeholder={cash0(0)} /></div>)}</div></>}
     <div className="field"><label htmlFor="pj-notes">Notes</label><textarea id="pj-notes" className="input" rows={2} value={f.notes ?? ''} onChange={set('notes')} /></div>
   </Modal>;
 }
@@ -210,7 +211,7 @@ export function ProjectPage({ id }: { id: string }) {
         </div>)}</div>
         <div className="sheet-b small">
           {m.contract_value > 0 && <div>Contract {cad(m.contract_value)}{m.changes?.approved ? ` (with ${m.changes.approved} approved change order${m.changes.approved === 1 ? '' : 's'})` : ''} · margin as awarded {m.margin_baseline ?? '—'}% · margin at forecast <b className={m.margin_forecast != null && m.margin_baseline != null && m.margin_forecast < m.margin_baseline ? 'err' : ''}>{m.margin_forecast ?? '—'}%</b></div>}
-          <div>Earned so far {cad(m.earned)} from {m.tickets} field tickets · billed {cad(m.billed)} · {m.progress}% of forecast cost spent{m.purchasing?.unbilled > 0.5 ? <> · <span className="err">{cad(m.purchasing.unbilled)} billable purchases not on a master ticket</span></> : null}</div>
+          <div>Earned so far {cad(m.earned)} from {m.tickets} work orders · billed {cad(m.billed)} · {m.progress}% of forecast cost spent{m.purchasing?.unbilled > 0.5 ? <> · <span className="err">{cad(m.purchasing.unbilled)} billable purchases not on a master work order</span></> : null}</div>
           <p className="tiny mute" style={{ margin: '6px 0 0' }}>{m.method}</p>
         </div>
       </div>}
@@ -238,7 +239,7 @@ export function ProjectPage({ id }: { id: string }) {
       </div>}
 
       {can(meta, 'master') && <div className="sheet" style={{ marginBottom: 14 }}>
-        <div className="sheet-h"><h2>Master tickets</h2><span style={{ flex: 1 }} /><span className="tiny mute">one per day and shift</span></div>
+        <div className="sheet-h"><h2>Master work orders</h2><span style={{ flex: 1 }} /><span className="tiny mute">one per day and shift</span></div>
         <ProjectMasterList project={p.number} />
       </div>}
 
@@ -271,7 +272,7 @@ export function ProjectPage({ id }: { id: string }) {
         </div>
         <div className="sheet" style={{ marginBottom: 14 }}>
           <div className="sheet-h"><h2>People on the project</h2><span className="tiny mute">{d.crew.length}</span><span style={{ flex: 1 }} />{w && <button className="btn ghost sm" onClick={() => setDlg('crew')}>Assign a person</button>}</div>
-          <p className="tiny mute" style={{ margin: '0 16px 8px' }}>Supervisors and hands who are not on a truck. Crews on trucks count from the board.</p>
+          <p className="tiny mute" style={{ margin: '0 16px 8px' }}>Supervisors and hands who are not on a vehicle. Teams on vehicles count from the board.</p>
           {d.crew.length === 0 ? <div className="empty small">No one assigned directly.</div> :
             d.crew.map((c: any) => <div key={c.id} className="sheet-b row" style={{ borderTop: '1px solid var(--rule-2)', gap: 8 }}>
               <div style={{ flex: 1 }}><Link to={`/people/${c.person_id}`}>{c.name}</Link> <span className="small mute">{c.role}, {c.shift === 'night' ? 'nights' : 'days'}</span><div className="tiny mute">{shortDay(c.start_date)} to {shortDay(c.end_date)}{c.rot_on ? ` · ${c.rot_on} on, ${c.rot_off} off` : ''}{c.mob_days || c.demob_days ? ` · travel ${c.mob_days} in, ${c.demob_days} out` : ''}{c.note ? ` · ${c.note}` : ''}</div></div>
@@ -362,7 +363,7 @@ function BudgetDialog({ p, c, onClose, onDone }: { p: any; c: any; onClose: () =
   return <Modal title={`Change the ${CAT_LABEL[c.category].toLowerCase()} budget`} onClose={onClose} foot={<><button className="btn ghost sm" onClick={onClose}>Cancel</button><button className="btn sm" onClick={save}>Save change</button></>}>
     <p className="small" style={{ margin: 0 }}>As awarded: <b>{cad(c.baseline)}</b>. That figure stays; this changes the current budget, and the earlier figure is kept.</p>
     <div className="field"><label htmlFor="bg-cur">Current budget</label><input id="bg-cur" className="input" inputMode="decimal" value={f.current} onChange={set('current')} /></div>
-    <div className="field"><label htmlFor="bg-note">Why it changed</label><input id="bg-note" className="input" value={f.note} onChange={set('note')} placeholder="Change order 4, extra night crew approved" /></div>
+    <div className="field"><label htmlFor="bg-note">Why it changed</label><input id="bg-note" className="input" value={f.note} onChange={set('note')} placeholder="Change order 4, extra night staff approved" /></div>
   </Modal>;
 }
 
@@ -372,14 +373,14 @@ function ChangeDialog({ p, onClose, onDone }: { p: any; onClose: () => void; onD
   const setA = (k: string) => (e: any) => setF((x: any) => ({ ...x, amounts: { ...x.amounts, [k]: e.target.value } }));
   const save = async () => { try { const r = await api(`/api/ops/projects/${p.id}/changes`, { method: 'POST', json: f }); toast(`${r.number} requested.`); onDone(); } catch (e: any) { toastErr(e.message); } };
   return <Modal title={`Change order on ${p.number}`} onClose={onClose} foot={<><button className="btn ghost sm" onClick={onClose}>Cancel</button><button className="btn sm" onClick={save}>Request</button></>}>
-    <div className="field"><label htmlFor="co-t">What changed</label><input id="co-t" className="input" value={f.title} onChange={set('title')} placeholder={ow('Extra hydrovac crew for the bundle pull', 'Extra crew for the second site')} /></div>
+    <div className="field"><label htmlFor="co-t">What changed</label><input id="co-t" className="input" value={f.title} onChange={set('title')} placeholder="Extra staff for the second site" /></div>
     <div className="field"><label htmlFor="co-r">Why</label><textarea id="co-r" className="input" rows={2} value={f.reason} onChange={set('reason')} /></div>
     <div className="two">
-      <div className="field"><label htmlFor="co-p">Price change (contract)</label><input id="co-p" className="input" inputMode="decimal" value={f.price} onChange={set('price')} placeholder="+$0, or -$ for scope taken away" /></div>
+      <div className="field"><label htmlFor="co-p">Price change (contract)</label><input id="co-p" className="input" inputMode="decimal" value={f.price} onChange={set('price')} placeholder={`+${cash0(0)}, or -${sym().trim()} for scope taken away`} /></div>
       <div className="field"><label htmlFor="co-ref">Customer's change or work order number</label><input id="co-ref" className="input" value={f.customer_ref} onChange={set('customer_ref')} /></div>
     </div>
     <div className="small"><b>Cost budget change</b> <span className="mute">by category</span></div>
-    <div className="two">{['labour', 'equipment', 'rentals', 'other'].map(k => <div key={k} className="field"><label htmlFor={`co-${k}`}>{CAT_LABEL[k]}</label><input id={`co-${k}`} className="input" inputMode="decimal" value={f.amounts[k] ?? ''} onChange={setA(k)} placeholder="$0" /></div>)}</div>
+    <div className="two">{['labour', 'equipment', 'rentals', 'other'].map(k => <div key={k} className="field"><label htmlFor={`co-${k}`}>{CAT_LABEL[k]}</label><input id={`co-${k}`} className="input" inputMode="decimal" value={f.amounts[k] ?? ''} onChange={setA(k)} placeholder={cash0(0)} /></div>)}</div>
     <p className="tiny mute" style={{ margin: 0 }}>Someone other than you approves it. Approved, the current budget and the contract value move; the baseline stays as awarded.</p>
   </Modal>;
 }

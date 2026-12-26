@@ -2,14 +2,15 @@
 // build-up by category, assumptions, checks a person reads before approving, versions and the steps (submit, approve,
 // mark sent, award, lost), and the customer's proposal (bill rates only) to print or save as PDF.
 // Server: worker/src/ops/estimates.ts. Owner, office, sales and managers.
+import { HOME, amountsIn, cash0, cur, price } from '../../../worker/src/ops/currency';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { toast, toastErr, Skeleton, Link, NameLink, useRoute } from '../ui';
-import { useMeta, can, dayLabel, typeLabel, roleWord } from '../ops';
+import { useMeta, dayLabel, typeLabel, roleWord, inCanada, tw } from '../ops';
 import { Modal } from './Projects';
 
-const cad = (n: number | null | undefined) => n == null ? '—' : `$${Math.round(n).toLocaleString('en-CA')}`;
-const cad2 = (n: number | null | undefined) => n == null ? '—' : `$${n.toLocaleString('en-CA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const cad = (n: number | null | undefined) => n == null ? '—' : cash0(n);
+const cad2 = (n: number | null | undefined) => n == null ? '—' : price(n);
 const shortDay = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const TONE: Record<string, string> = { draft: '', submitted: 'amber', approved: 'blue', sent: 'blue', awarded: 'green', lost: 'red', void: '' };
 const KIND: Record<string, string> = { service: 'Service', turnaround: 'Turnaround', shutdown: 'Shutdown', maintenance: 'Maintenance', program: 'Program' };
@@ -93,7 +94,7 @@ function HeaderDialog({ e, onClose, onDone }: { e?: any; onClose: () => void; on
     </div>
     <button type="button" className="btn ghost sm" style={{ alignSelf: 'flex-start' }} aria-expanded={more} onClick={() => setMore(m => !m)}>{more ? 'Hide' : 'Show'} cost assumptions</button>
     {more && <>
-      <div className="two">{nf('hours_per_shift', 'Hours per shift')}{nf('burden_pct', 'Payroll burden %', 'On top of pay: CPP, EI, WCB, benefits')}</div>
+      <div className="two">{nf('hours_per_shift', 'Hours per shift')}{nf('burden_pct', 'Payroll burden %', inCanada() ? 'On top of pay: CPP, EI, workers’ compensation, benefits' : 'On top of pay: payroll taxes, insurance, benefits')}</div>
       <div className="two">{nf('ot_after', 'Overtime after (hours a day)')}{nf('dt_after', 'Double time after', '0 for none')}</div>
       <div className="two">{nf('ot_cost', 'Overtime pay ×')}{nf('ot_bill', 'Overtime billed ×')}</div>
       <div className="two">{nf('dt_cost', 'Double time pay ×')}{nf('dt_bill', 'Double time billed ×')}</div>
@@ -148,7 +149,7 @@ export function EstimatePage({ id }: { id: string }) {
       <div className="kpi"><b>{cad(s.price)}</b><span>price</span></div>
       <div className="kpi"><b>{cad(s.cost)}</b><span>cost with overhead and contingency</span></div>
       <div className={`kpi ${s.margin_pct != null && s.margin_pct < e.target_margin ? 'amber' : ''}`}><b>{s.margin_pct == null ? '—' : `${s.margin_pct}%`}</b><span>margin, target {e.target_margin}%</span></div>
-      <div className="kpi"><b>{cad(s.margin)}</b><span>margin dollars</span></div>
+      <div className="kpi"><b>{cad(s.margin)}</b><span>{cur() === HOME ? 'margin dollars' : 'margin'}</span></div>
     </div>
 
     {d.checks.length > 0 && <div className="sheet" style={{ marginBottom: 14 }}>
@@ -158,7 +159,7 @@ export function EstimatePage({ id }: { id: string }) {
 
     <div className="sheet" style={{ marginBottom: 14 }}>
       <div className="sheet-h"><h2>Cost build-up</h2><span className="tiny mute">{d.lines.length} lines</span><span style={{ flex: 1 }} />{st.edit && <button className="btn ghost sm" onClick={() => setDlg({ line: {} })}>Add a line</button>}</div>
-      {d.lines.length === 0 ? <div className="empty small">No costs yet. Add the crews by role and shift, the equipment, then rentals, camp, travel and mobilization.</div> :
+      {d.lines.length === 0 ? <div className="empty small">No costs yet. Add the teams by role and shift, the equipment, then rentals, camp, travel and mobilization.</div> :
         <div className="scroll-x"><table className="log est-lines">
           <thead><tr><th>Line</th><th className="n">Qty</th><th className="n">Days</th><th className="n">Units</th><th className="n">Cost rate</th><th className="n">Bill</th><th className="n">Cost</th><th className="n">Price</th>{st.edit && <th />}</tr></thead>
           <tbody>{cats.flatMap(([cat, label]) => {
@@ -169,7 +170,7 @@ export function EstimatePage({ id }: { id: string }) {
                 <td>{l.label}{l.unit_type && <span className="tiny mute"> · {typeLabel(meta.types, l.unit_type)}</span>}{(l.ot > 0 || l.dt > 0) && <div className="tiny mute">{l.reg} h straight, {l.ot} h overtime{l.dt > 0 ? `, ${l.dt} h double` : ''} a shift</div>}</td>
                 <td className="n">{l.qty}</td><td className="n">{l.days}</td><td className="n small">{l.units.toLocaleString('en-CA')} {l.uom}</td>
                 <td className="n">{cad2(l.cost_rate)}</td>
-                <td className="n">{l.bill_rate != null ? cad2(l.bill_rate) : l.markup_pct > 0 ? `+${l.markup_pct}%` : <span className="mute">{l.category === 'labour' && l.role === 'operator' ? 'in truck rates' : 'at cost'}</span>}</td>
+                <td className="n">{l.bill_rate != null ? cad2(l.bill_rate) : l.markup_pct > 0 ? `+${l.markup_pct}%` : <span className="mute">{l.category === 'labour' && l.role === 'operator' ? 'in vehicle rates' : 'at cost'}</span>}</td>
                 <td className="n">{cad(l.cost)}</td><td className="n">{cad(l.price)}</td>
                 {st.edit && <td className="row" style={{ gap: 4, justifyContent: 'flex-end' }}><button className="btn ghost sm" onClick={() => setDlg({ line: l })}>Edit</button><button className="btn ghost sm" aria-label={`Remove ${l.label}`} onClick={() => remove(l)}>Remove</button></td>}
               </tr>)];
@@ -181,7 +182,7 @@ export function EstimatePage({ id }: { id: string }) {
             <tr><td colSpan={6}><b>Total</b></td><td className="n"><b>{cad(s.cost)}</b></td><td className="n"><b>{cad(s.price)}</b></td>{st.edit && <td />}</tr>
           </tfoot>
         </table></div>}
-      <p className="tiny mute" style={{ margin: '8px 16px 12px' }}>Labour by the hour: straight time up to {e.ot_after} h a shift{e.dt_after > 0 ? `, double time after ${e.dt_after} h` : ''}, overtime paid at {e.ot_cost}× and billed at {e.ot_bill}×, plus {e.burden_pct}% payroll burden on cost. A line with no bill rate is priced at cost plus its markup; operators with no bill rate are billed inside the truck rate. Overhead stays out of the project budget; contingency goes into it.</p>
+      <p className="tiny mute" style={{ margin: '8px 16px 12px' }}>Labour by the hour: straight time up to {e.ot_after} h a shift{e.dt_after > 0 ? `, double time after ${e.dt_after} h` : ''}, overtime paid at {e.ot_cost}× and billed at {e.ot_bill}×, plus {e.burden_pct}% payroll burden on cost. A line with no bill rate is priced at cost plus its markup; operators with no bill rate are billed inside the vehicle rate. Overhead stays out of the project budget; contingency goes into it.</p>
     </div>
 
     <div className="proj-two">
@@ -268,7 +269,7 @@ function LineDialog({ e, l, cats, onClose, onDone }: { e: any; l: any; cats: [st
       <div className="field"><label htmlFor="el-cat">Category</label><select id="el-cat" className="select" value={f.category} onChange={ev => { const c = ev.target.value; setF((x: any) => ({ ...x, category: c, uom: c === 'labour' || c === 'supervision' || c === 'equipment' ? 'hr' : c === 'rentals' ? 'day' : c === 'accommodation' ? 'night' : 'each', role: c === 'supervision' ? 'supervisor' : x.role })); }}>{cats.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
       {e.shifts === 'day_night' && <div className="field"><label htmlFor="el-shift">Shift</label><select id="el-shift" className="select" value={f.shift} onChange={set('shift')}><option value="day">Day</option><option value="night">Night</option></select></div>}
     </div>
-    <div className="field"><label htmlFor="el-label">What it is</label><input id="el-label" className="input" value={f.label ?? ''} onChange={set('label')} placeholder={lab ? 'Operators, day shift' : f.category === 'equipment' ? 'Trucks, day shift' : 'Light towers'} /></div>
+    <div className="field"><label htmlFor="el-label">What it is</label><input id="el-label" className="input" value={f.label ?? ''} onChange={set('label')} placeholder={lab ? 'Operators, day shift' : f.category === 'equipment' ? 'Vehicles, day shift' : 'Travel and lodging'} /></div>
     {lab && <div className="field"><label htmlFor="el-role">Role</label><select id="el-role" className="select" value={f.role} onChange={set('role')}><option value="operator">Operator</option><option value="swamper">{roleWord('swamper')}</option><option value="labourer">Labourer</option><option value="supervisor">Supervisor</option></select></div>}
     {f.category === 'equipment' && <div className="field"><label htmlFor="el-type">Unit type</label><select id="el-type" className="select" value={f.unit_type ?? ''} onChange={set('unit_type')}><option value="">Not a fleet type</option>{(meta?.types ?? []).map((t: any) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div>}
     <div className="two">
@@ -280,7 +281,7 @@ function LineDialog({ e, l, cats, onClose, onDone }: { e: any; l: any; cats: [st
       {f.uom === 'hr' && <div className="field"><label htmlFor="el-hrs">Hours a shift</label><input id="el-hrs" className="input" inputMode="decimal" value={f.hours || ''} onChange={set('hours')} placeholder={`${e.hours_per_shift} (the estimate's)`} /></div>}
     </div>
     <div className="two">
-      <div className="field"><label htmlFor="el-cost">{lab ? 'Pay rate' : 'Cost rate'} per {f.uom}</label><input id="el-cost" className="input" inputMode="decimal" value={f.cost_rate} onChange={set('cost_rate')} placeholder="$0" /></div>
+      <div className="field"><label htmlFor="el-cost">{lab ? 'Pay rate' : 'Cost rate'} per {f.uom}</label><input id="el-cost" className="input" inputMode="decimal" value={f.cost_rate} onChange={set('cost_rate')} placeholder={cash0(0)} /></div>
       <div className="field"><label htmlFor="el-bill">Bill rate per {f.uom}</label><input id="el-bill" className="input" inputMode="decimal" value={f.bill_rate} onChange={set('bill_rate')} placeholder="blank: cost plus markup" /></div>
     </div>
     {f.bill_rate === '' && <div className="field"><label htmlFor="el-mk">Markup on cost %</label><input id="el-mk" className="input" inputMode="decimal" value={f.markup_pct} onChange={set('markup_pct')} /></div>}
@@ -313,9 +314,9 @@ export function ProposalPage({ id }: { id: string }) {
         <tbody>{d.sections.flatMap((sec: any) => [
           <tr key={sec.category} className="grp"><td colSpan={4}><b>{sec.label}</b></td><td className="n"><b>{cad(sec.price)}</b></td></tr>,
           ...sec.rows.map((r: any, i: number) => <tr key={sec.category + i}><td>{r.label}</td><td className="n">{Number(r.qty).toLocaleString("en-CA")}</td><td className="n">{r.days}</td><td className="n">{r.rate != null ? `${cad2(r.rate)}/${r.uom}` : '—'}</td><td className="n">{cad(r.price)}</td></tr>)])}</tbody>
-        <tfoot><tr><td colSpan={4}><b>Total, before GST</b></td><td className="n"><b>{cad(d.price)}</b></td></tr></tfoot>
+        <tfoot>{amountsIn() && <tr><td colSpan={5} className="tiny mute">{amountsIn()}</td></tr>}<tr><td colSpan={4}><b>Total{tw(' before GST') && `,${tw(' before GST')}`}</b></td><td className="n"><b>{cad(d.price)}</b></td></tr></tfoot>
       </table>
-      <div className="sheet-b tiny mute">Hourly rates are for straight time up to {e.ot_after} hours a shift; hours past that are billed at {e.ot_bill} times{e.dt_after > 0 ? `, and past ${e.dt_after} hours at ${e.dt_bill} times` : ''}. Quantities are the plan; the work is billed on approved field and master tickets at these rates. GST extra.</div>
+      <div className="sheet-b tiny mute">Hourly rates are for straight time up to {e.ot_after} hours a shift; hours past that are billed at {e.ot_bill} times{e.dt_after > 0 ? `, and past ${e.dt_after} hours at ${e.dt_bill} times` : ''}. Quantities are the plan; the work is billed on approved work orders at these rates.{tw(' GST extra.')}</div>
     </article>
   </>;
 }

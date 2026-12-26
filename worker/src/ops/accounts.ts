@@ -1,20 +1,22 @@
 // Accounts: the people at each customer or prospect, follow-up tasks with reminders, email filed against the
 // account automatically, account health from the records, and a cited "next step" the AI suggests (a person
 // decides whether it becomes a task).
+import { moneyIs } from './currency-scope';
+import { cash0 } from './currency';
 import { Hono, type Context } from 'hono';
 import { keepVersion } from './versions';
-import { companyContext, demoMembers } from './tenant';
+import { companyContext, demoMembers, need, can, DEFAULT_SETTINGS, isClosed, type Tenant } from './tenant';
 import type { Env, User } from '../env';
-import { need, can, DEFAULT_SETTINGS, isClosed, type Tenant } from './tenant';
 import { localToday } from './sample';
 import { logEvent } from './timeline';
 import { addDays, daysBetween } from './finance';
 import { claude, newMeter } from '../ai';
 import { pushToUser } from '../push';
 import { companyDb } from '../db/companies';
-import { checkAttachments, saveAttachments, attachmentsFor, attachmentFile, filesOf, dropFiles } from './attach';
+import { checkAttachments, saveAttachments, attachmentsFor, attachmentFile } from './attach';
 import { typed, words } from '../asktext';
-import { sampleKind } from './sample-service';
+import { taxNote, taxWords } from './tax';
+import { companyTax } from './companytax';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const accounts = new Hono<Ctx>();
@@ -62,7 +64,7 @@ accounts.delete('/contacts/:id', async c => {
 });
 
 // ---------------- tasks ----------------
-// Follow-up times and repeats (review finding 6c). Times are the company's local wall clock, kept as text.
+// Follow-up times and repeats. Times are the company's local wall clock, kept as text.
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const REPEATS = ['12h', '24h', '1d', '7d', '14d'];
 /** Local wall-clock 'YYYY-MM-DDTHH:MM' in a time zone. */
@@ -149,6 +151,7 @@ export async function remindTasks(env: Env) {
   for (const co of cos) {
     if (isClosed(co.settings)) continue;   // deleted by its owner
     const db = companyDb(env, co.db_binding); if (!db) continue;
+    moneyIs(co.settings);
     const hour = Number(new Intl.DateTimeFormat('en-CA', { timeZone: co.timezone, hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
     const today = localToday(co.timezone), now = localNow(co.timezone), day = hour >= 7 && hour <= 19;
     // Untimed follow-ups: the morning they are due (7 am to 7 pm). Timed ones: at their time, whatever the hour.
@@ -232,8 +235,8 @@ export async function healthAll(t: Tenant, only?: string): Promise<Health[]> {
     const trend = p90 > 0 ? Math.round((r90 - p90) / p90 * 100) : null;
     const reasons: string[] = []; let risk = 0;
     if (trend != null && trend <= -30) { risk += 2; reasons.push(`Revenue down ${-trend}% on the 90 days before`); } else if (trend != null && trend <= -15) { risk++; reasons.push(`Revenue down ${-trend}%`); }
-    const disp = Number(D.get(cu.id)?.n) || 0; if (disp >= 2) { risk += 2; reasons.push(`${disp} disputed tickets in 90 days`); } else if (disp === 1) { risk++; reasons.push('1 disputed ticket in 90 days'); }
-    if (oldest > 60) { risk += 2; reasons.push(`$${r0(overdue).toLocaleString('en-CA')} overdue, oldest ${oldest} days late`); } else if (oldest > 30) { risk++; reasons.push(`$${r0(overdue).toLocaleString('en-CA')} overdue, oldest ${oldest} days late`); }
+    const disp = Number(D.get(cu.id)?.n) || 0; if (disp >= 2) { risk += 2; reasons.push(`${disp} disputed work orders in 90 days`); } else if (disp === 1) { risk++; reasons.push('1 disputed work order in 90 days'); }
+    if (oldest > 60) { risk += 2; reasons.push(`${cash0(overdue)} overdue, oldest ${oldest} days late`); } else if (oldest > 30) { risk++; reasons.push(`${cash0(overdue)} overdue, oldest ${oldest} days late`); }
     const sinceTouch = lastTouch ? daysBetween(lastTouch.slice(0, 10), today) : null;
     if (r90 > 0 && (sinceTouch == null || sinceTouch > 30)) { risk++; reasons.push(sinceTouch == null ? 'No sales contact on record' : `No sales contact in ${sinceTouch} days`); }
     if (j.last_job && daysBetween(j.last_job, today) > 45 && !j.next_job) { risk++; reasons.push(`No work since ${j.last_job} and nothing booked`); }
@@ -248,19 +251,20 @@ accounts.get('/health', async c => {
   const t = need(c, 'crm');
   const all = await healthAll(t);
   const rank = { at_risk: 0, watch: 1, healthy: 2, new: 3 };
-  return c.json({ accounts: all.sort((a, b) => rank[a.status] - rank[b.status] || b.revenue90 - a.revenue90), method: 'Revenue: field tickets (and FieldCap imports) before GST, last 90 days against the 90 before. At risk: two or more of revenue down 30%, disputes, invoices over 60 days late, no sales contact in 30 days, no work booked since a recent job.' });
+  const tax = await companyTax(t);
+  return c.json({ accounts: all.sort((a, b) => rank[a.status] - rank[b.status] || b.revenue90 - a.revenue90), method: taxWords(tax, 'Revenue: work orders (and imported ones) before GST, last 90 days against the 90 before. At risk: two or more of revenue down 30%, disputes, invoices over 60 days late, no sales contact in 30 days, no work booked since a recent job.') });
 });
 accounts.get('/health/:id', async c => {
   const t = need(c, 'crm');
   const [h] = await healthAll(t, c.req.param('id')); if (!h) throw Object.assign(new Error('Customer not found'), { status: 404 });
   await seedSampleMail(t).catch(e => console.error('sample mail', e));
   const acts = (await t.db.prepare(`SELECT a.id, a.kind, a.at, a.summary, a.outcome, a."by", a.auto, a.message_id, ct.name contact FROM sales_activities a LEFT JOIN contacts ct ON ct.id=a.contact_id WHERE a.customer_id=? ORDER BY a.at DESC LIMIT 30`).bind(h.customer_id).all<any>()).results;
-  // Test logins are named 'Sam (test sales)'; show the person's name only (marketing, 2026-12-05).
+  // Test logins are named 'Sam (test sales)'; show the person's name only.
   for (const x of acts) if (x.by) x.by = String(x.by).replace(/\s*\(test [^)]*\)$/, '');
   return c.json({ health: h, activities: acts });
 });
 
-/** One activity entry, opened (Mac app review finding 7). An entry filed from an email carries the email itself.
+/** One activity entry, opened. An entry filed from an email carries the email itself.
  *  A real email shows in full to the roles that can open the Inbox; sales sees who, when, the subject and the
  *  summary. Sample emails are made-up and show in full to anyone who can open the entry. */
 accounts.get('/activities/:id', async c => {
@@ -280,10 +284,9 @@ accounts.post('/health/:id/next', async c => {
   const t = need(c, 'crm'); const db = t.db; const today = localToday(t.company.timezone);
   const [h] = await healthAll(t, c.req.param('id')); if (!h) throw new Error('Customer not found');
   const cu = await db.prepare('SELECT id, name, operator_key FROM customers WHERE id=?').bind(h.customer_id).first<any>();
-  const [acts, contacts, market, tasks] = await Promise.all([
+  const [acts, contacts, tasks] = await Promise.all([
     db.prepare(`SELECT a.kind, a.at, a.summary FROM sales_activities a WHERE a.customer_id=? ORDER BY a.at DESC LIMIT 8`).bind(cu.id).all<any>().then(r => r.results),
     db.prepare(`SELECT id, name, role, last_touch FROM contacts WHERE customer_id=?`).bind(cu.id).all<any>().then(r => r.results),
-    cu.operator_key ? db.prepare(`SELECT well_name, activity_at, contractor, rig FROM spuds WHERE UPPER(licensee)=? AND activity_at >= ? ORDER BY activity_at DESC LIMIT 6`).bind(cu.operator_key.toUpperCase(), addDays(today, -45)).all<any>().then(r => r.results).catch(() => [] as any[]) : Promise.resolve([] as any[]),
     db.prepare(`SELECT title, due_date FROM tasks WHERE customer_id=? AND done_at='' ORDER BY due_date LIMIT 5`).bind(cu.id).all<any>().then(r => r.results).catch(() => [] as any[]),
   ]);
   const sources: { ref: string; label: string; url: string }[] = [];
@@ -295,13 +298,12 @@ accounts.post('/health/:id/next', async c => {
     recent_activity: acts.map((a: any) => ({ kind: a.kind, at: a.at.slice(0, 10), summary: a.summary.slice(0, 200) })), activity_ref: ref('Sales activity', `/customers/${cu.id}`),
     contacts: contacts.map((k: any) => ({ id: k.id, name: k.name, role: k.role, last_touch: k.last_touch?.slice(0, 10) || null })),
     open_follow_ups: tasks,
-    drilling_last_45_days: market.map((m: any) => ({ well: m.well_name, spudded: m.activity_at.slice(0, 10), rig: `${m.contractor ?? ''} ${m.rig ?? ''}`.trim() })), drilling_ref: market.length ? ref('AER spuds (ST49)', cu.operator_key ? `/operators/${encodeURIComponent(cu.operator_key)}` : '/sales') : null,
   };
   let out: any = null;
   try {
     const r = await claude(c.env, newMeter(), 'sr-haiku', {
       max_tokens: 800, thinking: { type: 'disabled' },
-      system: `You suggest the single best next sales step for an account of ${companyContext(t.company.name, t.settings)}. Use ONLY the JSON facts. Return ONLY JSON: {"action": "<one imperative sentence, at most 25 words, naming the contact if one fits>", "why": "<one or two sentences with the facts behind it, each fact followed by its [S#] ref>", "contact_id": "<id from contacts or null>", "due_in_days": <0-14>}. Never invent people, numbers or wells. Never guess pronouns from names.`,
+      system: `You suggest the single best next sales step for an account of ${companyContext(t.company.name, t.settings)}. Use ONLY the JSON facts. Return ONLY JSON: {"action": "<one imperative sentence, at most 25 words, naming the contact if one fits>", "why": "<one or two sentences with the facts behind it, each fact followed by its [S#] ref>", "contact_id": "<id from contacts or null>", "due_in_days": <0-14>}. Never invent people, numbers or wells. Never guess pronouns from names.${taxNote(await companyTax(t))}`,
       messages: [{ role: 'user', content: JSON.stringify(facts) }],
     });
     const text = r.content.filter((x: any) => x.type === 'text').map((x: any) => x.text).join('');
@@ -327,9 +329,9 @@ export async function seedSampleAccounts(t: Tenant, env: Env) {
   const custs = (await db.prepare(`SELECT id, name FROM customers WHERE sample=1 ORDER BY name`).all<any>()).results;
   if (!custs.length) return;
   const sites = (await db.prepare('SELECT id, customer_id, name FROM sites').all<any>()).results;
-  const svc = sampleKind(t.settings) === 'service', quiet = svc ? 'Ridgeview' : 'Magpie';
+  const quiet = 'Ridgeview';
   // More people per account, with the sites they look after.
-  const PEOPLE: [string, string][] = svc ? [['Maintenance lead', 'maintenance'], ['Purchasing lead', 'purchasing'], ['Quality lead', 'quality']] : [['Completions coordinator', 'completions'], ['Procurement lead', 'procurement'], ['Area superintendent', 'superintendent']];
+  const PEOPLE: [string, string][] = [['Maintenance lead', 'maintenance'], ['Purchasing lead', 'purchasing'], ['Quality lead', 'quality']];
   const NAMES = ['Priya Natarajan', 'Glen Sorensen', 'Amara Okonkwo', 'Luc Gagnon', 'Hannah Ostrowski', 'Rafael Mendes', 'Joanne Whitehorse', 'Owen MacLeod', 'Sunita Rao', 'Brett Kowalski', 'Mei Lin Zhou', 'Darnell Price', 'Ingrid Halvorsen', 'Tomas Novak', 'Cheryl Lafleur', 'Arjun Mehta'];
   const st: D1PreparedStatement[] = [];
   let n = 0;
@@ -339,7 +341,7 @@ export async function seedSampleAccounts(t: Tenant, env: Env) {
       const nm = NAMES[n % NAMES.length]; n++;
       const mySites = sites.filter((s: any) => s.customer_id === cu.id).slice(0, 2).map((s: any) => s.id);
       st.push(db.prepare('INSERT INTO contacts (id,customer_id,name,role,phone,email,opportunity_id,site_ids,notes,last_touch,created_at,sample) VALUES (?,?,?,?,?,?,NULL,?,?,?,?,1)')
-        .bind(`ct-s${n}`, cu.id, nm, role, `780-555-${String(3100 + n * 17).padStart(4, '0')}`, `${nm.toLowerCase().replace(/[^a-z]+/g, '.')}@${dom}`, role.startsWith('Area') ? JSON.stringify(mySites) : '[]', '', '', now));
+        .bind(`ct-s${n}`, cu.id, nm, role, `905-555-${String(3100 + n * 17).padStart(4, '0')}`, `${nm.toLowerCase().replace(/[^a-z]+/g, '.')}@${dom}`, role.startsWith('Area') ? JSON.stringify(mySites) : '[]', '', '', now));
     }
   }
   await db.batch(st);
@@ -353,7 +355,7 @@ export async function seedSampleAccounts(t: Tenant, env: Env) {
     for (let k = 0; k < 3; k++) {
       const d = addDays(today, -(4 + i * 3 + k * 19));
       acts.push(db.prepare(`INSERT INTO sales_activities (id,opportunity_id,customer_id,kind,at,summary,outcome,"by",sample,contact_id,message_id,auto) VALUES (?,NULL,?,?,?,?,?,?,1,?,NULL,0)`)
-        .bind(`sa-s${i}-${k}`, cu.id, ['call', 'visit', 'meeting'][k % 3], d + 'T17:30:00.000Z', (svc ? [`Called about next month's calibrations at ${cu.name}`, `Site visit with the maintenance lead; walked the plant`, `Quarterly review: rates, turnaround and upcoming work`] : [`Called about next month's cleanouts at ${cu.name}`, `Site visit with the production foreman; walked the battery`, `Quarterly review: rates, safety record and upcoming work`])[k % 3], (svc ? ['Asked for a truck scale quote', 'Happy with the techs', 'Wants certificates the same day'] : ['Asked for a hydrovac quote', 'Happy with the crews', 'Wants weekly reports'])[k % 3], rep?.name ?? 'Sales', `ct-s${i * 2 + 1}`));
+        .bind(`sa-s${i}-${k}`, cu.id, ['call', 'visit', 'meeting'][k % 3], d + 'T17:30:00.000Z', ([`Called about next month's calibrations at ${cu.name}`, `Site visit with the maintenance lead; walked the plant`, `Quarterly review: rates, turnaround and upcoming work`])[k % 3], (['Asked for a truck scale quote', 'Happy with the techs', 'Wants certificates the same day'])[k % 3], rep?.name ?? 'Sales', `ct-s${i * 2 + 1}`));
     }
   });
   await db.batch(acts);
@@ -361,49 +363,35 @@ export async function seedSampleAccounts(t: Tenant, env: Env) {
   const tk = (title: string, due: string, cu: any, owner_id: string | null, src = 'manual', contact: string | null = null) => db.prepare(`INSERT INTO tasks (id,title,notes,due_date,owner_user_id,customer_id,opportunity_id,contact_id,job_id,message_id,source,done_at,done_by,reminded_at,created_by,sample,created_at) VALUES (?,?,?,?,?,?,NULL,?,NULL,NULL,?,'','','',?,1,?)`)
     .bind(nid('tk'), title, '', due, owner_id, cu?.id ?? null, contact, src, 'Sample data', now);
   const c = (i: number) => custs[i % custs.length];
-  await db.batch(svc ? [
+  await db.batch([
     tk(`Send the truck scale calibration quote`, addDays(today, -2), c(0), rep?.id ?? null, 'manual', 'ct-s1'),
     tk(`Call about the overdue invoices`, today, c(2), owner?.id ?? null),
     tk(`Confirm next month's calibration schedule`, today, c(4), rep?.id ?? null, 'manual', 'ct-s9'),
     tk(`Drop off the certificates for their audit`, addDays(today, 2), c(1), rep?.id ?? null),
     tk(`Ask about the new packaging line at their plant`, addDays(today, 4), c(5), rep?.id ?? null),
     tk(`Introduce the scale truck crew`, addDays(today, 6), c(6), null),
-  ] : [
-    tk(`Send the hydrovac crossing quote`, addDays(today, -2), c(0), rep?.id ?? null, 'manual', 'ct-s1'),
-    tk(`Call about the overdue invoices`, today, c(2), owner?.id ?? null),
-    tk(`Confirm next month's cleanout schedule`, today, c(4), rep?.id ?? null, 'manual', 'ct-s9'),
-    tk(`Drop off safety stats for the quarterly review`, addDays(today, 2), c(1), rep?.id ?? null),
-    tk(`Ask about the new pad near their 10-09 battery`, addDays(today, 4), c(5), rep?.id ?? null),
-    tk(`Introduce the pressure truck crew`, addDays(today, 6), c(6), null),
   ]);
-  // A battery on a regular cleanout rhythm that is now past due (the "suggest booking?" story).
+  // A site on a regular visit rhythm that is now past due (the "suggest booking?" story).
   const mag = custs.find((x: any) => x.name.startsWith(quiet)) ?? custs[0];
-  const svcSite = svc ? 's-svc-scale-house' : 's-svc-battery';
-  const rhythm: D1PreparedStatement[] = [svc ? db.prepare(`INSERT INTO sites (id,customer_id,name,lsd,facility_id,lat,lon,access_notes) VALUES (?,?,?,?,'',53.7142,-113.6233,?)`).bind(svcSite, mag.id, 'Scale house, east gate', '', 'Sign in at the scale house window')
-    : db.prepare(`INSERT INTO sites (id,customer_id,name,lsd,facility_id,lat,lon,access_notes) VALUES (?,?,?,?,'',53.98,-114.98,?)`).bind(svcSite, mag.id, 'Battery 06-11', '06-11-046-07W5', 'Gate code with the foreman')];
+  const svcSite = 's-svc-scale-house';
+  const rhythm: D1PreparedStatement[] = [db.prepare(`INSERT INTO sites (id,customer_id,name,lsd,facility_id,lat,lon,access_notes) VALUES (?,?,?,?,'',43.2391,-79.7712,?)`).bind(svcSite, mag.id, 'Scale house, east gate', '', 'Sign in at the scale house window')];
   for (let k = 0; k < 6; k++) {
-    const d = addDays(today, svc ? -(100 + k * 90) : -(52 + k * 45));
+    const d = addDays(today, -(100 + k * 90));
     rhythm.push(db.prepare(`INSERT INTO jobs (id,number,customer_id,site_id,title,scope,status,priority,req_date,req_start,hours,needs,crew_size,contact_id,po,notes,sample,created_by,created_at,updated_at) VALUES (?,?,?,?,?,'','invoiced','normal',?,'07:00',8,?,1,NULL,'','',1,'Office',?,?)`)
-      .bind(`j-svc-${k}`, `J-1990${k}`, mag.id, svcSite, svc ? 'Quarterly truck scale check, scale house' : 'Tank and sump cleanout, Battery 06-11', d, svc ? '[{"type":"scaletruck","qty":1}]' : '[{"type":"vac","qty":1}]', d + 'T14:00:00.000Z', d + 'T14:00:00.000Z'));
+      .bind(`j-svc-${k}`, `J-1990${k}`, mag.id, svcSite, 'Quarterly truck scale check, scale house', d, '[{"type":"scaletruck","qty":1}]', d + 'T14:00:00.000Z', d + 'T14:00:00.000Z'));
   }
   await db.batch(rhythm);
   await logInboxActivities(t);
   await seedSampleMail(t).catch(e => console.error('sample mail', e));
 }
-const SVC_MAIL: typeof SAMPLE_MAIL = [
-  [2, '15:12', 'Truck scale calibration quote', (cu, who) => `Hi,\n\nOur truck scale at ${cu} is due for its yearly calibration. Can you send a quote for the test truck and two technicians, plus what it would cost to replace a load cell if one is out?\n\nI need it by Friday to get it into next year's budget.\n\nThanks,\n${who}`, 'quote', 'Asked for a truck scale calibration quote and a load cell price, by Friday.', 'Send the quote by Friday'],
-  [6, '09:40', 'Thanks for the quick turnaround', (cu, who) => `Morning,\n\nJust a note to say the technician did a good job on the floor scales last week. On time, certificates in our inbox the same day, and the dock was left clean.\n\nWe have the lab balances coming up at ${cu}. I will send dates once our audit is booked.\n\n${who}`, 'other', 'Happy with last week\'s floor scales. Lab balances coming, dates to follow.', 'Watch for the dates'],
-  [11, '13:05', 'Certificates for our quality team', (cu, who) => `Hello,\n\nOur quality team at ${cu} would like one summary each month of everything you calibrated for us: which instruments, as-found and as-left, and anything that failed.\n\nIs that something you can send on the first of the month? A PDF is fine.\n\nRegards,\n${who}`, 'request', 'Wants a monthly calibration summary as a PDF.', 'Set up a monthly report for this customer'],
-  [17, '10:22', 'Rate sheet for the new year', (cu, who) => `Hi there,\n\nPurchasing has asked every vendor for an updated rate sheet before year end. Can you send yours for on-site calibration, the scale truck and lab calibration, with travel?\n\nIf nothing is changing, a note saying so works too.\n\nThanks,\n${who}\n${cu}`, 'request', 'Purchasing needs an updated rate sheet before year end.', 'Send the rate sheet'],
-];
 /** Sample emails on sample accounts, so an email entry in Sales activity opens a real-looking email before any
  *  mailbox is connected. Made-up people at made-up companies, marked as samples, filed as done so they add nothing
  *  to "needs a reply". Its own guard, so workspaces seeded before this get them too. */
 const SAMPLE_MAIL: [number, string, string, (cu: string, who: string) => string, string, string, string][] = [
-  [2, '15:12', 'Hydrovac quote for next month', (cu, who) => `Hi,\n\nWe are lining up next month's work at ${cu}. Can you send a quote for a hydrovac and operator for about three days of daylighting, plus the day rate for a second vac truck if we need it?\n\nI need it by Friday to get it into our budget.\n\nThanks,\n${who}`, 'quote', 'Asked for a three day hydrovac quote and a second vac truck day rate, by Friday.', 'Send the quote by Friday'],
-  [6, '09:40', 'Thanks for the quick turnaround', (cu, who) => `Morning,\n\nJust a note to say the crew did a good job on the tank cleanout last week. On site on time, paperwork was in the same day, and the site was left clean.\n\nWe have two more cleanouts coming up at ${cu}. I will send dates once the shutdown is confirmed.\n\n${who}`, 'other', 'Happy with last week\'s cleanout. Two more cleanouts coming, dates to follow.', 'Watch for the shutdown dates'],
-  [11, '13:05', 'Weekly reports for our production team', (cu, who) => `Hello,\n\nOur production team at ${cu} would like a weekly summary of the work you do for us: which sites, hours, volumes hauled and any issues the crew ran into.\n\nIs that something you can send every Monday? A PDF is fine.\n\nRegards,\n${who}`, 'request', 'Wants a weekly work summary every Monday as a PDF.', 'Set up a weekly report for this customer'],
-  [17, '10:22', 'Rate sheet for the new year', (cu, who) => `Hi there,\n\nPurchasing has asked every vendor for an updated rate sheet before year end. Can you send yours for vac, hydrovac and steamer units, with standby and travel?\n\nIf nothing is changing, a note saying so works too.\n\nThanks,\n${who}\n${cu}`, 'request', 'Purchasing needs an updated rate sheet before year end.', 'Send the rate sheet'],
+  [2, '15:12', 'Truck scale calibration quote', (cu, who) => `Hi,\n\nOur truck scale at ${cu} is due for its yearly calibration. Can you send a quote for the test truck and two technicians, plus what it would cost to replace a load cell if one is out?\n\nI need it by Friday to get it into next year's budget.\n\nThanks,\n${who}`, 'quote', 'Asked for a truck scale calibration quote and a load cell price, by Friday.', 'Send the quote by Friday'],
+  [6, '09:40', 'Thanks for the quick turnaround', (cu, who) => `Morning,\n\nJust a note to say the technician did a good job on the floor scales last week. On time, certificates in our inbox the same day, and the dock was left clean.\n\nWe have the lab balances coming up at ${cu}. I will send dates once our audit is booked.\n\n${who}`, 'other', 'Happy with last week\'s floor scales. Lab balances coming, dates to follow.', 'Watch for the dates'],
+  [11, '13:05', 'Certificates for our quality team', (cu, who) => `Hello,\n\nOur quality team at ${cu} would like one summary each month of everything you calibrated for us: which instruments, as-found and as-left, and anything that failed.\n\nIs that something you can send on the first of the month? A PDF is fine.\n\nRegards,\n${who}`, 'request', 'Wants a monthly calibration summary as a PDF.', 'Set up a monthly report for this customer'],
+  [17, '10:22', 'Rate sheet for the new year', (cu, who) => `Hi there,\n\nPurchasing has asked every vendor for an updated rate sheet before year end. Can you send yours for on-site calibration, the scale truck and lab calibration, with travel?\n\nIf nothing is changing, a note saying so works too.\n\nThanks,\n${who}\n${cu}`, 'request', 'Purchasing needs an updated rate sheet before year end.', 'Send the rate sheet'],
 ];
 export async function seedSampleMail(t: Tenant) {
   const db = t.db;
@@ -411,11 +399,11 @@ export async function seedSampleMail(t: Tenant) {
   const today = localToday(t.company.timezone);
   const rows = (await db.prepare(`SELECT ct.id, ct.name, ct.email, ct.customer_id, cu.name customer FROM contacts ct JOIN customers cu ON cu.id=ct.customer_id WHERE cu.sample=1 AND ct.email<>'' ORDER BY cu.name, ct.name`).all<any>().catch(() => ({ results: [] as any[] }))).results;
   const seen = new Set<string>(); const st: D1PreparedStatement[] = []; let n = 0;
-  const svc = sampleKind(t.settings) === 'service', MAIL = svc ? SVC_MAIL : SAMPLE_MAIL, quiet = svc ? 'Ridgeview' : 'Magpie';
+  const quiet = 'Ridgeview';
   for (const k of rows) {
     if (seen.has(k.customer_id) || String(k.customer).startsWith(quiet)) continue; seen.add(k.customer_id);   // Magpie Lake stays quiet on purpose
     for (let j = 0; j < 2; j++) {
-      const [ago, hhmm, subject, body, category, summary, action] = MAIL[(n + j) % MAIL.length]; const at = `${addDays(today, -(ago + n))}T${hhmm}:00.000Z`; const id = `ms-acct-${n}-${j}`;
+      const [ago, hhmm, subject, body, category, summary, action] = SAMPLE_MAIL[(n + j) % SAMPLE_MAIL.length]; const at = `${addDays(today, -(ago + n))}T${hhmm}:00.000Z`; const id = `ms-acct-${n}-${j}`;
       st.push(db.prepare(`INSERT OR IGNORE INTO messages (id,provider,received_at,mailbox,from_name,from_addr,subject,body,customer_id,category,urgency,needs_reply,summary,action,state,sorted_at,sample) VALUES (?,?,?,?,?,?,?,?,?,?,'normal',0,?,?,'done',?,1)`)
         .bind(id, 'sample', at, 'sales@', `${k.name} (sample)`, k.email, subject, body(k.customer, k.name.split(' ')[0]), k.customer_id, category, summary, action, at));
       st.push(db.prepare(`INSERT OR IGNORE INTO sales_activities (id,opportunity_id,customer_id,kind,at,summary,outcome,"by",sample,contact_id,message_id,auto) VALUES (?,NULL,?,'email',?,?,?,?,1,?,?,1)`)

@@ -1,4 +1,4 @@
--- Good / better / best on a quote, signing, and what happens next (Rylee, 2026-12-16). worker/src/ops/quotes.ts,
+-- Good / better / best on a quote, signing, and what happens next. worker/src/ops/quotes.ts,
 -- quotesign.ts, deposits.ts. The customer switches options on their private link and signs one; that one becomes the quote.
 ALTER TABLE quotes ADD COLUMN IF NOT EXISTS options TEXT NOT NULL DEFAULT '[]';      -- 2 to 4 options, or none: {id,name,blurb,best,hours,days,needs,lines}
 ALTER TABLE quotes ADD COLUMN IF NOT EXISTS chosen TEXT NOT NULL DEFAULT '';         -- the option that was accepted

@@ -1,5 +1,4 @@
--- Building past the monthly amount goes on the next bill (Rylee, 2026-12-17: "it'll be overages ... that incur for the next
--- billing cycle"). worker/src/ops/builder/overage.ts. Control plane only: apply with scripts/pg-migrate.sh, not -all.
+-- Building past the monthly amount goes on the next bill. worker/src/ops/builder/overage.ts. Control plane only: apply with scripts/pg-migrate.sh, not -all.
 -- Safe to run again.
 
 -- When the company first had a card on its plan. Building before that was part of the free trial and is never billed.

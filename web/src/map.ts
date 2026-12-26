@@ -1,12 +1,15 @@
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-// Bundle MapLibre's web worker with the app (it does all GeoJSON work: route lines, facility dots).
+// Bundle MapLibre's web worker with the app (it does all GeoJSON work: route lines, dots).
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 maplibregl.setWorkerUrl(workerUrl);
+import { inCanada } from './ops';
 
 export type Base = 'road' | 'satellite' | 'hybrid';
 
-export function makeMap(el: HTMLElement, base: Base = 'road', center: [number, number] = [-114.5, 53.6], zoom = 5.4) {
+/** Where a map opens before it has anything of the company's own to show: all of Canada for a Canadian company, else the world. */
+export const homeView = (): [[number, number], number] => inCanada() ? [[-96, 57], 2.6] : [[10, 25], 1.2];
+export function makeMap(el: HTMLElement, base: Base = 'road', center: [number, number] = homeView()[0], zoom = homeView()[1]) {
   const map = new maplibregl.Map({
     container: el, center, zoom, maxZoom: 18, attributionControl: false,
     style: {
@@ -35,5 +38,5 @@ export function setBase(map: maplibregl.Map, base: Base) {
   map.setLayoutProperty('hybrid', 'visibility', base === 'hybrid' ? 'visible' : 'none');
 }
 
-export const COLORS = { facility: '#4a4436', licence: '#34628a', spud: '#c9861f', route: '#c9861f' };
+export const COLORS = { route: '#c9861f' };
 export { maplibregl };

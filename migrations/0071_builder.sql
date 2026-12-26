@@ -1,4 +1,4 @@
--- The builder agent (Rylee's yes, 2026-12-16): an owner describes a tool, the agent writes and tests it in a sealed
+-- The builder agent: an owner describes a tool, the agent writes and tests it in a sealed
 -- computer, the owner publishes it. This file holds what it costs and the builds; worker/src/ops/builder/spend.ts.
 -- Money is kept in whole millionths of a US dollar, so nothing is lost to rounding. Safe to run again.
 

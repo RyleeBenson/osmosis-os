@@ -1,14 +1,15 @@
 // Project controls across the company: contract, budget as awarded and now, spent, committed, forecast at completion,
 // margin, earned and billed, per project and in total, by division, with what needs a look. CSV for the accountant.
 // Divisions and cost centres are set up here (owner and office). Server: worker/src/ops/controls.ts, divisions.ts.
+import { cash0, sym } from '../../../worker/src/ops/currency';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { toast, toastErr, Skeleton, Link, useRoute } from '../ui';
 import { useMeta, can } from '../ops';
 import { Modal } from './Projects';
 
-const cad = (n: number | null | undefined) => n == null ? '—' : `$${Math.round(n).toLocaleString('en-CA')}`;
-const k = (n: number) => Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000).toLocaleString('en-CA')}k`;
+const cad = (n: number | null | undefined) => n == null ? '—' : cash0(n);
+const k = (n: number) => Math.abs(n) >= 1e6 ? `${sym()}${(n / 1e6).toFixed(2)}M` : `${cash0(n / 1000)}k`;
 const STATUS_LABEL: Record<string, string> = { planned: 'Planned', active: 'Active', closed: 'Closed' };
 
 export default function Controls() {

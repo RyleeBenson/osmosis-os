@@ -1,5 +1,5 @@
-// The one attach control (Mac app review finding 8a, brand spec E): anything you write to someone can carry
-// photos, files (PDF) and links to a job, ticket or day report. Files go through the same store as every other
+// The one attach control: anything you write to someone can carry
+// photos, files (PDF) and links to a job, work order or day report. Files go through the same store as every other
 // photo. A record link is a link, not a copy: it opens the live record, which checks the reader's own access.
 import { crewTicketFilter } from './tickets';
 import { keepVersion } from './versions';
@@ -18,7 +18,7 @@ export const MAX_ATTACH = 20, MAX_ON_RECORD = 300;   // with one message, and ke
 const RECORDS = ['job', 'ticket', 'report'] as const; type Rec = typeof RECORDS[number];
 const LINK: Record<Rec, (id: string) => string> = { job: id => `/jobs/${id}`, ticket: id => `/tickets/${id}`, report: id => `/r/${id}` };
 
-/** The records this person may attach: staff see all, crews see their own tickets (same rule as the ticket list), customers attach none. */
+/** The records this person may attach: staff see all, teams see their own work orders (same rule as the work order list), customers attach none. */
 async function findRecords(t: Tenant, userId: string, kind: Rec, q: string, id?: string) {
   if (t.role === 'customer') return [];
   const like = `%${q.toLowerCase()}%`; const one = id ? ' AND x.id=?' : '';
@@ -38,7 +38,7 @@ export function checkAttachments(list: unknown): AttachIn[] {
   return list.map((a: any) => {
     if (a?.kind === 'photo' || a?.kind === 'file') { if (typeof a.upload === 'string' && a.upload) return { kind: a.kind, upload: a.upload.slice(0, 60), name: String(a.name ?? '').slice(0, 200) }; if (typeof a.data !== 'string') throw fail('That file did not come through. Try again.'); return { kind: a.kind, data: a.data, name: String(a.name ?? '').slice(0, 200) }; }
     if (RECORDS.includes(a?.kind)) { if (!a.id) throw fail('Pick the record to attach.'); return { kind: a.kind, id: String(a.id) }; }
-    throw fail('Attach a photo, a file, a job, a ticket or a report.');
+    throw fail('Attach a photo, a file, a job, a work order or a report.');
   });
 }
 export async function saveAttachments(env: Env, t: Tenant, userId: string, owner: Owner, ownerId: string, list: AttachIn[]) {
@@ -83,7 +83,7 @@ export async function attachmentFile(env: Env, t: Tenant, a: { file_id?: string;
 
 export const attach = new Hono<Ctx>();
 attach.get('/search', async c => {
-  const t = need(c, 'ops.read'); const kind = c.req.query('kind') as Rec; if (!RECORDS.includes(kind)) throw fail('Search jobs, tickets or reports.');
+  const t = need(c, 'ops.read'); const kind = c.req.query('kind') as Rec; if (!RECORDS.includes(kind)) throw fail('Search jobs, work orders or reports.');
   return c.json({ results: await findRecords(t, c.get('user').id, kind, String(c.req.query('q') ?? '').trim().slice(0, 60)) });
 });
 
@@ -129,7 +129,7 @@ attach.delete('/item/:aid', async c => {
   const a = await c.get('tenant').db.prepare('SELECT id, owner, owner_id, file_id FROM attachments WHERE id=?').bind(c.req.param('aid')).first<any>();
   if (!a || (a.owner !== 'record' && !Object.prototype.hasOwnProperty.call(ON, a.owner))) throw fail('Not found', 404);
   const { t, owner } = await onRecord(c, a.owner, a.owner_id, true);
-  // Edits keep history (Rylee, 2026-12-07): the attachment row is copied and its file stays, so it can be restored.
+  // Edits keep history: the attachment row is copied and its file stays, so it can be restored.
   await keepVersion(t.db, 'attachments', a.id, 'remove', t.actor, 'Removed');
   await t.db.prepare('DELETE FROM attachments WHERE id=?').bind(a.id).run();
   return c.json({ attachments: await onList(t, owner, a.owner_id), can_change: true });

@@ -1,4 +1,4 @@
--- Access tiers for the public facility and market tool (docs/TIERS-PLAN.md), Team mode and dashboards.
+-- Access tiers, Team mode and dashboards.
 -- Control-plane tables (read and written through the DB binding); like every migration it also runs on the
 -- company databases, where these tables stay empty.
 
@@ -62,7 +62,7 @@ CREATE INDEX IF NOT EXISTS dashboards_user ON dashboards(user_id, mode);
 CREATE INDEX IF NOT EXISTS dashboards_company ON dashboards(company_id, shared_role);
 
 -- Industry headlines (public RSS feeds: title, link, source, date; we link out, we don't copy articles) and
--- end-of-day share prices (filled only once Rylee approves a data source).
+-- end-of-day share prices.
 CREATE TABLE IF NOT EXISTS news_items (
   id TEXT PRIMARY KEY,
   source TEXT NOT NULL,

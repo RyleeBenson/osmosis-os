@@ -11,9 +11,9 @@ type Team = { team: string; label: string; lead: boolean; agent: Agent | null; u
 type Data = { on: boolean; cap: number; resets: string; max: number; teams: Team[] };
 const when = (s: string) => new Date(s).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const HINT: Record<string, string> = {
-  dispatch: 'e.g. Fill urgent jobs first. Keep one truck free for call-outs on weekends. New hires never go out alone.',
+  dispatch: 'e.g. Fill urgent jobs first. Keep one vehicle free for call-outs on weekends. New hires never go out alone.',
   sales: 'e.g. Call quoted deals back within two days. Our best months are November to March. Keep call notes short.',
-  hr: 'e.g. Tickets have to be renewed 30 days before they expire. Orientation is on Mondays.',
+  hr: 'e.g. Certificates have to be renewed 30 days before they expire. Orientation is on Mondays.',
   operations: 'e.g. A unit is serviced every 400 hours. Flag any job running past 14 hours.',
   marketing: 'e.g. Plain words, no slogans. We want more maintenance contracts this year.',
 };
@@ -27,7 +27,7 @@ export function Agents() {
   return (
     <div className="agents">
       <div className="head"><div><h1>Team agents</h1><p>One AI agent for each team, set up the way that team works. Anyone on the team can ask it. Its lead can also have it prepare changes, and nothing is saved until the lead presses Confirm.</p></div></div>
-      {!d.on ? <div className="sheet"><div className="sheet-b small">Team agents aren't turned on for this sign-in. Ask an owner, or Service Road if you are one.</div></div>
+      {!d.on ? <div className="sheet"><div className="sheet-b small">Team agents aren't turned on for this sign-in. Ask an owner, or whoever runs this server.</div></div>
         : !d.teams.length ? <div className="sheet"><div className="sheet-b small">You're not on a team yet. {can(meta, 'admin') && !meta?.viewing ? <>Set teams in <Link to="/settings">Settings, Team</Link>.</> : 'An owner sets teams in Settings, Team.'}</div></div>
         : <div className="agent-list">{d.teams.map(t => <TeamAgent key={t.team} t={t} d={d} reload={load} />)}</div>}
     </div>

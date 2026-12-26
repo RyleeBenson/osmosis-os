@@ -1,8 +1,8 @@
-// "Catch me up" (Mac app review finding 12f): what one person did, or what the whole company did, over a chosen
+// "Catch me up": what one person did, or what the whole company did, over a chosen
 // period. Every line is counted from the records and links to where it came from. The AI rundown is optional.
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { Link, toast, Skeleton, toastErr } from '../ui';
+import { Link, Skeleton, toastErr } from '../ui';
 import { PRODUCT } from '../../../worker/src/brand';
 
 const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

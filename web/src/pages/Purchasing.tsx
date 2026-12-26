@@ -1,16 +1,17 @@
 // Purchasing: purchase orders tied to projects, suppliers, what was received or used, rentals on and off rent, and
-// what needs a person (rentals out past their date, billable costs not on an approved master ticket, drafts waiting).
+// what needs a person (rentals out past their date, billable costs not on an approved master work order, drafts waiting).
 // Server: worker/src/ops/purchasing.ts.
+import { cash0, price } from '../../../worker/src/ops/currency';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { toast, toastErr, Skeleton, Link, useRoute } from '../ui';
-import { useMeta, can, dayLabel } from '../ops';
+import { useMeta, can, dayLabel, supTax } from '../ops';
 import { EditedMark } from '../history';
 import { Modal } from './Projects';
 import { PartsToOrder } from './PartsToOrder';
 
-const cad = (n: number | null | undefined) => n == null ? '—' : `$${Math.round(n).toLocaleString('en-CA')}`;
-const cad2 = (n: number | null | undefined) => n == null ? '—' : `$${n.toLocaleString('en-CA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const cad = (n: number | null | undefined) => n == null ? '—' : cash0(n);
+const cad2 = (n: number | null | undefined) => n == null ? '—' : price(n);
 const shortDay = (d: string) => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
 const TONE: Record<string, string> = { draft: '', approved: 'blue', issued: 'blue', closed: 'green', void: '' };
 const num = (v: any) => Number(String(v ?? '').replace(/[$,\s%]/g, ''));
@@ -27,13 +28,13 @@ export default function Purchasing() {
   const nFlags = flags ? flags.not_returned.length + flags.unbilled.length : 0;
   return <>
     <div className="head">
-      <div><h1>Purchasing</h1><p>Purchase orders for rentals, subcontractors, consumables, materials, freight and camp, tied to the project. Rentals are charged by the day until they go back; billable items flow onto the master ticket at cost plus markup.</p></div>
+      <div><h1>Purchasing</h1><p>Purchase orders for rentals, subcontractors, consumables, materials, freight and camp, tied to the project. Rentals are charged by the day until they go back; billable items flow onto the master work order at cost plus markup.</p></div>
       {d.can_write && <div className="row"><button className="btn sm" onClick={() => setAdding(true)}>New purchase order</button></div>}
     </div>
     <div className="kpis">
       <div className="kpi"><b>{cad(d.committed)}</b><span>committed, not spent yet</span></div>
       <div className={`kpi ${flags?.not_returned.length ? 'red' : ''}`}><b>{flags?.not_returned.length ?? '—'}</b><span>rentals out past their date</span></div>
-      <div className={`kpi ${flags?.unbilled_total ? 'amber' : ''}`}><b>{flags ? cad(flags.unbilled_total) : '—'}</b><span>billable, not on a master ticket</span></div>
+      <div className={`kpi ${flags?.unbilled_total ? 'amber' : ''}`}><b>{flags ? cad(flags.unbilled_total) : '—'}</b><span>billable, not on a master work order</span></div>
       <div className="kpi"><b>{d.purchase_orders.filter((p: any) => p.status === 'draft').length}</b><span>drafts waiting</span></div>
     </div>
     <div className="sheet">
@@ -66,8 +67,8 @@ export default function Purchasing() {
         <div><h3 style={{ margin: '0 0 6px' }}>Rentals out past their off-rent date</h3>
           {flags.not_returned.length === 0 ? <p className="small mute">None. Every rental is back or inside its dates.</p> : flags.not_returned.map((r: any, i: number) => <div key={i} className="small" style={{ marginBottom: 6 }}><Link to={`/purchasing/${r.po}`}>{r.po}</Link> {r.item}, {r.supplier}{r.project ? ` on ${r.project}` : ''}: due back {shortDay(r.off_rent_due)}, <b className="err">{r.days_over} days over</b>, {cad(r.cost_per_day)} a day ({cad(r.extra_cost)} so far)</div>)}
         </div>
-        <div><h3 style={{ margin: '0 0 6px' }}>Billable, not on an approved master ticket</h3>
-          {flags.unbilled.length === 0 ? <p className="small mute">Nothing waiting. Every billable purchase used so far is on an approved master ticket.</p> : flags.unbilled.map((r: any, i: number) => <div key={i} className="small" style={{ marginBottom: 6 }}><Link to={`/purchasing/${r.po}`}>{r.po}</Link> {r.item}{r.project ? ` on ${r.project}` : ''}: {r.qty} {r.uom}, <b>{cad(r.amount)}</b></div>)}
+        <div><h3 style={{ margin: '0 0 6px' }}>Billable, not on an approved master work order</h3>
+          {flags.unbilled.length === 0 ? <p className="small mute">Nothing waiting. Every billable purchase used so far is on an approved master work order.</p> : flags.unbilled.map((r: any, i: number) => <div key={i} className="small" style={{ marginBottom: 6 }}><Link to={`/purchasing/${r.po}`}>{r.po}</Link> {r.item}{r.project ? ` on ${r.project}` : ''}: {r.qty} {r.uom}, <b>{cad(r.amount)}</b></div>)}
         </div>
         <div><h3 style={{ margin: '0 0 6px' }}>Drafts waiting</h3>
           {flags.drafts.length === 0 ? <p className="small mute">None.</p> : flags.drafts.map((r: any) => <div key={r.number} className="small"><Link to={`/purchasing/${r.number}`}>{r.number}</Link> {cad(r.total)}{r.project ? ` for ${r.project}` : ''}{r.needed_by ? `, needed ${shortDay(r.needed_by)}` : ''}</div>)}
@@ -182,7 +183,7 @@ export function PoPage({ id }: { id: string }) {
           </td>
         </tr>)}</tbody>
       </table></div>}
-      <p className="tiny mute" style={{ margin: '8px 16px 12px' }}>A rental is charged per day from on-rent until it is returned, or to today while it is still out. Other lines are charged on what was received. Billable lines go onto the project's master ticket: rentals each day they are out, other lines the day they are received.</p>
+      <p className="tiny mute" style={{ margin: '8px 16px 12px' }}>A rental is charged per day from on-rent until it is returned, or to today while it is still out. Other lines are charged on what was received. Billable lines go onto the project's master work order: rentals each day they are out, other lines the day they are received.</p>
     </div>
     {dlg && typeof dlg === 'object' && 'line' in dlg && <PoLineDialog po={po} l={dlg.line} cats={d.categories} onClose={() => setDlg(null)} onDone={() => { setDlg(null); load(); }} />}
     {dlg && typeof dlg === 'object' && 'receive' in dlg && <QtyDialog title={`Receive ${dlg.receive.label}`} label={`How many ${dlg.receive.uom} came in or were used? (a negative number corrects it)`} today={d.today} onClose={() => setDlg(null)} onSend={(qty, date) => post(`lines/${dlg.receive.id}/receive`, { qty, date }, 'Received.')} />}
@@ -209,7 +210,7 @@ function PoEmail({ po, m, st, onDone }: { po: any; m: any; st: any; onDone: () =
     <div className="field"><label htmlFor="pm-to">To</label><input id="pm-to" type="email" className="input" value={to} readOnly={!can} onChange={e => setTo(e.target.value)} placeholder="orders@supplier.ca" /></div>
     <div className="po-letter"><div className="small mute">{m.subject}</div><p>{m.hello}</p>
       {can ? <textarea className="input" aria-label="Your words above the order" rows={2} value={note} onChange={e => setNote(e.target.value)} /> : <p>{note}</p>}
-      <table><tbody>{m.rows.map((r: any, i: number) => <tr key={i}><td>{r.what}</td><td className="n">{r.qty}</td><td className="n hide-sm">{r.price}</td><td className="n">{r.total}</td></tr>)}<tr><td colSpan={2}><b>Total before GST</b></td><td className="hide-sm" /><td className="n"><b>{m.total}</b></td></tr></tbody></table>
+      <table><tbody>{m.rows.map((r: any, i: number) => <tr key={i}><td>{r.what}</td><td className="n">{r.qty}</td><td className="n hide-sm">{r.price}</td><td className="n">{r.total}</td></tr>)}<tr><td colSpan={2}><b>Total before {supTax()}</b></td><td className="hide-sm" /><td className="n"><b>{m.total}</b></td></tr></tbody></table>
       {m.needed_by && <p>Needed by {m.needed_by}.</p>}<p>Please put {po.number} on the invoice.</p><p>{m.from}</p></div>
     {can && <div className="row wrap" style={{ gap: 10 }}><button className="btn primary" disabled={busy || !to.trim() || !m.can} onClick={send}>{busy ? 'Sending…' : po.status === 'draft' ? 'Approve and email' : 'Email it'}</button><span className="small mute">{!m.can ? 'Email is not available here, so use Approve only.' : !to.trim() ? `Add ${po.supplier}’s email address first.` : 'Replies come to your own email.'}</span></div>}
   </div></div>;
@@ -240,10 +241,10 @@ function PoLineDialog({ po, l, cats, onClose, onDone }: { po: any; l: any; cats:
       <div className="field"><label htmlFor="pl-cat">Kind</label><select id="pl-cat" className="select" value={f.category} onChange={e => { const c = e.target.value; setF((x: any) => ({ ...x, category: c, uom: c === 'rental' ? 'day' : c === 'accommodation' ? 'night' : 'each' })); }}>{cats.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
       {!rental && <div className="field"><label htmlFor="pl-uom">Unit</label><select id="pl-uom" className="select" value={f.uom} onChange={set('uom')}>{['each', 'hr', 'L', 'm3', 'km', 'night', 'lot'].map(u => <option key={u} value={u}>{u}</option>)}</select></div>}
     </div>
-    <div className="field"><label htmlFor="pl-label">What it is</label><input id="pl-label" className="input" value={f.label ?? ''} onChange={set('label')} placeholder={rental ? 'Light tower, diesel, 4 head' : 'Absorbent pads, bale of 100'} /></div>
+    <div className="field"><label htmlFor="pl-label">What it is</label><input id="pl-label" className="input" value={f.label ?? ''} onChange={set('label')} placeholder={rental ? 'Scissor lift, 19 ft' : 'Printer paper, case of 10'} /></div>
     <div className="two">
       <div className="field"><label htmlFor="pl-qty">Quantity</label><input id="pl-qty" className="input" inputMode="decimal" value={f.qty} onChange={set('qty')} /></div>
-      <div className="field"><label htmlFor="pl-cost">Cost per {rental ? 'day' : f.uom}</label><input id="pl-cost" className="input" inputMode="decimal" value={f.unit_cost} onChange={set('unit_cost')} placeholder="$0" /></div>
+      <div className="field"><label htmlFor="pl-cost">Cost per {rental ? 'day' : f.uom}</label><input id="pl-cost" className="input" inputMode="decimal" value={f.unit_cost} onChange={set('unit_cost')} placeholder={cash0(0)} /></div>
     </div>
     <div className="two">
       <div className="field"><label htmlFor="pl-from">{rental ? 'On rent from' : 'Needed'}</label><input id="pl-from" type="date" className="input" value={f.start_date} onChange={set('start_date')} /></div>

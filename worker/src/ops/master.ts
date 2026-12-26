@@ -1,16 +1,17 @@
-// Master tickets (large-project companies, private SSI demo 2026-12-07). One per project, day and shift.
+// Master work orders (large-project companies). One per project, day and shift.
 // It rolls up what was actually on the project that shift and checks it against the plan:
 //   People   timesheets (hours on the project's jobs, or the whole sheet for people assigned to the project directly)
-//            against crew on the shift's bookings and the project crew, and the project's needs by role.
-//   Units    field tickets on the project's jobs against the shift's bookings and the needs by unit type.
+//            against staff on the shift's bookings and the project staff, and the project's needs by role.
+//   Units    work orders on the project's jobs against the shift's bookings and the needs by unit type.
 //   Rentals  rentals that belong to the project and are out that day.
-//   Extras   mileage, standby, materials and fees from the field tickets, plus lines a person adds here.
-// Missing items are flagged: assigned with no hours, booked with no ticket, a ticket the customer has not signed,
-// a role or unit type short against the plan, a rate off the price book. Truck charges and the crew on the truck are
-// billed on the truck's field ticket, so those people carry no rate here; people assigned to the project directly
+//   Extras   mileage, standby, materials and fees from the work orders, plus lines a person adds here.
+// Missing items are flagged: assigned with no hours, booked with no work order, a work order the customer has not signed,
+// a role or unit type short against the plan, a rate off the price book. Vehicle charges and the team on the vehicle are
+// billed on the vehicle's work order, so those people carry no rate here; people assigned to the project directly
 // (supervisors, labourers) and rentals are billed here at a rate the office approves.
-// Approval chain, enforced here: open -> checked (supervisor) -> reviewed (dispatch) -> approved (office, rates).
+// Approval chain, enforced here: open -> checked (supervisor) -> reviewed (the office) -> approved (office, rates).
 // While open the lines are worked out live; checking saves them as they stood. Nothing here sends anything.
+import { roundRate, roundTo, sym, big } from './currency';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, can, type Tenant } from './tenant';
@@ -20,6 +21,7 @@ import { priceList } from './tickets';
 import { poMasterLines } from './purchasing';
 import { addDays, daysBetween } from './finance';
 import { typed, words } from '../asktext';
+import { companyTax } from './companytax';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const master = new Hono<Ctx>();
@@ -28,15 +30,16 @@ const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 10)}`;
 const nowIso = () => new Date().toISOString();
 const str = typed;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const r2 = (n: number) => Math.round(n * 100) / 100;
-const cad = (n: number) => `$${r2(n).toLocaleString('en-CA')}`;
+const q2 = (n: number) => Math.round(n * 100) / 100;   // hours and quantities
+const r2 = (n: number) => roundTo(n);
+const cad = (n: number) => `${sym()}${roundRate(n).toLocaleString('en-CA')}`;
 
 export const SECTIONS = ['people', 'units', 'rentals', 'extras'] as const;
 const LABOUR_CODE: Record<string, string> = { supervisor: 'SUPER', swamper: 'SWAMPER', labourer: 'LABOUR', operator: 'OPERATOR' };
 const ROLE_NOUN: Record<string, [string, string]> = { supervisor: ['supervisor', 'supervisors'], operator: ['operator', 'operators'], swamper: ['swamper', 'swampers'], labourer: ['labourer', 'labourers'] };
 const UNIT_KINDS = new Set(['equipment', 'standby', 'labour']);
 const EXTRA_KINDS = new Set(['mileage', 'material', 'fee']);
-const STATUS_LABEL: Record<string, string> = { open: 'Not checked', checked: 'Checked by supervisor', reviewed: 'Reviewed by dispatch', approved: 'Approved' };
+const STATUS_LABEL: Record<string, string> = { open: 'Not checked', checked: 'Checked by supervisor', reviewed: 'Reviewed by the office', approved: 'Approved' };
 
 export type Line = {
   id: string; section: string; ref_id: string; label: string; what: string; detail: string;
@@ -50,7 +53,7 @@ async function getProject(t: Tenant, idOrNumber: string) {
   return p;
 }
 
-/** A supervisor works on the master tickets of the projects they supervise, and only those. Everyone else with the
+/** A supervisor works on the master work orders of the projects they supervise, and only those. Everyone else with the
  *  permission sees every project. Checked on the server for every read and write. */
 async function supervises(t: Tenant, projectId: string, day?: string) {
   if (t.role !== 'supervisor') return true;
@@ -64,7 +67,7 @@ async function mustSupervise(t: Tenant, projectId: string, day?: string) {
   if (!(await supervises(t, projectId, day))) throw fail(day ? 'You are not the supervisor on this project for that day.' : 'You are not a supervisor on this project.', 403);
 }
 
-/** Work out the master ticket's lines from the records. */
+/** Work out the master work order's lines from the records. */
 export async function rollup(t: Tenant, p: any, day: string, shift: 'day' | 'night'): Promise<{ lines: Line[]; plan: any[] }> {
   const jobIds = (await t.db.prepare('SELECT id FROM jobs WHERE project_id=?').bind(p.id).all<any>()).results.map((r: any) => r.id as string);
   const inJobs = jobIds.length ? `IN (${jobIds.map(() => '?').join(',')})` : `IN ('')`;
@@ -91,7 +94,7 @@ export async function rollup(t: Tenant, p: any, day: string, shift: 'day' | 'nig
     FROM timesheets ts JOIN people pe ON pe.id=ts.person_id LEFT JOIN timesheet_lines tl ON tl.timesheet_id=ts.id
     WHERE ts.work_date=? AND (ts.person_id IN (${[...expected.keys(), ''].map(() => '?').join(',')}) OR tl.job_id ${inJobs})`).bind(day, ...expected.keys(), '', ...jobIds).all<any>()).results;
   const sheets = new Map<string, { id: string; status: string; name: string; sheet_hours: number; job_hours: number; any_job_line: boolean; night: boolean; other: boolean }>();
-  // People planned on the other shift that day: their hours belong to that shift's master ticket.
+  // People planned on the other shift that day: their hours belong to that shift's master work order.
   const otherShift = new Set((await t.db.prepare('SELECT person_id FROM project_crew WHERE project_id=? AND shift<>? AND start_date<=? AND end_date>=?').bind(p.id, shift, day, day).all<any>()).results.map((r: any) => r.person_id as string));
   for (const r of sheetRows) {
     const s = sheets.get(r.person_id) ?? { id: r.id, status: r.status, name: r.name, sheet_hours: r.sheet_hours ?? 0, job_hours: 0, any_job_line: false, night: false, other: false };
@@ -104,7 +107,7 @@ export async function rollup(t: Tenant, p: any, day: string, shift: 'day' | 'nig
   const base = (o: Partial<Line>): Line => ({ id: '', section: 'people', ref_id: '', label: '', what: '', detail: '', source: [], planned: false, qty: 0, uom: 'hr', rate: null, book_rate: null, amount: 0, rate_editable: false, flags: [], manual: false, ...o });
   for (const e of expected.values()) {
     const s = sheets.get(e.person_id);
-    const hours = s ? r2(e.direct && !s.any_job_line ? s.sheet_hours : s.job_hours) : 0;
+    const hours = s ? q2(e.direct && !s.any_job_line ? s.sheet_hours : s.job_hours) : 0;
     const flags: string[] = [];
     if (!s || hours <= 0) flags.push('No hours recorded');
     else if (s.status === 'draft') flags.push('Timesheet not submitted yet');
@@ -114,14 +117,14 @@ export async function rollup(t: Tenant, p: any, day: string, shift: 'day' | 'nig
       if (hours > 0 && !pi) flags.push(`No ${ROLE_NOUN[e.role]?.[0] ?? e.role} rate in the price book`);
       lines.push(base({ ref_id: e.person_id, label: e.name, what: e.role, detail: 'On the project', source: src, planned: true, qty: hours, rate: pi?.rate ?? null, book_rate: pi?.rate ?? null, amount: r2(hours * (pi?.rate ?? 0)), rate_editable: true, flags }));
     } else {
-      lines.push(base({ ref_id: e.person_id, label: e.name, what: e.role, detail: `On ${e.booking.unit_no}, billed on its field ticket`, source: src, planned: true, qty: hours, flags }));
+      lines.push(base({ ref_id: e.person_id, label: e.name, what: e.role, detail: `On ${e.booking.unit_no}, billed on its work order`, source: src, planned: true, qty: hours, flags }));
     }
   }
   // Hours on the project's jobs from someone who was not on the plan for this shift.
   for (const [pid, s] of sheets) {
     if (expected.has(pid) || s.job_hours <= 0 || s.other || otherShift.has(pid)) continue;
     if (shift === 'night' && !s.night) continue;  // night hours show only when the line names a night booking
-    lines.push(base({ ref_id: pid, label: s.name, what: 'labourer', detail: 'Hours on this project\'s jobs', source: [['timesheet', s.id, 'Timesheet']], qty: r2(s.job_hours), flags: ['Not on the plan for this shift'] }));
+    lines.push(base({ ref_id: pid, label: s.name, what: 'labourer', detail: 'Hours on this project\'s jobs', source: [['timesheet', s.id, 'Timesheet']], qty: q2(s.job_hours), flags: ['Not on the plan for this shift'] }));
   }
 
   // ---------- units ----------
@@ -133,10 +136,10 @@ export async function rollup(t: Tenant, p: any, day: string, shift: 'day' | 'nig
     const tks = tickets.filter((x: any) => x.unit_id === unitId && !seenTickets.has(x.id));
     tks.forEach((x: any) => seenTickets.add(x.id));
     const ls = tlines.filter((l: any) => tks.some((x: any) => x.id === l.ticket_id));
-    const hours = r2(ls.filter((l: any) => l.kind === 'equipment' && l.uom === 'hr').reduce((n: number, l: any) => n + l.qty, 0));
+    const hours = q2(ls.filter((l: any) => l.kind === 'equipment' && l.uom === 'hr').reduce((n: number, l: any) => n + l.qty, 0));
     const amount = r2(ls.filter((l: any) => UNIT_KINDS.has(l.kind)).reduce((n: number, l: any) => n + l.amount, 0));
     const flags: string[] = [];
-    if (b && !tks.length) flags.push('No field ticket');
+    if (b && !tks.length) flags.push('No work order');
     if (!b) flags.push('Not on the plan for this shift');
     for (const x of tks) {
       if (x.status === 'draft') flags.push(`${x.number} not submitted yet`);
@@ -149,7 +152,7 @@ export async function rollup(t: Tenant, p: any, day: string, shift: 'day' | 'nig
     const src: [string, string, string][] = [];
     if (b) src.push(['job', b.job_id, `${b.job_no}`]);
     for (const x of tks) src.push(['ticket', x.id, x.number]);
-    lines.push(base({ section: 'units', ref_id: unitId, label: unitNo, what: type, detail: tks.length ? `Billed on ${tks.map((x: any) => x.number).join(', ')}, crew on the truck included` : 'Booked for this shift', source: src, planned: !!b, qty: hours, rate: ticketRate, book_rate: pi?.rate ?? null, amount, flags }));
+    lines.push(base({ section: 'units', ref_id: unitId, label: unitNo, what: type, detail: tks.length ? `Billed on ${tks.map((x: any) => x.number).join(', ')}, staff on the vehicle included` : 'Booked for this shift', source: src, planned: !!b, qty: hours, rate: ticketRate, book_rate: pi?.rate ?? null, amount, flags }));
   };
   const unitsDone = new Set<string>();
   for (const b of bookings) { if (unitsDone.has(b.unit_id)) continue; unitsDone.add(b.unit_id); unitLine(b.unit_id, b.unit_no, b.type, b); }
@@ -172,12 +175,12 @@ export async function rollup(t: Tenant, p: any, day: string, shift: 'day' | 'nig
   // ---------- billable purchases: rented-in equipment on rent, other lines received that day ----------
   for (const l of await poMasterLines(t.db, p.id, day, shift)) lines.push(base(l));
 
-  // ---------- extras from the tickets ----------
+  // ---------- extras from the work orders ----------
   for (const l of tlines.filter((l: any) => EXTRA_KINDS.has(l.kind))) {
     const tk = tickets.find((x: any) => x.id === l.ticket_id);
     const flags: string[] = [];
     if (l.book_rate != null && Math.abs(l.rate - l.book_rate) > 0.004) flags.push(`At ${cad(l.rate)}, price book ${cad(l.book_rate)}`);
-    lines.push(base({ section: 'extras', ref_id: l.price_item_id ?? '', label: l.label, what: l.kind, detail: `On ${tk?.number ?? 'a ticket'}${tk?.unit_no ? ` (${tk.unit_no})` : ''}`, source: [['ticket', l.ticket_id, tk?.number ?? 'Ticket']], planned: true, qty: l.qty, uom: l.uom, rate: l.rate, book_rate: l.book_rate ?? null, amount: r2(l.amount), flags }));
+    lines.push(base({ section: 'extras', ref_id: l.price_item_id ?? '', label: l.label, what: l.kind, detail: `On ${tk?.number ?? 'a work order'}${tk?.unit_no ? ` (${tk.unit_no})` : ''}`, source: [['ticket', l.ticket_id, tk?.number ?? 'Work order']], planned: true, qty: l.qty, uom: l.uom, rate: l.rate, book_rate: l.book_rate ?? null, amount: r2(l.amount), flags }));
   }
 
   // ---------- against the plan: needs by role and unit type ----------
@@ -204,8 +207,8 @@ async function findMaster(t: Tenant, projectId: string, day: string, shift: stri
 }
 async function ensureMaster(t: Tenant, p: any, day: string, shift: string) {
   const m = await findMaster(t, p.id, day, shift); if (m) return m;
-  const now = nowIso(); const id = nid('mt');
-  await t.db.prepare('INSERT INTO master_tickets (id,number,project_id,work_date,shift,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)').bind(id, await nextNumber(t.db), p.id, day, shift, 'open', now, now).run();
+  const now = nowIso(), id = nid('mt'), tax = await companyTax(t);
+  await t.db.prepare('INSERT INTO master_tickets (id,number,project_id,work_date,shift,status,created_at,updated_at,tax_name,tax_rate) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(id, await nextNumber(t.db), p.id, day, shift, 'open', now, now, tax.name, tax.rate).run();
   return findMaster(t, p.id, day, shift);
 }
 
@@ -218,7 +221,7 @@ function readKey(c: any, p: any) {
   return { day, shift: shift as 'day' | 'night' };
 }
 
-/** The whole master ticket: saved lines once checked, otherwise worked out now (plus manual lines). Money (rates and
+/** The whole master work order: saved lines once checked, otherwise worked out now (plus manual lines). Money (rates and
  *  amounts) only for roles with billing; everyone else sees quantities and flags. */
 async function view(t: Tenant, p: any, day: string, shift: 'day' | 'night') {
   const m = await findMaster(t, p.id, day, shift);
@@ -250,7 +253,7 @@ async function view(t: Tenant, p: any, day: string, shift: 'day' | 'night') {
 
 // ---------------- routes ----------------
 
-/** What is waiting, across projects: shifts past with no check, checked waiting for dispatch, reviewed waiting for the
+/** What is waiting, across projects: shifts past with no check, checked waiting for the office, reviewed waiting for the
  *  office. Supervisors see only the projects they supervise. ?project= narrows it to one project with every day. */
 master.get('/', async c => {
   const t = need(c, 'master'); const today = localToday(t.company.timezone);
@@ -292,16 +295,16 @@ master.post('/:project/:day/:shift/extras', async c => {
   const qty = Number(b.qty); if (!(qty > 0 && qty <= 100000)) throw fail('Say how many.');
   const uom = ['hr', 'day', 'each', 'km', 'm3', 'L'].includes(b.uom) ? b.uom : 'each';
   const m = await ensureMaster(t, p, day, shift);
-  if (m.status !== 'open') throw fail('This master ticket is already checked. Send it back first to add to it.');
+  if (m.status !== 'open') throw fail('This master work order is already checked. Send it back first to add to it.');
   await t.db.prepare('INSERT INTO master_ticket_lines (id,master_id,section,label,what,detail,qty,uom,rate_editable,flags,manual,sort,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,1,?,1,?,?,?)')
-    .bind(nid('ml'), m.id, 'extras', label, 'manual', words(b.detail) || `Added by ${t.actor}`, qty, uom, JSON.stringify(['Added on the master ticket, needs a rate']), 900, t.actor, nowIso()).run();
+    .bind(nid('ml'), m.id, 'extras', label, 'manual', words(b.detail) || `Added by ${t.actor}`, qty, uom, JSON.stringify(['Added on the master work order, needs a rate']), 900, t.actor, nowIso()).run();
   return c.json({ ok: true });
 });
 master.delete('/:project/:day/:shift/extras/:lid', async c => {
   const t = need(c, 'master.check'); const p = await getProject(t, c.req.param('project')); const { day, shift } = readKey(c, p);
   await mustSupervise(t, p.id, day);
   const m = await findMaster(t, p.id, day, shift); if (!m) throw fail('Line not found', 404);
-  if (m.status !== 'open') throw fail('This master ticket is already checked. Send it back first.');
+  if (m.status !== 'open') throw fail('This master work order is already checked. Send it back first.');
   await t.db.prepare('DELETE FROM master_ticket_lines WHERE id=? AND master_id=? AND manual=1').bind(c.req.param('lid'), m.id).run();
   return c.json({ ok: true });
 });
@@ -338,24 +341,24 @@ master.post('/:project/:day/:shift/check', async c => {
   return c.json({ ok: true, number: m.number });
 });
 
-/** Dispatch reviews the checked quantities. */
+/** Office reviews the checked quantities. */
 master.post('/:project/:day/:shift/review', async c => {
   const t = need(c, 'master.review'); const p = await getProject(t, c.req.param('project')); const { day, shift } = readKey(c, p);
   const m = await findMaster(t, p.id, day, shift);
-  if (!m || m.status !== 'checked') throw fail('Dispatch reviews a master ticket after the supervisor checks it.');
+  if (!m || m.status !== 'checked') throw fail('The office reviews a master work order after the supervisor checks it.');
   const now = nowIso();
   await t.db.prepare(`UPDATE master_tickets SET status='reviewed', reviewed_by=?, reviewed_at=?, updated_at=? WHERE id=? AND status='checked'`).bind(t.actor, now, now, m.id).run();
-  await logEvent(t.db, { kind: 'status', actor: t.actor, title: `${m.number} reviewed by dispatch`, body: `${p.number} ${day} ${shift} shift`, links: [['project', p.id]] } as any);
+  await logEvent(t.db, { kind: 'status', actor: t.actor, title: `${m.number} reviewed by the office`, body: `${p.number} ${day} ${shift} shift`, links: [['project', p.id]] } as any);
   return c.json({ ok: true });
 });
 
 /** The office approves the rates: lines billed here (people on the project, rentals, added extras) take the rate the
- *  office confirms; lines billed on field tickets keep the ticket's amounts. Every billable line needs a rate. */
+ *  office confirms; lines billed on work orders keep the work order's amounts. Every billable line needs a rate. */
 master.post('/:project/:day/:shift/approve', async c => {
   const t = need(c, 'master.approve'); need(c, 'billing');
   const p = await getProject(t, c.req.param('project')); const { day, shift } = readKey(c, p);
   const m = await findMaster(t, p.id, day, shift);
-  if (!m || m.status !== 'reviewed') throw fail('The office approves a master ticket after dispatch reviews it.');
+  if (!m || m.status !== 'reviewed') throw fail('The office approves a master work order after the office reviews it.');
   const b = await c.req.json<any>().catch(() => ({}));
   const rates: Record<string, unknown> = b.rates ?? {};
   const rows = (await t.db.prepare(`SELECT * FROM master_ticket_lines WHERE master_id=? AND section<>'plan'`).bind(m.id).all<any>()).results;
@@ -363,8 +366,8 @@ master.post('/:project/:day/:shift/approve', async c => {
   for (const l of rows) {
     let rate = l.rate as number | null;
     if (l.rate_editable && rates[l.id] != null && rates[l.id] !== '') {
-      const v = Number(rates[l.id]); if (!Number.isFinite(v) || v < 0 || v > 100000) throw fail(`Check the rate for ${l.label}.`);
-      rate = r2(v);
+      const v = Number(rates[l.id]); if (!Number.isFinite(v) || v < 0 || v > big(100000)) throw fail(`Check the rate for ${l.label}.`);
+      rate = roundRate(v);
     }
     if (l.rate_editable) {
       if (l.qty > 0 && rate == null) throw fail(`Set a rate for ${l.label} before approving.`);
@@ -373,20 +376,20 @@ master.post('/:project/:day/:shift/approve', async c => {
       st.push(t.db.prepare('UPDATE master_ticket_lines SET rate=?, amount=? WHERE id=?').bind(rate, amount, l.id));
     } else subtotal += l.amount || 0;
   }
-  const now = nowIso();
-  st.push(t.db.prepare(`UPDATE master_tickets SET status='approved', approved_by=?, approved_at=?, subtotal=?, updated_at=? WHERE id=? AND status='reviewed'`).bind(t.actor, now, r2(subtotal), now, m.id));
+  const now = nowIso(), tax = await companyTax(t);   // approving is what fixes the price, so it takes the tax charged now
+  st.push(t.db.prepare(`UPDATE master_tickets SET status='approved', approved_by=?, approved_at=?, subtotal=?, tax_name=?, tax_rate=?, updated_at=? WHERE id=? AND status='reviewed'`).bind(t.actor, now, r2(subtotal), tax.name, tax.rate, now, m.id));
   await t.db.batch(st);
-  await logEvent(t.db, { kind: 'status', actor: t.actor, title: `${m.number} approved at ${cad(subtotal)}`, body: changed.length ? `Rates set: ${changed.join('; ')}` : 'Rates as on the price book and field tickets.', links: [['project', p.id]] } as any);
+  await logEvent(t.db, { kind: 'status', actor: t.actor, title: `${m.number} approved at ${cad(subtotal)}`, body: changed.length ? `Rates set: ${changed.join('; ')}` : 'Rates as on the price book and work orders.', links: [['project', p.id]] } as any);
   return c.json({ ok: true, subtotal: r2(subtotal) });
 });
 
-/** Send it back to the supervisor with a reason (dispatch from checked, the office from reviewed). Lines go back to
- *  being worked out live, so a fixed timesheet or ticket shows up. Lines a person added stay. */
+/** Send it back to the supervisor with a reason (the office from checked, the office from reviewed). Lines go back to
+ *  being worked out live, so a fixed timesheet or work order shows up. Lines a person added stay. */
 master.post('/:project/:day/:shift/send-back', async c => {
   const t = need(c, 'master'); const p = await getProject(t, c.req.param('project')); const { day, shift } = readKey(c, p);
   const m = await findMaster(t, p.id, day, shift);
   if (!m) throw fail('Nothing to send back.');
-  if (!((m.status === 'checked' && can(t.role, 'master.review')) || (m.status === 'reviewed' && can(t.role, 'master.approve')))) throw fail(m.status === 'approved' ? 'An approved master ticket stays approved.' : 'Your role can\'t send this one back.', 403);
+  if (!((m.status === 'checked' && can(t.role, 'master.review')) || (m.status === 'reviewed' && can(t.role, 'master.approve')))) throw fail(m.status === 'approved' ? 'An approved master work order stays approved.' : 'Your role can\'t send this one back.', 403);
   const b = await c.req.json<any>().catch(() => ({}));
   const reason = words(b.reason); if (!reason) throw fail('Say what needs fixing.');
   const now = nowIso();

@@ -1,9 +1,9 @@
-// Ops on a person's own computer, through the Mac and Windows app (Rylee, 2026-12-20: the owner decides how far, up to
-// everything). The AI runs here; the computer only carries out one step at a time and answers. Three layers, in order:
+// Ops on a person's own computer, through the Mac and Windows app. The AI runs here; the computer only carries out one step at a time and answers. Three layers, in order:
 //   1. the owner's limit for this person (computer_rules), read fresh and enforced here before a step is ever handed out;
 //   2. what the person opened on the computer (folders or the whole computer, and a level), kept and enforced on the computer;
 //   3. the person's own Allow or Deny, asked by the app and never by this page.
 // The device route (/api/computer) has no sign-in: a key the app made is the sign-in, and only its fingerprint is kept.
+import { moneyIs } from './currency-scope';
 import { Hono, type Context } from 'hono';
 import type { Env, User } from '../env';
 import { ROLES, isClosed, type Role, type Tenant } from './tenant';
@@ -172,6 +172,7 @@ async function dev(c: Context<Ctx>): Promise<Dev> {
   const row = await c.env.DB.prepare(`SELECT p.*, m.role, co.settings, co.db_binding FROM computers p JOIN memberships m ON m.user_id=p.user_id AND m.company_id=p.company_id JOIN companies co ON co.id=p.company_id WHERE p.key_hash=? AND p.removed_at=''`).bind(await sha(key)).first<any>();
   if (!row || isClosed(row.settings)) throw gone();
   const db = companyDb(c.env, row.db_binding); if (!db) throw fail('That workspace is not available right now.', 503);
+  moneyIs(row.settings);
   return { row, role: row.role, db, limit: await limitFor(c.env, row.company_id, row.user_id, row.role) };
 }
 /** What the app calls Limits: null means nothing may be opened. */

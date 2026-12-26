@@ -1,8 +1,8 @@
-// Live location for owner and dispatch (worker/src/ops/live.ts): who is on shift, where their phone last was, the
-// truck and job they're booked on. Only people who turned sharing on for the shift appear on the map.
+// Live location for owner and schedulers (worker/src/ops/live.ts): who is on shift, where their phone last was, the
+// vehicle and job they're booked on. Only people who turned sharing on for the shift appear on the map.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { makeMap, maplibregl } from '../map';
+import { homeView, makeMap, maplibregl } from '../map';
 import { Link, Skeleton } from '../ui';
 import { useMeta, can } from '../ops';
 import { PRODUCT } from '../../../worker/src/brand';
@@ -33,7 +33,7 @@ export default function Live() {
 
   useEffect(() => {
     if (!el.current || mapRef.current) return;
-    const map = makeMap(el.current);
+    const map = makeMap(el.current, 'road', ...homeView());
     map.on('load', () => {
       map.addSource('trails', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addLayer({ id: 'trails', type: 'line', source: 'trails', paint: { 'line-color': '#b45309', 'line-width': 2, 'line-opacity': 0.5 } });
@@ -86,7 +86,7 @@ export default function Live() {
       <div className="row wrap" style={{ justifyContent: 'space-between', gap: 10, marginBottom: 12 }}>
         <div>
           <h1 style={{ margin: 0 }}>Live location</h1>
-          <div className="small mute">{d.demo ? 'Made-up crews, moving with the demo vehicles. ' : ''}{onShift} on shift · {sharing} sharing their location. Updates every 20 seconds.</div>
+          <div className="small mute">{d.demo ? 'Made-up teams, moving with the demo vehicles. ' : ''}{onShift} on shift · {sharing} sharing their location. Updates every 20 seconds.</div>
         </div>
         {can(meta, 'admin') && !d.demo && <Link to="/settings#live" className="btn ghost sm">Keep for {d.keepDays} day{d.keepDays === 1 ? '' : 's'}</Link>}
       </div>
@@ -116,7 +116,7 @@ export default function Live() {
               })}
             </ul>
             <p className="tiny mute" style={{ margin: '12px 0 0' }}>
-              Each person turns sharing on for their own shift and can turn it off. It stops at End day, and a phone sends only while {PRODUCT} is open on its screen, so a locked phone shows as "last seen". Only owners and dispatch see this page. Positions are deleted after {d.keepDays} day{d.keepDays === 1 ? '' : 's'}.
+              Each person turns sharing on for their own shift and can turn it off. It stops at End day, and a phone sends only while {PRODUCT} is open on its screen, so a locked phone shows as "last seen". Only owners and schedulers see this page. Positions are deleted after {d.keepDays} day{d.keepDays === 1 ? '' : 's'}.
             </p>
           </div>
         </div>

@@ -1,15 +1,16 @@
 // Capture: photograph or paste anything and the AI turns it into a draft record to check, then create.
-// Paper field tickets → field tickets. Supplier invoices and receipts → costs. The shop whiteboard → bookings.
+// Paper work orders → work orders. Supplier invoices and receipts → costs. The shop whiteboard → bookings.
 // Customer work orders, POs, emails and texts → jobs. "Kyle off Thursday" → time off. Nothing saves until Create.
+import { cash } from '../../../worker/src/ops/currency';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, toastErr } from '../ui';
-import { useMeta, can, dayLabel, ow } from '../ops';
+import { useMeta, can, dayLabel, coTax, supTax } from '../ops';
 import { UnitsNeeded } from './Jobs';
 
-const KIND: Record<string, string> = { field_ticket: 'Field ticket', supplier_invoice: 'Supplier invoice or receipt', whiteboard: 'Dispatch whiteboard', work_order: 'Work request', time_off: 'Time off', maintenance: 'Shop day', message: 'Message' };
+const KIND: Record<string, string> = { field_ticket: 'Work order', supplier_invoice: 'Supplier invoice or receipt', whiteboard: 'Office whiteboard', work_order: 'Work request', time_off: 'Time off', maintenance: 'Shop day', message: 'Message' };
 const CATS = ['fuel', 'parts', 'repairs', 'tires', 'disposal', 'rental', 'other'];
-const $ = (n: number) => `$${(Number(n) || 0).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const $ = (n: number) => cash(Number(n) || 0);
 
 function readFile(f: File): Promise<string> {
   if (f.type === 'application/pdf') return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(f); });
@@ -53,7 +54,7 @@ export default function Capture() {
   if (!meta) return null;
   return (
     <>
-      <div className="head"><div><h1>Capture</h1><p>Take a photo or paste it in: paper field tickets, supplier invoices and fuel receipts, the shop whiteboard, a customer’s work order, PO, email or text. The AI reads it, matches your customers, trucks, crew and jobs, and you check it before anything is created.</p></div></div>
+      <div className="head"><div><h1>Capture</h1><p>Take a photo or paste it in: paper work orders, supplier invoices and fuel receipts, the shop whiteboard, a customer’s work order, PO, email or text. The AI reads it, matches your customers, vehicles, staff and jobs, and you check it before anything is created.</p></div></div>
       {!r ? <CaptureBox onRead={setR} /> : <Review r={r} onDone={() => { setR(null); loadRecent(); }} />}
       <div className="sheet" style={{ marginTop: 16 }}>
         <div className="sheet-h"><h2>Recent</h2>{can(meta, 'spend') && <Link to="/spend?tab=costs" className="btn ghost sm">Supplier costs</Link>}</div>
@@ -85,13 +86,13 @@ export function Review({ r, onDone }: { r: any; onDone: (result?: string) => voi
     try {
       if (r.kind === 'field_ticket' || r.kind === 'supplier_invoice') {
         const x = await api(`/api/ops/capture/${r.id}/apply`, { method: 'POST', json: { kind: r.kind, data: d } });
-        toast(r.kind === 'field_ticket' ? 'Ticket created from the scan. Check it, then send it for approval.' : 'Cost filed.'); onDone(x.result);
+        toast(r.kind === 'field_ticket' ? 'Work order created from the scan. Check it, then send it for approval.' : 'Cost filed.'); onDone(x.result);
         if (x.result.startsWith('ticket:')) go(`/tickets/${x.result.slice(7)}`);
       } else if (r.kind === 'work_order') {
         let site_id = d.site_id;
         if (!site_id && d.new_site && d.customer_id) site_id = (await api(`/api/ops/customers/${d.customer_id}/sites`, { method: 'POST', json: d.new_site })).id;
         const j = await api('/api/ops/jobs', { method: 'POST', json: { ...d, site_id, notes: [d.contact && `Contact: ${d.contact}`, 'Created from a captured message.'].filter(Boolean).join('\n') } });
-        await finish(`job:${j.id}`, `${j.number} created. Book trucks on the board.`, `/board?d=${d.req_date}`);
+        await finish(`job:${j.id}`, `${j.number} created. Book vehicles on the board.`, `/board?d=${d.req_date}`);
       } else if (r.kind === 'time_off') {
         await api(`/api/ops/people/${d.person_id}/time-off`, { method: 'POST', json: d }); await finish(`person:${d.person_id}`, `Time off added for ${d.person}.`);
       } else if (r.kind === 'maintenance') {
@@ -115,7 +116,7 @@ export function Review({ r, onDone }: { r: any; onDone: (result?: string) => voi
   const custSel = <select className="select" value={d.customer_id} onChange={e => { const c = lists.customers.find((x: any) => x.id === e.target.value); setD({ ...d, customer_id: e.target.value, customer: c?.name ?? '' }); }}><option value="">Pick a customer…</option>{lists.customers.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}{d.customer_id && !lists.customers.some((c: any) => c.id === d.customer_id) && <option value={d.customer_id}>{d.customer}</option>}</select>;
   const unitSel = (v: string, on: (id: string, no: string) => void) => <select className="select" value={v ?? ''} onChange={e => on(e.target.value, lists.units.find((u: any) => u.id === e.target.value)?.unit_no ?? '')}><option value="">—</option>{lists.units.map((u: any) => <option key={u.id} value={u.id}>{u.unit_no} · {u.type_label}</option>)}{v && !lists.units.some((u: any) => u.id === v) && <option value={v}>{d.unit_no}</option>}</select>;
   const F = (label: string, k: string, type = 'text', wide = false) => <div className={`field ${wide ? 'wide' : ''}`}><label>{label}</label><input className="input" type={type} value={d[k] ?? ''} onChange={e => set(k, e.target.value)} /></div>;
-  const createLabel = { field_ticket: 'Create field ticket', supplier_invoice: 'File cost', whiteboard: `Book ${d.rows?.filter((x: any) => x.on).length ?? 0} on the board`, work_order: 'Create job', time_off: 'Add time off', maintenance: 'Book shop day', message: '' }[r.kind as string];
+  const createLabel = { field_ticket: 'Create work order', supplier_invoice: 'File cost', whiteboard: `Book ${d.rows?.filter((x: any) => x.on).length ?? 0} on the board`, work_order: 'Create job', time_off: 'Add time off', maintenance: 'Book shop day', message: '' }[r.kind as string];
   return (
     <div className="sheet review">
       <div className="sheet-h"><div><div className="eyebrow">Read as · {KIND[r.kind] ?? r.kind}</div><h2 style={{ marginTop: 2 }}>{r.summary}</h2></div>{r.source === 'email'
@@ -125,35 +126,35 @@ export function Review({ r, onDone }: { r: any; onDone: (result?: string) => voi
         {r.source === 'email' && <details className="cap-mail"><summary className="small">Drafted from an email. Nothing is booked until you check it and press Create.</summary><pre className="tiny">{String(r.input_text ?? '').slice(0, 1500)}</pre></details>}
         {r.warnings.length > 0 && <div className="stack" style={{ gap: 6 }}>{r.warnings.map((w: string, i: number) => <div key={i} className={`cf ${/^New site/.test(w) ? 'ok' : 'warn'}`}><i>!</i>{w}</div>)}</div>}
         {r.kind === 'field_ticket' && <>
-          <div className="rv-grid"><div className="field"><label>Customer</label>{custSel}</div>{F('Work date', 'work_date', 'date', false)}<div className="field"><label>Truck</label>{unitSel(d.unit_id, (id, no) => setD({ ...d, unit_id: id || null, unit_no: no }))}</div>{F('Job', 'job_number', 'text', false)}
-            {F('Start', 'start_at', 'datetime-local', false)}{F('Finish', 'end_at', 'datetime-local', false)}{F('PO', 'po', 'text', false)}{F('Paper ticket #', 'paper_no', 'text', false)}</div>
+          <div className="rv-grid"><div className="field"><label>Customer</label>{custSel}</div>{F('Work date', 'work_date', 'date', false)}<div className="field"><label>Vehicle</label>{unitSel(d.unit_id, (id, no) => setD({ ...d, unit_id: id || null, unit_no: no }))}</div>{F('Job', 'job_number', 'text', false)}
+            {F('Start', 'start_at', 'datetime-local', false)}{F('Finish', 'end_at', 'datetime-local', false)}{F('PO', 'po', 'text', false)}{F('Paper work order #', 'paper_no', 'text', false)}</div>
           <div className="field"><label>Work done</label><textarea className="input" rows={2} value={d.description} onChange={e => set('description', e.target.value)} /></div>
           <div className="rv-lines">{d.lines.map((l: any, i: number) => <div key={i} className="rv-line"><input className="input sm" value={l.label} onChange={e => set('lines', d.lines.map((x: any, j: number) => j === i ? { ...x, label: e.target.value } : x))} /><input className="input sm num" value={l.qty} onChange={e => set('lines', d.lines.map((x: any, j: number) => j === i ? { ...x, qty: e.target.value } : x))} /><span className="tiny mute">{l.uom}</span><input className={`input sm num ${l.rate ? '' : 'chg'}`} value={l.rate} onChange={e => set('lines', d.lines.map((x: any, j: number) => j === i ? { ...x, rate: e.target.value } : x))} /><b className="small">{$((+l.qty || 0) * (+l.rate || 0))}</b><button className="x" onClick={() => set('lines', d.lines.filter((_: any, j: number) => j !== i))}>×</button></div>)}
-            <div className="rv-line tot"><span>Total with GST</span><b>{$(d.lines.reduce((s: number, l: any) => s + (+l.qty || 0) * (+l.rate || 0), 0) * 1.05)}</b></div></div>
-          <div className="small mute">{d.crew.length ? `Crew: ${d.crew.map((c: any) => c.name).join(', ')}` : 'No crew matched.'}{d.signed_by && ` · Signed on paper by ${d.signed_by}`}{d.booking_id && ' · Matched to the board booking'}</div>
+            <div className="rv-line tot"><span>{coTax().rate ? `Total with ${coTax().name}` : coTax().rate == null ? 'Total before tax' : 'Total'}</span><b>{$(d.lines.reduce((s: number, l: any) => s + (+l.qty || 0) * (+l.rate || 0), 0) * (1 + (coTax().rate ?? 0) / 100))}</b></div></div>
+          <div className="small mute">{d.crew.length ? `Staff: ${d.crew.map((c: any) => c.name).join(', ')}` : 'No staff matched.'}{d.signed_by && ` · Signed on paper by ${d.signed_by}`}{d.booking_id && ' · Matched to the board booking'}</div>
         </>}
         {r.kind === 'supplier_invoice' && <div className="rv-grid">
           {F('Vendor', 'vendor', 'text', false)}{F('Invoice / receipt #', 'ref', 'text', false)}{F('Date', 'cost_date', 'date', false)}<div className="field"><label>Category</label><select className="select" value={d.category} onChange={e => set('category', e.target.value)}>{CATS.map(c => <option key={c}>{c}</option>)}</select></div>
-          {F('Subtotal', 'subtotal', 'text', false)}{F('GST', 'gst', 'text', false)}{F('Total', 'total', 'text', false)}<div className="field"><label>Truck</label>{unitSel(d.unit_id, (id, no) => setD({ ...d, unit_id: id || null, unit_no: no }))}</div>
+          {F('Subtotal', 'subtotal', 'text', false)}{F(supTax() === 'GST' ? 'GST' : 'Tax', 'gst', 'text', false)}{F('Total', 'total', 'text', false)}<div className="field"><label>Vehicle</label>{unitSel(d.unit_id, (id, no) => setD({ ...d, unit_id: id || null, unit_no: no }))}</div>
           {F('Job number', 'job_number', 'text', false)}{F('What it was for', 'description', 'text', true)}
         </div>}
         {r.kind === 'work_order' && <>
           <div className="rv-grid"><div className="field"><label>Customer</label>{custSel}</div>{F('Day', 'req_date', 'date', false)}{F('Start', 'req_start', 'time', false)}{F('Hours', 'hours', 'text', false)}
-            {F('Job title', 'title', 'text', true)}{F(ow('Site / LSD', 'Site'), 'site', 'text', false)}{F('PO', 'po', 'text', false)}<div className="field"><label>Priority</label><select className="select" value={d.priority} onChange={e => set('priority', e.target.value)}><option value="normal">Normal</option><option value="urgent">Urgent</option></select></div>{F('Contact', 'contact', 'text', false)}</div>
+            {F('Job title', 'title', 'text', true)}{F('Site', 'site', 'text', false)}{F('PO', 'po', 'text', false)}<div className="field"><label>Priority</label><select className="select" value={d.priority} onChange={e => set('priority', e.target.value)}><option value="normal">Normal</option><option value="urgent">Urgent</option></select></div>{F('Contact', 'contact', 'text', false)}</div>
           <div className="field"><label>Scope</label><textarea className="input" rows={2} value={d.scope} onChange={e => set('scope', e.target.value)} /></div>
           <div className="field rv-needs"><label>Units needed</label><UnitsNeeded needs={d.needs} onChange={needs => set('needs', needs)} /></div>
         </>}
         {r.kind === 'time_off' && <div className="rv-grid"><div className="field"><label>Person</label><select className="select" value={d.person_id} onChange={e => setD({ ...d, person_id: e.target.value, person: lists.people.find((p: any) => p.id === e.target.value)?.name })}><option value="">Pick…</option>{lists.people.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>{F('First day', 'start_date', 'date', false)}{F('Last day', 'end_date', 'date', false)}{F('Reason', 'reason', 'text', false)}</div>}
-        {r.kind === 'maintenance' && <div className="rv-grid"><div className="field"><label>Truck</label>{unitSel(d.unit_id, (id, no) => setD({ ...d, unit_id: id, unit_no: no }))}</div>{F('Start', 'start_at', 'datetime-local', false)}{F('Hours', 'hours', 'text', false)}{F('What for', 'note', 'text', false)}</div>}
+        {r.kind === 'maintenance' && <div className="rv-grid"><div className="field"><label>Vehicle</label>{unitSel(d.unit_id, (id, no) => setD({ ...d, unit_id: id, unit_no: no }))}</div>{F('Start', 'start_at', 'datetime-local', false)}{F('Hours', 'hours', 'text', false)}{F('What for', 'note', 'text', false)}</div>}
         {r.kind === 'whiteboard' && <>
-          <div className="small">Board for <b>{dayLabel(d.date)}</b>. Each ticked row becomes a booking, checked against tickets, licences, hours and double-bookings like any booking.</div>
-          <table className="log dense"><thead><tr><th /><th>Truck</th><th>Job</th><th>Start</th><th className="n">Hours</th><th>Crew</th></tr></thead><tbody>{d.rows.map((row: any, i: number) => (
+          <div className="small">Board for <b>{dayLabel(d.date)}</b>. Each ticked row becomes a booking, checked against certificates, licences, hours and double-bookings like any booking.</div>
+          <table className="log dense"><thead><tr><th /><th>Vehicle</th><th>Job</th><th>Start</th><th className="n">Hours</th><th>Staff</th></tr></thead><tbody>{d.rows.map((row: any, i: number) => (
             <tr key={i} className={row.err ? 'rv-err' : row.done ? 'rv-done' : ''}><td><input type="checkbox" disabled={row.done || !row.unit_id || !row.job_id} checked={!!row.on} onChange={e => set('rows', d.rows.map((x: any, j: number) => j === i ? { ...x, on: e.target.checked } : x))} /></td>
               <td className="mono">{row.unit_no || '?'}</td><td>{row.job_number ? <b className="mono">{row.job_number}</b> : <span className="faint">no job</span>} <span className="small">{row.customer}</span>{row.note && <div className="tiny mute">{row.note}</div>}{(row.err || row.issues?.length > 0) && <div className="tiny" style={{ color: 'var(--red)' }}>{row.err || row.issues.join(' · ')}</div>}{row.done && <div className="tiny" style={{ color: 'var(--green)' }}>Booked</div>}</td>
               <td className="small">{row.start_at.slice(11)}</td><td className="n">{row.hours}</td><td className="small">{row.crew.map((c: any) => c.name).join(', ') || <span className="faint">—</span>}</td></tr>
           ))}</tbody></table>
         </>}
-        {r.kind === 'message' && <div className="stack" style={{ gap: 8 }}><div className="small">This doesn’t look like a ticket, invoice, schedule or work request.</div>{d.reply && <div className="cf ok"><i />Suggested reply: {d.reply}</div>}</div>}
+        {r.kind === 'message' && <div className="stack" style={{ gap: 8 }}><div className="small">This doesn’t look like a work order, invoice, schedule or work request.</div>{d.reply && <div className="cf ok"><i />Suggested reply: {d.reply}</div>}</div>}
       </div>
       <div className="panel-f" style={{ position: 'static' }}><span className="sp" /><button className="btn ghost" onClick={async () => { await api(`/api/ops/capture/${r.id}/done`, { method: 'POST', json: { discard: true } }); onDone(); }}>Discard</button>{createLabel && <button className="btn" disabled={busy} onClick={create}>{busy ? <><span className="spinner light" style={{ marginRight: 6 }} />Creating</> : createLabel}</button>}</div>
     </div>
@@ -167,13 +168,13 @@ export function Costs({ embedded }: { embedded?: boolean } = {}) {
   const by = (k: string) => { const m = new Map<string, number>(); for (const c of d.costs) m.set(c[k] ?? '—', (m.get(c[k] ?? '—') ?? 0) + c.total); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
   return (
     <>
-      {!embedded && <div className="head"><div><h1>Supplier costs</h1><p>Fuel, parts, repairs and disposal, filed from scanned invoices and receipts against the truck and job.</p></div><Link to="/capture" className="btn">Scan an invoice</Link></div>}
+      {!embedded && <div className="head"><div><h1>Supplier costs</h1><p>Fuel, parts, repairs and disposal, filed from scanned invoices and receipts against the vehicle and job.</p></div><Link to="/capture" className="btn">Scan an invoice</Link></div>}
       <div className="grid g3" style={{ marginBottom: 14 }}>
         <div className="sheet stat"><div className="eyebrow">Total filed</div><div className="v">{$(d.costs.reduce((s: number, c: any) => s + c.total, 0))}</div><div className="d">{d.costs.length} invoices and receipts</div></div>
         <div className="sheet stat"><div className="eyebrow">By category</div><div className="d" style={{ marginTop: 6 }}>{by('category').slice(0, 4).map(([k, v]) => `${k} ${$(v)}`).join(' · ') || '—'}</div></div>
-        <div className="sheet stat"><div className="eyebrow">By truck</div><div className="d" style={{ marginTop: 6 }}>{by('unit_no').slice(0, 4).map(([k, v]) => `${k} ${$(v)}`).join(' · ') || '—'}</div></div>
+        <div className="sheet stat"><div className="eyebrow">By vehicle</div><div className="d" style={{ marginTop: 6 }}>{by('unit_no').slice(0, 4).map(([k, v]) => `${k} ${$(v)}`).join(' · ') || '—'}</div></div>
       </div>
-      <div className="sheet scroll-x">{d.costs.length === 0 ? <div className="empty">Nothing filed yet. Photograph a receipt on Capture.</div> : <table className="log cards"><thead><tr><th>Vendor</th><th>Date</th><th>Category</th><th>Truck · job</th><th className="n">GST</th><th className="n">Total</th></tr></thead><tbody>{d.costs.map((c: any) => <tr key={c.id}><td><b>{c.vendor}</b>{c.ref && <span className="tiny mute"> #{c.ref}</span>}<div className="tiny mute">{c.description}</div></td><td className="small">{c.cost_date}</td><td className="small">{c.category}</td><td className="small mono">{c.unit_no ?? ''}{c.job_number ? ` · ${c.job_number}` : ''}</td><td className="n">{$(c.gst)}</td><td className="n">{$(c.total)}</td></tr>)}</tbody></table>}</div>
+      <div className="sheet scroll-x">{d.costs.length === 0 ? <div className="empty">Nothing filed yet. Photograph a receipt on Capture.</div> : <table className="log cards"><thead><tr><th>Vendor</th><th>Date</th><th>Category</th><th>Vehicle · job</th><th className="n">{supTax() === 'GST' ? 'GST' : 'Tax'}</th><th className="n">Total</th></tr></thead><tbody>{d.costs.map((c: any) => <tr key={c.id}><td><b>{c.vendor}</b>{c.ref && <span className="tiny mute"> #{c.ref}</span>}<div className="tiny mute">{c.description}</div></td><td className="small">{c.cost_date}</td><td className="small">{c.category}</td><td className="small mono">{c.unit_no ?? ''}{c.job_number ? ` · ${c.job_number}` : ''}</td><td className="n">{$(c.gst)}</td><td className="n">{$(c.total)}</td></tr>)}</tbody></table>}</div>
     </>
   );
 }

@@ -1,16 +1,15 @@
-// The job log (Mac app review finding 12e): the job documents itself. A crew taps what just happened and it is
-// saved with the time, who logged it and any photos or files: arrived, started charging, spoke to someone, a
-// reading, the tally against the joint count, files sent, and a note for the next crew. Entries show in the job's
-// story with everything else, and the handoff reads them back as one page for the next crew and the owner.
-// Nothing here changes a ticket or reaches a customer: the handoff only points out what a person should check.
+// The job log: the job documents itself. A team taps what just happened and it is
+// saved with the time, who logged it and any photos or files: arrived, billable time started, spoke to someone, a
+// reading, the tally against the joint count, files sent, and a note for the next shift. Entries show in the job's
+// story with everything else, and the handoff reads them back as one page for the next shift and the owner.
+// Nothing here changes a work order or reaches a customer: the handoff only points out what a person should check.
 import { keepVersion } from './versions';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, can, type Tenant, isCrew } from './tenant';
 import { utcToLocal, localToUtc } from './safety';
-import { checkAttachments, saveAttachments, attachmentsFor, attachmentFile, filesOf, dropFiles } from './attach';
+import { checkAttachments, saveAttachments, attachmentsFor, attachmentFile } from './attach';
 import { typed, words } from '../asktext';
-import { sampleKind } from './sample-service';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const joblog = new Hono<Ctx>();
@@ -35,12 +34,12 @@ export function tallyCheck(tally: number, count: number) {
 export function logLine(kind: string, text: string, x: any): { title: string; body: string } {
   switch (kind) {
     case 'arrived': return { title: 'Arrived on site', body: text };
-    case 'charging': return { title: 'Started charging', body: text };
+    case 'charging': return { title: 'Billable time started', body: text };
     case 'spoke': return { title: `Spoke to ${x.who}`, body: text };
     case 'reading': return { title: `${x.label}: ${n(x.value)}${x.unit ? ` ${x.unit}` : ''}`, body: text };
     case 'tally': return { title: `Tally ${n(x.tally)} against joint count ${n(x.count)}: ${tallyCheck(x.tally, x.count)}`, body: text };
     case 'sent': return { title: `Sent to ${x.who}`, body: text };
-    case 'handoff': return { title: 'For the next crew', body: text };
+    case 'handoff': return { title: 'For the next shift', body: text };
     default: return { title: text.slice(0, 300), body: text.length > 300 ? text : '' };
   }
 }
@@ -85,15 +84,15 @@ joblog.post('/jobs/:id', async c => {
     x.tally = num(b.tally); x.count = num(b.count);
     if (x.tally == null || x.count == null || (x.tally as number) < 0 || (x.count as number) < 0) throw fail('Enter the tally and the joint count as numbers.');
   }
-  // The phone's own id for the entry (audit 2026-12-11, section 10): a retry after a lost reply returns the first save.
+  // The phone's own id for the entry: a retry after a lost reply returns the first save.
   const clientId = /^[A-Za-z0-9_-]{8,80}$/.test(String(b.client_id ?? '')) ? String(b.client_id) : null;
   if (clientId) {
     const had = await t.db.prepare('SELECT id, job_id FROM job_log WHERE client_id=?').bind(clientId).first<any>();
     if (had) { if (had.job_id !== j.id) throw fail('That entry id was already used on another job.', 409); return c.json({ ok: true, id: had.id, repeat: true }); }
   }
   const files = checkAttachments(b.attachments);
-  if ((kind === 'note' || kind === 'handoff') && !text && !files.length) throw fail(kind === 'handoff' ? 'Write what the next crew needs to know.' : 'Write something or attach something first.');
-  // The time defaults to now. A crew can log something after the fact, up to a week back, never ahead of the clock.
+  if ((kind === 'note' || kind === 'handoff') && !text && !files.length) throw fail(kind === 'handoff' ? 'Write what the next shift needs to know.' : 'Write something or attach something first.');
+  // The time defaults to now. A team can log something after the fact, up to a week back, never ahead of the clock.
   let at = nowIso();
   if (b.at) {
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(b.at))) throw fail('Enter the time as a date and a time.');
@@ -102,7 +101,7 @@ joblog.post('/jobs/:id', async c => {
     if (ms > Date.now() + 5 * 60_000) throw fail('That time has not happened yet.');
     if (ms < Date.now() - 7 * 86400_000) throw fail('Log entries can go back one week. Add a note for anything older.');
   }
-  // The booking this person is on for the job, when there is one, so the entry ties to the truck and crew.
+  // The booking this person is on for the job, when there is one, so the entry ties to the vehicle and staff.
   const bk = t.personId ? await t.db.prepare('SELECT b.id FROM crew cr JOIN bookings b ON b.id=cr.booking_id WHERE cr.person_id=? AND b.job_id=? ORDER BY b.start_at DESC LIMIT 1').bind(t.personId, j.id).first<any>() : null;
   const id = nid();
   try {
@@ -118,13 +117,13 @@ joblog.post('/jobs/:id', async c => {
   return c.json({ ok: true, id });
 });
 
-/** Take an entry back: the person who logged it, or the owner and dispatch. */
+/** Take an entry back: the person who logged it, or the owner and schedulers. */
 joblog.delete('/:id', async c => {
   const t = need(c, 'tickets.write'); const r = await t.db.prepare('SELECT id, person_id, author FROM job_log WHERE id=?').bind(c.req.param('id')).first<any>();
   if (!r) throw fail('Entry not found', 404);
   const own = (r.person_id && r.person_id === t.personId) || (!r.person_id && r.author === t.actor);
-  if (!own && !can(t.role, 'jobs.write')) throw fail('Only the person who logged it, the owner or dispatch can remove an entry.', 403);
-  // Edits keep history (Rylee, 2026-12-07): the entry and its attachment rows are copied, and the files stay, so it can be restored.
+  if (!own && !can(t.role, 'jobs.write')) throw fail('Only the person who logged it, the owner or a scheduler can remove an entry.', 403);
+  // Edits keep history: the entry and its attachment rows are copied, and the files stay, so it can be restored.
   const atts = (await t.db.prepare(`SELECT * FROM attachments WHERE owner='log' AND owner_id=?`).bind(r.id).all<any>()).results;
   await keepVersion(t.db, 'job_log', r.id, 'remove', t.actor, 'Removed', { attachments: atts });
   await t.db.prepare(`DELETE FROM attachments WHERE owner='log' AND owner_id=?`).bind(r.id).run();
@@ -142,7 +141,7 @@ const hm = (local: string) => local.slice(11, 16);
 const short = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 const mins = (a: string, b: string) => Math.abs((Date.parse(a.slice(0, 16) + ':00Z') - Date.parse(b.slice(0, 16) + ':00Z')) / 60000);
 
-/** The job as the next crew and the owner need it: each day's arrival, charge start, who was spoken to, the latest
+/** The job as the next shift and the owner need it: each day's arrival, charge start, who was spoken to, the latest
  *  readings, the tally, what was sent, the notes left for them, what is still out, and what a person should check.
  *  Built from the records only (no AI), so every line can be found in the job's story. */
 export async function handoffFor(t: Tenant, jobId: string) {
@@ -177,18 +176,18 @@ export async function handoffFor(t: Tenant, jobId: string) {
   for (const d of days.values()) for (const k of ['arrived', 'charging', 'left', 'spoke', 'readings', 'tally', 'sent', 'notes'] as const) d[k].sort((a: any, z: any) => a.time.localeCompare(z.time));
   const list = [...days.values()].sort((a, z) => z.date.localeCompare(a.date));
 
-  // What a person should look at before the next crew relies on this. Each one names the record it came from.
+  // What a person should look at before the next shift relies on this. Each one names the record it came from.
   const check: string[] = [];
   for (const d0 of [...list].reverse()) {
     const d = { ...d0, date: short(d0.date) }; const iso = d0.date;
     const lastTally = d.tally.at(-1); if (lastTally && !lastTally.match) check.push(`${d.date}: the tally (${n(lastTally.tally)}) and the joint count (${n(lastTally.count)}) do not match, ${lastTally.check}.`);
-    if (d.arrived.length && !d.charging.length) check.push(`${d.date}: the crew arrived at ${d.arrived[0].time} but nobody logged when charging started.`);
+    if (d.arrived.length && !d.charging.length) check.push(`${d.date}: the team arrived at ${d.arrived[0].time} but nobody logged when charging started.`);
     const tk = tickets.find(x => x.work_date === iso);
-    if (tk && d.charging.length && tk.start_at && mins(`${iso}T${d.charging[0].time}`, tk.start_at) > 15) check.push(`${d.date}: charging was logged from ${d.charging[0].time}, and field ticket ${tk.number} starts at ${hm(tk.start_at)}. A person decides which is right.`);
+    if (tk && d.charging.length && tk.start_at && mins(`${iso}T${d.charging[0].time}`, tk.start_at) > 15) check.push(`${d.date}: charging was logged from ${d.charging[0].time}, and work order ${tk.number} starts at ${hm(tk.start_at)}. A person decides which is right.`);
     const far = d.arrived.find((a: any) => a.far); if (far) check.push(`${d.date}: ${far.who || 'someone'} tapped Arrived ${far.far}.`);
     if ((d.arrived.length || d.charging.length) && !forms.some(f => f.form_date === iso)) check.push(`${d.date}: no hazard assessment is on the job for this day.`);
   }
-  for (const tk of tickets) if (!tk.signed_at && ['draft', 'submitted'].includes(tk.status)) check.push(`Field ticket ${tk.number} (${short(tk.work_date)}) is not signed yet.`);
+  for (const tk of tickets) if (!tk.signed_at && ['draft', 'submitted'].includes(tk.status)) check.push(`Work order ${tk.number} (${short(tk.work_date)}) is not signed yet.`);
   const people = [...new Map(crew.map(p => [p.id, { id: p.id, name: p.name, unit_no: p.unit_no }])).values()];
   return {
     job: { id: j.id, number: j.number, title: j.title, status: j.status, customer: j.customer, customer_id: j.customer_id, site: j.site_name ?? '', lsd: j.lsd ?? '', access: j.access_notes ?? '', contact: j.contact_name ?? '', contact_phone: t.role === 'sales' ? '' : j.contact_phone ?? '', scope: j.scope ?? '', notes: j.notes ?? '' },
@@ -206,7 +205,7 @@ export async function seedSampleJobLog(t: Tenant) {
     WHERE b.kind='job' AND b.start_at < ? AND j.status IN ('on_site','dispatched','complete','ticketed') ORDER BY b.start_at DESC LIMIT 1`).bind(utcToLocal(nowIso(), t.company.timezone).slice(0, 16)).first<any>();
   if (!b) return 0;
   const d = String(b.start_at).slice(0, 10); const at = (h: string) => localToUtc(`${d}T${h}`, t.company.timezone);
-  const rows: [LogKind, string, string, any][] = sampleKind(t.settings) === 'service' ? [
+  const rows: [LogKind, string, string, any][] = [
     ['arrived', '07:10', 'Signed in at the scale house. Traffic stopped over the scale until noon.', {}],
     ['spoke', '07:25', 'Went over the work order. Wants the corner test done twice before we adjust anything.', { who: 'the maintenance lead' }],
     ['charging', '07:40', 'Weights set out and cones up.', {}],
@@ -215,15 +214,6 @@ export async function seedSampleJobLog(t: Tenant) {
     ['tally', '13:05', 'Two load cells read high on the corner test. Told the maintenance lead.', { tally: 6, count: 8 }],
     ['sent', '15:40', 'Certificate and the corner test sheet.', { who: 'the maintenance lead' }],
     ['handoff', '16:10', 'The two load cells on the north end are marked in red paint. Next visit: bring two 5,000 kg shear beams to replace them.', {}],
-  ] : [
-    ['arrived', '07:10', 'Signed in at the gate. Lease road is soft past the cattle guard.', {}],
-    ['spoke', '07:25', 'Went over the program. Wants the casing drifted before we run it.', { who: 'the consultant on site' }],
-    ['charging', '07:40', 'Rigged in and ready.', {}],
-    ['reading', '09:15', 'Steady.', { label: 'Casing pressure', value: 2150, unit: 'kPa' }],
-    ['reading', '11:30', '', { label: 'Casing pressure', value: 2180, unit: 'kPa' }],
-    ['tally', '13:05', 'Two joints set aside with damaged threads. Told the consultant.', { tally: 148, count: 150 }],
-    ['sent', '15:40', 'Tally sheet and the pressure chart.', { who: 'the consultant' }],
-    ['handoff', '16:10', 'The two damaged joints are on the rack by the doghouse, tagged red. Night crew: recount before running the last stand.', {}],
   ];
   const st = rows.filter(r => at(r[1]) < nowIso()).map(([kind, h, text, x], i) => t.db.prepare('INSERT INTO job_log (id,job_id,booking_id,kind,at,person_id,author,text,data,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)')
     .bind(`jl-sample-${i}`, b.job_id, b.id, kind, at(h), b.person_id, b.name, text, JSON.stringify(x), at(h)));
@@ -232,15 +222,15 @@ export async function seedSampleJobLog(t: Tenant) {
 }
 export async function clearSampleJobLog(db: D1Database) { await db.prepare('DELETE FROM job_log WHERE sample=1').run(); }
 
-// ---------------- AI help on site (Mac app review finding 12d) ----------------
-// A crew member on the job asks a question when dispatch does not pick up. The AI reads this job only (scope, notes,
-// site access, the hazard assessments, the job log, the load list) and the company records that person may see, and
-// answers from those with the sources named. It saves and sends nothing. The crew can then save the answer to the job
-// log or send the question to dispatch, each with their own tap.
+// ---------------- AI help on site ----------------
+// A team member on the job asks a question when the office does not pick up. The AI reads this job only (scope, notes,
+// site access, the safety checks, the job log, the load list) and the company records that person may see, and
+// answers from those with the sources named. It saves and sends nothing. The team can then save the answer to the job
+// log or send the question to the office, each with their own tap.
 async function helpContext(t: Tenant, j: any, q: string) {
   const { searchRecords } = await import('./records');
-  // Comments on the job and on its site: where crews and dispatch actually write the gate code and who to ask for
-  // (desktop-app finding, 2026-12-06). Only the ones this role may read.
+  // Comments on the job and on its site: where teams and the office actually write the gate code and who to ask for
+  // Only the ones this role may read.
   const seen = (v: string) => { try { const r = JSON.parse(v || '[]'); return Array.isArray(r) && r.includes(t.role); } catch { return false; } };
   const notes = (await t.db.prepare(`SELECT entity, author, body, visibility, created_at FROM comments WHERE deleted=0 AND body<>'' AND ((entity='job' AND entity_id=?) OR (entity='site' AND entity_id=?)) ORDER BY created_at DESC LIMIT 40`).bind(j.id, j.site_id ?? '').all<any>().then(r => r.results).catch(() => [] as any[])).filter(n => seen(n.visibility)).reverse();
   const [log, forms, load, recs] = await Promise.all([
@@ -269,18 +259,18 @@ joblog.post('/jobs/:id/help', async c => {
   const src = await helpContext(t, j, q); const meter = newMeter();
   const r = await claude(c.env, meter, 'sr-haiku', {
     max_tokens: 800,
-    system: `You help someone out on a job for ${companyContext(t.company.name, t.settings)}\nThey are asking because the office has not answered. Plain everyday words, short, no emoji, no markdown. Never guess whether someone is a man or a woman: use the name, or \"they\".\nRules:\n- Answer only from the sources given. Name the source ids you used. If the sources do not answer it, say so plainly and set found to false. If they do answer it, set found to true and do not tell them to ask dispatch as well. Comments and notes count as sources: read them for gate codes, contacts and directions. Never invent a pressure, torque, volume, rate, procedure, phone number or permission.\n- You cannot approve anything: extra charges, scope changes, leaving site, skipping a step. Those wait for dispatch or the customer's representative.\n- If anyone could be hurt (gas, pressure, a leak or spill, a line strike, a rollover, an injury, working alone in trouble), the first line says to stop work, get clear and call 911 or the site emergency number, then dispatch. Set urgent to true.`,
+    system: `You help someone out on a job for ${companyContext(t.company.name, t.settings)}\nThey are asking because the office has not answered. Plain everyday words, short, no emoji, no markdown. Never guess whether someone is a man or a woman: use the name, or \"they\".\nRules:\n- Answer only from the sources given. Name the source ids you used. If the sources do not answer it, say so plainly and set found to false. If they do answer it, set found to true and do not tell them to ask the office as well. Comments and notes count as sources: read them for gate codes, contacts and directions. Never invent a pressure, torque, volume, rate, procedure, phone number or permission.\n- You cannot approve anything: extra charges, scope changes, leaving site, skipping a step. Those wait for the office or the customer's representative.\n- If anyone could be hurt (gas, pressure, a leak or spill, a line strike, a rollover, an injury, working alone in trouble), the first line says to stop work, get clear and call 911 or the site emergency number, then the office. Set urgent to true.`,
     tools: [{ name: 'answer', description: 'The answer for them', input_schema: { type: 'object', properties: { answer: { type: 'string', description: '1 to 5 short lines' }, sources: { type: 'array', items: { type: 'string' }, description: 'The ids in square brackets of every source the answer used, e.g. job, comments, log' }, found: { type: 'boolean' }, urgent: { type: 'boolean' } }, required: ['answer', 'sources', 'found', 'urgent'] } }],
     tool_choice: { type: 'tool', name: 'answer' },
     messages: [{ role: 'user', content: `Question from ${t.actor}: ${q}\n\nSources:\n${src.map(s => `[${s.id}] ${s.label}\n${s.text}`).join('\n\n')}` }],
   });
   const x = r.content.find((p: any) => p.type === 'tool_use')?.input ?? {};
-  const answer = str(x.answer, 1500); if (!answer) throw fail('The answer came back empty. Try again, or call dispatch.');
+  const answer = str(x.answer, 1500); if (!answer) throw fail('The answer came back empty. Try again, or call the office.');
   const used = (Array.isArray(x.sources) ? x.sources : []).map(String); const sources = src.filter(s => used.includes(s.id)).map(s => s.label);
   return c.json({ answer, sources, found: x.found !== false, urgent: !!x.urgent, cost: Math.round(meter.usd * 10000) / 10000 });
 });
 
-// The crew sends the question on to dispatch themselves: a notice to the people who dispatch, with a link to the job.
+// The team sends the question on to the office themselves: a notice to the people who schedule, with a link to the job.
 joblog.post('/jobs/:id/help/dispatch', async c => {
   const t = need(c, 'tickets.write'); if (t.viewing) throw fail('Previewing another role: switch back to send this.', 403);
   const b = await c.req.json<any>().catch(() => ({})); const q = words(b.q); if (q.length < 5) throw fail('Type what you need help with.');

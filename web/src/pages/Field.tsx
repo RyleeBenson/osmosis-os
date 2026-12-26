@@ -71,7 +71,7 @@ export function ClockCard({ onPretrip, onChanged }: { onPretrip?: (u: { unit_id:
       const r = await api('/api/ops/field/clock', { method: 'POST', json: { action, ...pos } });
       toast(r.warn || (pos as any).lat == null && withGps ? r.warn || 'Saved without location (the phone didn’t share it).' : `${NEXT_LABEL[action]} at ${new Date().toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })}.${r.redrafted ? ' Your timesheet draft is updated.' : ''}`);
       const now = await load(); if (action === 'start' || action === 'end') liveChanged();
-      // Starting the day opens the truck's pre-trip with what Ops knows already filled in.
+      // Starting the day opens the vehicle's pre-trip with what Ops knows already filled in.
       if (action === 'start' && now?.pretrip?.needed && !now.pretrip.done) onPretrip?.(now.pretrip);
     } catch (e: any) { toastErr(e.message); } finally { setBusy(''); }
   }
@@ -81,7 +81,7 @@ export function ClockCard({ onPretrip, onChanged }: { onPretrip?: (u: { unit_id:
     catch (e: any) { toastErr(e.message); } finally { setBusy(''); }
   }
   async function agree() { const a = policy!; await api('/api/ops/field/policy/ack', { method: 'POST' }); setPolicy(null); d.acked = true; tap(a); }
-  // On a journey, the journey card handles arriving and leaving; the clock only starts and ends the day.
+  // On a trip, the trip card handles arriving and leaving; the clock only starts and ends the day.
   const actions = !d.journey ? NEXT[d.state] ?? [] : d.state === 'off' ? NEXT.off : d.state === 'done' ? NEXT.done : [{ action: 'end', label: 'End day' }];
   return (
     <div className="sheet clock">
@@ -94,7 +94,7 @@ export function ClockCard({ onPretrip, onChanged }: { onPretrip?: (u: { unit_id:
           {actions.length > 0 && <button className="btn ghost sm" disabled={!!busy} onClick={() => tap(actions[0].action, false)} title="Save the time without taking a location">Without location</button>}
         </div>
         {d.own_vehicle ? <p className="small clock-pt">In your own vehicle today. No pre-trip to do.</p>
-          : d.pretrip?.done ? <p className="small clock-pt">{d.pretrip.done.passed ? `✓ Pre-trip on ${d.pretrip.unit_no} passed at ${d.pretrip.done.at}.` : `Pre-trip on ${d.pretrip.unit_no} failed at ${d.pretrip.done.at}. Dispatch has it.`}</p>
+          : d.pretrip?.done ? <p className="small clock-pt">{d.pretrip.done.passed ? `✓ Pre-trip on ${d.pretrip.unit_no} passed at ${d.pretrip.done.at}.` : `Pre-trip on ${d.pretrip.unit_no} failed at ${d.pretrip.done.at}. The office has it.`}</p>
           : d.pretrip?.needed && d.state !== 'done' && <div className="row wrap clock-pt"><span className="small">Pre-trip on {d.pretrip.unit_no} is filled in and waiting for your checks.</span><button className="btn sm" onClick={() => onPretrip?.(d.pretrip)}>Do the pre-trip</button><button className="btn ghost sm" disabled={!!busy} onClick={ownVehicle}>I’m in my own vehicle</button></div>}
         {can(meta, 'live.share') && <LiveShare shift={d.state} />}
         {d.state === 'done' && <p className="small" style={{ margin: '10px 0 0' }}>Called back out? Start day reactivates today. The time between End day and the restart is a stoppage and is not paid.</p>}
@@ -143,7 +143,7 @@ export function JobStory({ id, onChanged }: { id: string; onChanged?: () => void
 
       <div className="sheet">
         <div className="sheet-h"><h2>Day reports</h2><div className="row" style={{ gap: 6 }}><PhotoButton jobId={d.job.id} onDone={load} label="Add photos" />{can(meta, 'tickets.write') && <button className="btn sm" disabled={!!busy} onClick={() => draft(photoDays.has(today) || !days.length ? today : days[0])}>{busy === 'rep' ? <><span className="spinner light" style={{ marginRight: 6 }} />Drafting</> : `Draft ${photoDays.has(today) || !days.length ? 'today’s' : days[0]} report`}</button>}</div></div>
-        {d.reports.length === 0 ? <div className="sheet-b small mute">The AI writes the customer’s day report from the crew’s photos and the day’s records. A person checks it, and the office shares it to the customer’s portal.</div> : (
+        {d.reports.length === 0 ? <div className="sheet-b small mute">The AI writes the customer’s day report from the team’s photos and the day’s records. A person checks it, and the office shares it to the customer’s portal.</div> : (
           <table className="log"><tbody>{d.reports.map((r: any) => <tr key={r.id} onClick={() => setOpen(r.id)} style={{ cursor: 'pointer' }}><td className="mono small" style={{ width: 104, whiteSpace: 'nowrap' }}>{r.work_date}</td><td>{r.title}</td><td style={{ width: 130 }}><span className={`pill ${r.status === 'shared' ? 'green' : r.status === 'approved' ? '' : 'amber'}`}>{r.status === 'draft' ? 'Draft, check it' : r.status === 'approved' ? 'Checked' : 'With customer'}</span></td></tr>)}</tbody></table>
         )}
       </div>
@@ -220,7 +220,7 @@ function ReportModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
 }
 
 // ---------------- equipment and stock ----------------
-const KIND_LABEL: Record<string, string> = { unit: 'Truck', trailer: 'Trailer', tool: 'Tool', bin: 'Bin', lockbox: 'Lockbox', location: 'Place', part: 'Part' };
+const KIND_LABEL: Record<string, string> = { unit: 'Vehicle', trailer: 'Trailer', tool: 'Tool', bin: 'Bin', lockbox: 'Lockbox', location: 'Place', part: 'Part' };
 export default function Stock() {
   const { meta } = useMeta();
   const tab0 = new URLSearchParams(location.search).get('tab') || 'equipment';
@@ -232,15 +232,15 @@ export default function Stock() {
   useEffect(() => { history.replaceState(null, '', `/stock${tab === 'equipment' ? '' : `?tab=${tab}`}`); }, [tab]);
   if (!meta) return null;
   const write = can(meta, 'fleet.write');
-  async function labelFleet() { try { const r = await api('/api/ops/field/assets/label-fleet', { method: 'POST' }); toast(r.added ? `${r.added} truck labels added.` : 'Every truck already has a label.'); load(); } catch (e: any) { toastErr(e.message); } }
+  async function labelFleet() { try { const r = await api('/api/ops/field/assets/label-fleet', { method: 'POST' }); toast(r.added ? `${r.added} vehicle labels added.` : 'Every vehicle already has a label.'); load(); } catch (e: any) { toastErr(e.message); } }
   const out = a?.assets.filter((x: any) => x.status === 'out' && x.kind !== 'unit') ?? [], probs = a?.assets.filter((x: any) => x.status === 'problem') ?? [], low = s?.items.filter((i: any) => i.low) ?? [];
   return (
     <>
       <div className="bhead"><h1>Equipment and stock</h1><span className="sp" />
         {can(meta, 'tickets.write') && <Link to="/scan" className="btn sm noprint">Scan parts</Link>}
-        <div className="seg noprint" style={{ overflowX: 'auto', maxWidth: '100%' }}>{[['equipment', 'Equipment'], ['stock', 'Parts and supplies'], ['labels', 'Labels'], ...((meta?.settings as any)?.landing ? [] : [['next', 'Coming next']])].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+        <div className="seg noprint" style={{ overflowX: 'auto', maxWidth: '100%' }}>{[['equipment', 'Equipment'], ['stock', 'Parts and supplies'], ['labels', 'Labels']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
       </div>
-      <p className="mute small noprint" style={{ marginTop: -4 }}>Every truck, tool, bin and lockbox gets a QR label (with an NFC tag for the phone app later). Scanning it with the phone camera opens its page here: take it for a job, return it, report a problem, or use parts on a job.</p>
+      <p className="mute small noprint" style={{ marginTop: -4 }}>Every vehicle, tool, bin and lockbox gets a QR label (with an NFC tag for the phone app later). Scanning it with the phone camera opens its page here: take it for a job, return it, report a problem, or use parts on a job.</p>
       {!a || !s ? <Skeleton rows={8} /> : tab === 'equipment' ? (
         <>
           <div className="grid g3" style={{ marginBottom: 14 }}>
@@ -249,7 +249,7 @@ export default function Stock() {
             <div className="sheet stat"><div className="tiny mute">Parts at or under minimum</div><b className={low.length ? 'amber' : ''}>{low.length}</b></div>
           </div>
           <div className="sheet eq-sheet">
-            <div className="sheet-h"><h2>Labelled equipment</h2>{write && <div className="row" style={{ gap: 6 }}><button className="btn ghost sm" onClick={labelFleet}>Label every truck</button><button className="btn sm" onClick={() => setAdding('asset')}>Add equipment</button></div>}</div>
+            <div className="sheet-h"><h2>Labelled equipment</h2>{write && <div className="row" style={{ gap: 6 }}><button className="btn ghost sm" onClick={labelFleet}>Label every vehicle</button><button className="btn sm" onClick={() => setAdding('asset')}>Add equipment</button></div>}</div>
             <div className="row wrap list-tools" style={{ gap: 8, padding: '0 16px 12px' }}>
               <input className="input sm" type="search" value={eq} onChange={e => setEq(e.target.value)} placeholder="Find equipment: name, label, who has it" aria-label="Find equipment" style={{ flex: '1 1 240px' }} />
               <select className="select sm" value={ek} onChange={e => setEk(e.target.value)} aria-label="Kind" style={{ width: 'auto' }}><option value="">Every kind</option>{[...new Set(a.assets.map((x: any) => x.kind).filter((k: string) => k !== 'location' && k !== 'bin'))].map((k: any) => <option key={k} value={k}>{KIND_LABEL[k] ?? k}</option>)}</select>
@@ -273,32 +273,9 @@ export default function Stock() {
           <div className="sheet-h" style={{ borderTop: '1px solid var(--rule-2)' }}><h2 style={{ fontSize: 14 }}>Recent movements</h2></div>
           <table className="log"><tbody>{s.moves.slice(0, 15).map((m: any) => <tr key={m.id}><td className="small mute" style={{ width: 110 }}>{m.local.slice(5, 16).replace('T', ' ')}</td><td className="small">{m.kind === 'use' ? `${m.qty} used on ${[m.unit_no, m.job_number].filter(Boolean).join(', ') || 'a job'}${m.undone_at ? ' (put back)' : ''}` : m.kind === 'count' ? `Counted at ${m.to ?? m.from} (${m.qty >= 0 ? '+' : ''}${m.qty})` : m.kind === 'receive' ? `${m.qty} received to ${m.to}` : `${m.qty} moved ${m.from} → ${m.to}`} · {m.item}</td><td className="small mute">{m.actor}</td></tr>)}</tbody></table>
         </div>
-      ) : tab === 'next' ? <ComingNext /> : <Labels assets={a.assets} items={s.items} canEdit={s.canEdit} onChange={load} />}
+      ) : <Labels assets={a.assets} items={s.items} canEdit={s.canEdit} onChange={load} />}
       {move && <MoveModal item={move.item} kind={move.kind} places={s.places} canEdit={s.canEdit} onClose={() => setMove(null)} onDone={() => { setMove(null); load(); }} />}
       {adding && <AddModal what={adding} places={s?.places ?? []} onClose={() => setAdding('')} onDone={() => { setAdding(''); load(); }} />}
-    </>
-  );
-}
-/** Pieces Service Road builds to order. Shown so the demo is honest about what's next; nothing here is live yet. */
-const UPCOMING = [
-  { slug: 'truck-data', name: 'Truck data', ic: 'GPS', what: 'Your Geotab, Samsara or Motive feed connected to the board, the shop and Finance.', pts: ['Service due from real engine hours; overdue units blocked on the board', 'Fault codes posted to the shop channel with the unit’s history', 'Idle hours priced per truck in profit by truck'] },
-  { slug: 'crew-phone-app', name: 'Crew phone app', ic: 'GEO', what: 'A native app for crews, on top of the same screens.', pts: ['Start day drafted when someone arrives at the yard, during the shift only', 'Tap NFC tags on any phone, including iPhone', 'Photos and tickets saved with no signal, sent later'] },
-  { slug: 'yard-cameras', name: 'Yard and shop cameras', ic: 'CAM', what: 'A camera at the gate or shop door logs units in and out.', pts: ['Reads the unit number painted on the truck; logs vehicles, not people', 'Snapshot attached to the truck and the job', 'Asks a person to confirm when it isn’t sure'] },
-  { slug: 'crew-points-and-merch', name: 'Crew points and merch', ic: 'PTS', what: 'Points for records done right, spent on company gear.', pts: ['Points for hazard assessments before work, photos and same-day tickets', 'A branded store; the office approves every order', 'Redeemed points go on the payroll export as a taxable benefit'] },
-];
-function ComingNext() {
-  return (
-    <>
-      <p className="mute small" style={{ marginTop: 0 }}>These are built to order for your company. Nothing on this tab is running yet. Ask Service Road about any of them.</p>
-      <div className="grid g2" style={{ alignItems: 'start' }}>
-        {UPCOMING.map(n => (
-          <div key={n.slug} className="sheet">
-            <div className="sheet-h"><div className="row" style={{ gap: 10 }}><span className="pill" style={{ fontFamily: 'var(--mono, ui-monospace)' }}>{n.ic}</span><h2>{n.name}</h2></div><span className="pill">Coming next</span></div>
-            <div className="sheet-b"><p style={{ margin: '0 0 8px' }}>{n.what}</p><ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }} className="small">{n.pts.map(p => <li key={p}>{p}</li>)}</ul>
-              <p style={{ margin: '12px 0 0' }}><a className="btn ghost sm" href={`https://serviceroad.ca/solutions/${n.slug}/`} target="_blank" rel="noopener">How it works and pricing</a></p></div>
-          </div>
-        ))}
-      </div>
     </>
   );
 }
@@ -310,7 +287,7 @@ function JobPick({ value, onChange }: { value: string; onChange: (v: string) => 
 function MoveModal({ item, kind: k0, places, canEdit, onClose, onDone, from: f0 }: { item: any; kind: string; places: any[]; canEdit: boolean; onClose: () => void; onDone: () => void; from?: string }) {
   const [kind, setKind] = useState(k0); const [qty, setQty] = useState('1'); const [from, setFrom] = useState(f0 ?? item.stock?.[0]?.place_id ?? ''); const [to, setTo] = useState(''); const [job, setJob] = useState(''); const [unit, setUnit] = useState(''); const [busy, setBusy] = useState(false);
   async function save() { setBusy(true); try { const r = await api(`/api/ops/field/items/${item.id}/move`, { method: 'POST', json: { kind, qty: Number(qty), from, to, job_id: job, unit_id: kind === 'use' ? unit : undefined } }); toast(`Saved. ${r.total} ${item.uom} on hand${r.low ? ', at or under the minimum' : ''}.`); onDone(); } catch (e: any) { toastErr(e.message); } finally { setBusy(false); } }
-  const opts = <>{places.map(p => <option key={p.id} value={p.id}>{p.kind === 'unit' ? `Truck ${p.name}` : p.name}</option>)}</>;
+  const opts = <>{places.map(p => <option key={p.id} value={p.id}>{p.kind === 'unit' ? `Vehicle ${p.name}` : p.name}</option>)}</>;
   return (
     <Pop onClose={onClose}>
       <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--rule-2)' }}><b>{item.name}</b><div className="tiny mute">{item.total} {item.uom} on hand</div></div>
@@ -333,7 +310,7 @@ function AddModal({ what, places, onClose, onDone }: { what: string; places: any
     <Pop onClose={onClose}>
       <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--rule-2)' }}><b>{what === 'asset' ? 'Add equipment' : 'Add an item'}</b></div>
       <div className="panel-b stack" style={{ gap: 10 }}>
-        <label className="small">Name<input className="input" value={f.name ?? ''} onChange={set('name')} placeholder={what === 'asset' ? 'Light tower LT-11' : '2" suction hose, 20 ft'} /></label>
+        <label className="small">Name<input className="input" value={f.name ?? ''} onChange={set('name')} placeholder={what === 'asset' ? 'Generator G-11' : 'Extension cord, 50 ft'} /></label>
         {what === 'asset' ? <label className="small">Kind<select className="input" value={f.kind} onChange={set('kind')}>{Object.entries(KIND_LABEL).filter(([k]) => k !== 'unit' && k !== 'part').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label> : <>
           <div className="row" style={{ gap: 8 }}><label className="small" style={{ flex: 1 }}>SKU<input className="input" value={f.sku ?? ''} onChange={set('sku')} /></label><label className="small" style={{ flex: 1 }}>Unit<input className="input" value={f.uom ?? ''} onChange={set('uom')} placeholder="each" /></label></div>
           <div className="row" style={{ gap: 8 }}><label className="small" style={{ flex: 1 }}>Minimum<input className="input" type="number" value={f.min_qty ?? ''} onChange={set('min_qty')} /></label><label className="small" style={{ flex: 1 }}>Reorder qty<input className="input" type="number" value={f.reorder_qty ?? ''} onChange={set('reorder_qty')} /></label><label className="small" style={{ flex: 1 }}>Cost each<input className="input" type="number" value={f.unit_cost ?? ''} onChange={set('unit_cost')} /></label></div>
@@ -386,13 +363,13 @@ export function TagPage({ code }: { code: string }) {
       <div className="crumb"><Link to="/stock">Equipment and stock</Link> / {KIND_LABEL[a.kind]}</div>
       <div className="row wrap" style={{ alignItems: 'center', marginBottom: 12 }}>{a.kind !== 'unit' && <Picture on="asset" id={a.id} fileId={a.photo_file_id} name={a.name} canEdit={can(meta, 'fleet.write')} onChange={load} />}<h1 style={{ margin: '4px 0' }}>{a.name}</h1><span className={`pill ${a.status === 'out' ? 'amber' : a.status === 'problem' ? 'red' : 'green'}`}>{a.status === 'out' ? `Out with ${a.holder ?? 'someone'}${a.job_number ? ` · ${a.job_number}` : ''}` : a.status === 'problem' ? 'Reported broken' : `In${a.home ? ` · ${a.home}` : ''}`}</span></div>
       {a.status === 'problem' && a.notes && <p className="small" style={{ color: 'var(--red)' }}>{a.notes}</p>}
-      {a.kind === 'unit' && a.unit_id && <p className="small"><Link to={`/fleet/${a.unit_id}`}>Open truck {a.unit_no}</Link> · <Link to="/sheets">My day (pre-trip)</Link></p>}
+      {a.kind === 'unit' && a.unit_id && <p className="small"><Link to={`/fleet/${a.unit_id}`}>Open vehicle {a.unit_no}</Link> · <Link to="/sheets">My day (pre-trip)</Link></p>}
       {a.id && meta?.role !== 'customer' && <div className="sheet" style={{ marginBottom: 12 }}><div className="sheet-b"><RecordFiles owner="asset" id={a.id} note="manual, certificate, condition photos" /></div></div>}
       {can(meta, 'tickets.write') && a.kind !== 'location' && a.kind !== 'bin' && (
         <div className="sheet"><div className="sheet-b stack" style={{ gap: 10 }}>
           {a.status !== 'out' || !mine ? <>
-            {d.my_jobs.length > 0 && <label className="small">For which job<select className="input" value={job} onChange={e => setJob(e.target.value)}><option value="">No job (yard use)</option>{d.my_jobs.map((j: any) => <option key={j.job_id} value={j.job_id}>{j.number} · {j.customer}{j.site ? ` · ${j.site}` : ''}</option>)}</select></label>}
-            <button className="btn big" disabled={!!busy} onClick={() => act('take')}>{a.kind === 'unit' ? 'I’m taking this truck' : 'Take it'}</button>
+            {d.my_jobs.length > 0 && <label className="small">For which job<select className="input" value={job} onChange={e => setJob(e.target.value)}><option value="">No job (location use)</option>{d.my_jobs.map((j: any) => <option key={j.job_id} value={j.job_id}>{j.number} · {j.customer}{j.site ? ` · ${j.site}` : ''}</option>)}</select></label>}
+            <button className="btn big" disabled={!!busy} onClick={() => act('take')}>{a.kind === 'unit' ? 'I’m taking this vehicle' : 'Take it'}</button>
           </> : <button className="btn big" disabled={!!busy} onClick={() => act('return')}>Return it</button>}
           {a.status === 'out' && !mine && <button className="btn ghost" disabled={!!busy} onClick={() => act('return')}>Mark returned</button>}
           <div className="row" style={{ gap: 8 }}><input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="What’s wrong with it?" value={note} onChange={e => setNote(e.target.value)} /><button className="btn ghost" style={{ flex: 'none' }} disabled={!!busy || !note.trim()} onClick={() => act('problem')}>Report</button></div>

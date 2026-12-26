@@ -1,7 +1,7 @@
-// Remove a truck, a person or a customer that was added by mistake (Mac app check on 0000095: "does the owner
+// Remove a vehicle, a person or a customer that was added by mistake ("does the owner
 // control it"). Owner only. A record with history stays: the answer says what depends on it and what to do instead.
-// What goes with the record is only what belongs to it alone (its contacts, tickets held, status history, timeline links).
-import { filesOf, dropFiles } from './attach';
+// What goes with the record is only what belongs to it alone (its contacts, work orders held, status history, timeline links).
+import { filesOf } from './attach';
 import { dropFile } from '../files';
 import { Hono } from 'hono';
 import type { Env } from '../env';
@@ -37,7 +37,7 @@ const list = (a: string[]) => (a.length > 3 ? [...a.slice(0, 3), 'more'] : a).jo
 const wipe = (t: Tenant, pairs: [string, string][], id: string) => Promise.all(pairs.map(([table, col]) => t.db.prepare(`DELETE FROM ${table} WHERE ${col}=?`).bind(id).run().catch(() => null)));
 const unlink = (t: Tenant, entity: string, id: string) => t.db.prepare('DELETE FROM event_links WHERE entity=? AND entity_id=?').bind(entity, id).run().catch(() => null);
 
-const UNIT: Dep[] = [['bookings', 'unit_id', 'booking', 'bookings'], ['tickets', 'unit_id', 'imported ticket', 'imported tickets'], ['inspections', 'unit_id', 'inspection', 'inspections'], ['journeys', 'unit_id', 'journey', 'journeys'],
+const UNIT: Dep[] = [['bookings', 'unit_id', 'booking', 'bookings'], ['tickets', 'unit_id', 'imported work order', 'imported work orders'], ['inspections', 'unit_id', 'inspection', 'inspections'], ['journeys', 'unit_id', 'journey', 'journeys'],
   ['costs', 'unit_id', 'cost', 'costs'], ['repairs', 'unit_id', 'repair', 'repairs'], ['meter_readings', 'unit_id', 'meter reading', 'meter readings'], ['rental_items', 'unit_id', 'rental listing', 'rental listings'], ['assets', 'unit_id', 'piece of equipment kept on it', 'pieces of equipment kept on it'], ['documents', 'unit_id', 'document', 'documents']];
 remove.delete('/units/:id', async c => {
   const t = need(c, 'admin');
@@ -49,7 +49,7 @@ remove.delete('/units/:id', async c => {
   await wipe(t, [['unit_status_history', 'unit_id'], ['unit_positions', 'unit_id'], ['live_positions', 'unit_id']], u.id);
   await unlink(t, 'unit', u.id);
   await t.db.prepare('DELETE FROM units WHERE id=?').bind(u.id).run();
-  await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `${u.unit_no} removed from the fleet`, body: 'Added by mistake; it had no bookings, tickets or inspections.', links: [] });
+  await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `${u.unit_no} removed from the fleet`, body: 'Added by mistake; it had no bookings, work orders or inspections.', links: [] });
   return c.json({ ok: true });
 });
 
@@ -74,8 +74,8 @@ remove.delete('/people/:id', async c => {
   return c.json({ ok: true });
 });
 
-const CUSTOMER: Dep[] = [['jobs', 'customer_id', 'job', 'jobs'], ['sites', 'customer_id', 'site', 'sites'], ['field_tickets', 'customer_id', 'field ticket', 'field tickets'], ['invoices', 'customer_id', 'invoice', 'invoices'], ['quotes', 'customer_id', 'quote', 'quotes'],
-  ['opportunities', 'customer_id', 'pipeline deal', 'pipeline deals'], ['rentals', 'customer_id', 'rental', 'rentals'], ['tickets', 'customer_id', 'imported ticket', 'imported tickets'], ['messages', 'customer_id', 'filed email', 'filed emails'],
+const CUSTOMER: Dep[] = [['jobs', 'customer_id', 'job', 'jobs'], ['sites', 'customer_id', 'site', 'sites'], ['field_tickets', 'customer_id', 'work order', 'work orders'], ['invoices', 'customer_id', 'invoice', 'invoices'], ['quotes', 'customer_id', 'quote', 'quotes'],
+  ['opportunities', 'customer_id', 'pipeline deal', 'pipeline deals'], ['rentals', 'customer_id', 'rental', 'rentals'], ['tickets', 'customer_id', 'imported work order', 'imported work orders'], ['messages', 'customer_id', 'filed email', 'filed emails'],
   ['tasks', 'customer_id', 'follow-up', 'follow-ups'], ['price_items', 'customer_id', 'rate of their own', 'rates of their own'], ['sales_activities', 'customer_id', 'logged call or visit', 'logged calls or visits'], ['report_schedules', 'customer_id', 'scheduled report', 'scheduled reports']];
 remove.delete('/customers/:id', async c => {
   const t = need(c, 'admin');
@@ -89,11 +89,11 @@ remove.delete('/customers/:id', async c => {
   await wipe(t, [['contacts', 'customer_id']], cu.id);
   await unlink(t, 'customer', cu.id);
   await t.db.prepare('DELETE FROM customers WHERE id=?').bind(cu.id).run();
-  await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `${cu.name} removed from Customers`, body: 'Added by mistake; it had no jobs, sites, tickets or invoices.', links: [] });
+  await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `${cu.name} removed from Customers`, body: 'Added by mistake; it had no jobs, sites, work orders or invoices.', links: [] });
   return c.json({ ok: true });
 });
 
-const JOB: Dep[] = [['bookings', 'job_id', 'booking', 'bookings'], ['field_tickets', 'job_id', 'field ticket', 'field tickets'], ['quotes', 'job_id', 'quote it came from', 'quotes it came from'], ['job_log', 'job_id', 'job log entry', 'job log entries'],
+const JOB: Dep[] = [['bookings', 'job_id', 'booking', 'bookings'], ['field_tickets', 'job_id', 'work order', 'work orders'], ['quotes', 'job_id', 'quote it came from', 'quotes it came from'], ['job_log', 'job_id', 'job log entry', 'job log entries'],
   ['job_photos', 'job_id', 'photo', 'photos'], ['load_checks', 'job_id', 'load confirmation', 'load confirmations'], ['safety_forms', 'job_id', 'safety form', 'safety forms'], ['timesheet_lines', 'job_id', 'timesheet line', 'timesheet lines'],
   ['stock_moves', 'job_id', 'stock movement', 'stock movements'], ['observations', 'job_id', 'field note', 'field notes'], ['documents', 'job_id', 'document', 'documents'], ['job_reports', 'job_id', 'job report', 'job reports']];
 remove.delete('/jobs/:id', async c => {
@@ -110,7 +110,7 @@ remove.delete('/jobs/:id', async c => {
   return c.json({ ok: true });
 });
 
-const SITE: Dep[] = [['jobs', 'site_id', 'job', 'jobs'], ['field_tickets', 'site_id', 'field ticket', 'field tickets'], ['quotes', 'site_id', 'quote', 'quotes']];
+const SITE: Dep[] = [['jobs', 'site_id', 'job', 'jobs'], ['field_tickets', 'site_id', 'work order', 'work orders'], ['quotes', 'site_id', 'quote', 'quotes']];
 remove.delete('/sites/:id', async c => {
   const t = need(c, 'admin');
   const s = await t.db.prepare('SELECT id, name, customer_id FROM sites WHERE id=?').bind(c.req.param('id')).first<any>();
@@ -120,7 +120,7 @@ remove.delete('/sites/:id', async c => {
   await keepRemoved(t, 'sites', s.id, [], 'Added by mistake');
   await unlink(t, 'site', s.id);
   await t.db.prepare('DELETE FROM sites WHERE id=?').bind(s.id).run();
-  await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `Site removed: ${s.name}`, body: 'Added by mistake; no job, ticket or quote used it.', links: s.customer_id ? [['customer', s.customer_id]] : [] });
+  await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `Site removed: ${s.name}`, body: 'Added by mistake; no job, work order or quote used it.', links: s.customer_id ? [['customer', s.customer_id]] : [] });
   return c.json({ ok: true });
 });
 
@@ -140,11 +140,11 @@ remove.delete('/quotes/:id', async c => {
   return c.json({ ok: true });
 });
 
-// A pre-trip or post-trip inspection entered by mistake (iOS proof, 2026-12-07). Owner or office. Every edit keeps the
-// earlier version (Rylee, 2026-12-07): the row and its attachment rows are copied into record_versions and the photo
-// files are kept, so the removed inspection can still be seen. The truck's status is left as it is: if a failed inspection took it out of service, put it back by hand.
-// Edit an inspection (edits keep history, Rylee 2026-12-07). Owner or office: the items ticked, notes and odometer.
-// Passed follows the items. The earlier version is kept first. A truck's status is not changed by an edit.
+// A pre-trip or post-trip inspection entered by mistake. Owner or office. Every edit keeps the
+// earlier version: the row and its attachment rows are copied into record_versions and the photo
+// files are kept, so the removed inspection can still be seen. The vehicle's status is left as it is: if a failed inspection took it out of service, put it back by hand.
+// Edit an inspection. Owner or office: the items ticked, notes and odometer.
+// Passed follows the items. The earlier version is kept first. A vehicle's status is not changed by an edit.
 remove.patch('/inspections/:id', async c => {
   const t = need(c, 'ops.read');
   if (!['owner', 'office'].includes(t.role)) throw fail('Only the owner or the office can edit an inspection.', 403);
@@ -158,7 +158,7 @@ remove.patch('/inspections/:id', async c => {
   if (JSON.stringify(items) === JSON.stringify(JSON.parse(x.items || '[]')) && notes === x.notes && odo === x.odometer_km) return c.json({ ok: true, changed: 0 });
   await keepVersion(t.db, 'inspections', x.id, 'edit', t.actor, b.reason ? String(b.reason).slice(0, 200) : '');
   await t.db.prepare('UPDATE inspections SET items=?, notes=?, odometer_km=?, passed=? WHERE id=?').bind(JSON.stringify(items), notes, odo, passed, x.id).run();
-  await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `${x.kind === 'posttrip' ? 'Post-trip' : 'Pre-trip'} on ${x.unit_no ?? 'a truck'} edited`, body: `${x.passed !== passed ? (passed ? 'Now passed. ' : 'Now has defects. ') : ''}The earlier version is kept.${x.passed !== passed ? " The truck's status was not changed." : ''}`, links: x.unit_id ? [['unit', x.unit_id]] : [] });
+  await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `${x.kind === 'posttrip' ? 'Post-trip' : 'Pre-trip'} on ${x.unit_no ?? 'a vehicle'} edited`, body: `${x.passed !== passed ? (passed ? 'Now passed. ' : 'Now has defects. ') : ''}The earlier version is kept.${x.passed !== passed ? " The vehicle's status was not changed." : ''}`, links: x.unit_id ? [['unit', x.unit_id]] : [] });
   return c.json({ ok: true, changed: 1, passed });
 });
 
@@ -170,7 +170,7 @@ remove.delete('/inspections/:id', async c => {
   const atts = (await t.db.prepare(`SELECT * FROM attachments WHERE owner='inspection' AND owner_id=?`).bind(x.id).all<any>()).results;
   await keepVersion(t.db, 'inspections', x.id, 'remove', t.actor, 'Entered by mistake', { attachments: atts });
   await t.db.batch([t.db.prepare(`DELETE FROM attachments WHERE owner='inspection' AND owner_id=?`).bind(x.id), t.db.prepare('DELETE FROM inspections WHERE id=?').bind(x.id)]);
-  await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `${String(x.id).startsWith('in-sample-') ? 'Sample pre-trip' : x.kind === 'posttrip' ? 'Post-trip' : 'Pre-trip'} on ${x.unit_no ?? 'a truck'} removed`, body: `${x.passed ? 'Passed' : 'Failed'} inspection by ${x.author || 'crew'} on ${String(x.at).slice(0, 16).replace('T', ' ')}, entered by mistake. A copy is kept in its history.${x.passed ? '' : ' The truck\'s status was not changed.'}`, links: x.unit_id ? [['unit', x.unit_id]] : [] });
+  await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `${String(x.id).startsWith('in-sample-') ? 'Sample pre-trip' : x.kind === 'posttrip' ? 'Post-trip' : 'Pre-trip'} on ${x.unit_no ?? 'a vehicle'} removed`, body: `${x.passed ? 'Passed' : 'Failed'} inspection by ${x.author || 'crew'} on ${String(x.at).slice(0, 16).replace('T', ' ')}, entered by mistake. A copy is kept in its history.${x.passed ? '' : ' The vehicle\'s status was not changed.'}`, links: x.unit_id ? [['unit', x.unit_id]] : [] });
   return c.json({ ok: true });
 });
 
@@ -196,7 +196,7 @@ async function seesKept(c: any, r: { tbl: string; row_id: string; data: string }
   return !!ch && sees(t, userId, ch);
 }
 
-// The kept versions of a record (Rylee, 2026-12-07). Owner or office for now.
+// The kept versions of a record. Owner or office for now.
 // Records removed by mistake, newest first (owner, office): what they were and who removed them.
 remove.get('/history/removed', async c => {
   const t = need(c, 'ops.read');
@@ -212,8 +212,8 @@ remove.get('/history/removed', async c => {
   return c.json({ removed: rows.map(r => { const d = JSON.parse(r.data || '{}'); return { id: r.id, tbl: r.tbl, row_id: r.row_id, name: d.name || d.unit_no || d.number || d.title || d.caption || d.label || d.what || (r.tbl === 'bookings' ? `${String(d.start_at ?? '').slice(0, 16).replace('T', ' ')} booking` : '') || (r.tbl === 'posts' ? String(d.body ?? '').slice(0, 60) : '') || d.kind || r.row_id, actor: r.actor, note: r.note, at: r.at, restored: back.has(`${r.tbl}|${r.row_id}`), data: lite(d) }; }) });
 });
 
-// Put back a removed record or an older version (Rylee, 2026-12-07). Owner or office. The version it replaces is kept.
-const TBL_WORD: Record<string, string> = { team_agents: 'Team agent', units: 'Truck', people: 'Person', customers: 'Customer', jobs: 'Job', sites: 'Site', quotes: 'Quote', inspections: 'Inspection', load_checks: 'Load confirmation', contacts: 'Contact', tasks: 'Follow-up', documents: 'Document', ticket_photos: 'Field ticket photo', safety_actions: 'Safety action', field_tickets: 'Field ticket', invoices: 'Invoice', bookings: 'Booking', certifications: 'Ticket or certification', time_off: 'Time off', job_log: 'Job log entry', attachments: 'File', posts: 'Team post', yards: 'Yard', report_schedules: 'Scheduled report', calculators: 'Calculator', loadout_items: 'Load-out item', price_items: 'Price book rate' };
+// Put back a removed record or an older version. Owner or office. The version it replaces is kept.
+const TBL_WORD: Record<string, string> = { team_agents: 'Team agent', units: 'Vehicle', people: 'Person', customers: 'Customer', jobs: 'Job', sites: 'Site', quotes: 'Quote', inspections: 'Inspection', load_checks: 'Load confirmation', contacts: 'Contact', tasks: 'Follow-up', documents: 'Document', ticket_photos: 'Work order photo', safety_actions: 'Safety action', field_tickets: 'Work order', invoices: 'Invoice', bookings: 'Booking', certifications: 'Certificate or certification', time_off: 'Time off', job_log: 'Job log entry', attachments: 'File', posts: 'Team post', yards: 'Yard', report_schedules: 'Scheduled report', calculators: 'Calculator', loadout_items: 'Load-out item', price_items: 'Price book rate' };
 remove.post('/history/restore/:vid', async c => {
   const t = need(c, 'ops.read');
   if (!['owner', 'office'].includes(t.role)) throw fail('Only the owner or the office can restore a record.', 403);

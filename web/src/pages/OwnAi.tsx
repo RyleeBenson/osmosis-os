@@ -1,11 +1,11 @@
-// People's own AI (Claude, ChatGPT, Rylee 2026-12-23): the page where a person allows it, the page where they confirm a change it
+// People's own AI: the page where a person allows it, the page where they confirm a change it
 // prepared, and where an owner sets how far it may go. The rules are the server's (worker/src/ops/own-ai.ts); this only shows them.
 import { useEffect, useState } from 'react';
 import { api, rememberCompany, when } from '../api';
 import { useMeta, roleWord } from '../ops';
 import { Skeleton, toast, toastErr, Toaster, useSession } from '../ui';
 import { ChangeCard, type Change } from '../propose';
-import { AGENT, PRODUCT } from '../../../worker/src/brand';
+import { PRODUCT } from '../../../worker/src/brand';
 
 type Level = 'look' | 'change' | 'full';
 type Reach = Level | 'off';
@@ -136,7 +136,7 @@ export function OwnAiSheet({ readOnly = '', settings }: { readOnly?: string; /**
             <div className="row wrap" style={{ gap: 8 }}><input className="input mono own-ai-addr" readOnly aria-label="Address to paste in your AI app" value={d.address} onFocus={e => e.target.select()} /><button className="btn sm" onClick={copy}>Copy address</button></div>
             <div className="own-ai-how">
               <div><b className="small">Claude</b><ol className="small own-ai-list"><li>Open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noreferrer">Connectors in Claude</a>.</li><li>Press Add, then Add custom connector. Paste the address and press Continue.</li><li>Keep the sign-in settings Claude picked and press Add.</li><li>Press Connect, then Allow on the {PRODUCT} page.</li></ol><p className="tiny mute">On a Claude Team or Enterprise plan, an Owner there adds it first. The Free plan allows one custom connector.</p></div>
-              {/* ChatGPT’s steps come back once it has worked with a real ChatGPT account (docs/OWN-AI-LIVE-CHECK.md). */}
+              {/* ChatGPT’s steps come back once it has worked with a real ChatGPT account. */}
             </div></div></details>
         {boss && <>
           <fieldset className="own-ai-roles" disabled={off}><legend className="small"><b>The most each role may allow</b></legend>

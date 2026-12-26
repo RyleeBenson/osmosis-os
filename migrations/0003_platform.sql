@@ -1,6 +1,6 @@
--- Service Road Ops, phases 1–2: control plane + the operations core (fleet, people, customers, jobs, bookings).
+-- Control plane + the operations core (fleet, people, customers, jobs, bookings).
 --
--- Control plane (one per Service Road install): companies, memberships, connector tokens.
+-- Control plane (one per server): companies, memberships, connector tokens.
 -- Tenant data (one D1 per company): everything below the line. Example Company is the first
 -- company and its tenant tables live in this same database (binding DB); companies.db_binding names
 -- the D1 binding a company's data lives in, so the next company gets its own database.

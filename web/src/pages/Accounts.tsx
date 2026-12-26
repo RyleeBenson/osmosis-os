@@ -1,17 +1,19 @@
 // Follow-ups, and the account cards on a customer page: health, people, follow-ups, activity (with email filed
 // automatically) and a cited next step a person can turn into a follow-up.
+import { ZONE_DEFAULT } from '../../../worker/src/zones';
+import { cash0 } from '../../../worker/src/ops/currency';
 import { EditedMark } from '../history';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAttachments, AttachButton, AttachChips, AttachmentList, useDropPaste, toWire } from '../attach';
-import { api, fmtInt } from '../api';
+import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, toastErr } from '../ui';
 import { useMeta, can, plural, dayLabel } from '../ops';
 
 const SRC: Record<string, string> = { manual: '', email: 'from an email', suggestion: 'suggested', service: 'service due' };
 export const HEALTH: Record<string, [string, string]> = { at_risk: ['At risk', 'red'], watch: ['Watch', 'amber'], healthy: ['Healthy', 'green'], new: ['New', ''] };
-const $ = (n: number) => `$${fmtInt(Math.round(n))}`;
-// ---- follow-up quick picks (Rylee's review, finding 6c; brand Spec A) ----
+const $ = (n: number) => cash0(n);
+// ---- follow-up quick picks ----
 /** Local wall clock 'YYYY-MM-DDTHH:MM' in the company's time zone. */
 const wall = (tz: string, at: number) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(at)).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
 const Q15 = 15 * 60_000, H = 3600_000, D = 86400_000;
@@ -40,7 +42,7 @@ export function TaskRow({ k, today, onChange, showAccount = true }: { k: any; to
       <div style={{ minWidth: 0, flex: 1 }}>
         <div className="small" style={{ fontWeight: 550, textDecoration: k.done_at ? 'line-through' : undefined }}>{k.title}</div>
         <div className="tiny mute">
-          {showAccount && (k.customer || k.opportunity) && <><a className="click" onClick={() => k.customer_id && go(`/customers/${k.customer_id}`)}>{k.customer ?? k.opportunity}</a>{' · '}</>}
+          {showAccount && (k.customer || k.opportunity) && <><a className="click" onClick={() => k.customer_id && go(`/customers/${k.customer_id}`)}>{k.customer ?? k.opportunity}</a> · </>}
           {[k.contact, k.owner || 'anyone', SRC[k.source]].filter(Boolean).join(' · ')}
         </div>
         <AttachmentList items={k.attachments} />
@@ -58,7 +60,7 @@ export function TaskRow({ k, today, onChange, showAccount = true }: { k: any; to
 
 export function NewTask({ customerId, contacts, initial, onDone }: { customerId?: string; contacts?: any[]; initial?: { title?: string; due_date?: string; contact_id?: string | null; notes?: string; source?: string }; onDone: () => void }) {
   const { meta } = useMeta();
-  const tz = meta?.company.timezone || 'America/Edmonton';
+  const tz = meta?.company.timezone || ZONE_DEFAULT;
   const [title, setTitle] = useState(initial?.title ?? ''), [contact, setContact] = useState(initial?.contact_id ?? ''), [busy, setBusy] = useState(false), [err, setErr] = useState('');
   // Nothing is picked when the panel opens. A pick fixes the due time once, so it does not drift while the panel is open.
   const [pick, setPick] = useState(''), [at, setAt] = useState(''), [repeat, setRepeat] = useState(false);
@@ -157,7 +159,7 @@ export function ActivityPanel({ id, onClose }: { id: string; onClose: () => void
           </dl>
           {m.full ? <div className="act-body">{m.body}</div> : <>
             {m.summary && <div className="act-body">{m.summary}</div>}
-            <div className="act-note small">The full email is in the Inbox, which the owner, office and dispatch can open.</div>
+            <div className="act-note small">The full email is in the Inbox, which the owner, office and schedulers can open.</div>
           </>}
           {(m.summary && m.full || m.action) && <div className="act-ai small">{m.full && m.summary && <div><span className="mute">Summary by the AI:</span> {m.summary}</div>}{m.action && <div><span className="mute">Suggested next step:</span> {m.action}</div>}</div>}
           {m.inbox && !m.sample && <Link to="/inbox" className="small" onClick={onClose}>Open the Inbox</Link>}

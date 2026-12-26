@@ -18,7 +18,7 @@ const VERSION = 'outside-2026-12-17-apps';
 /** Linked by signing in with Ops's own Google or Microsoft app. */
 const SIGNED = ['google', 'microsoft'];
 const LEVELS: Level[] = ['look', 'change', 'full'];
-const WHO: Record<string, string> = { dispatcher: 'Dispatch', office: 'Office', sales: 'Sales', manager: 'Managers', supervisor: 'Supervisors', field: 'Field crew' };
+const WHO: Record<string, string> = { dispatcher: 'Schedulers', office: 'Office', sales: 'Sales', manager: 'Managers', supervisor: 'Supervisors', field: 'Staff' };
 const STATE: Record<Linked['status'], [string, string]> = { live: ['On', 'green'], ready: ['Not turned on', 'amber'], signin: ['Sign in again', 'amber'] };
 const BACK: Record<string, (n: string) => string> = {
   linked: () => `Signed in. Pick what ${PRODUCT} may use, then turn it on.`, expired: () => 'That sign-in ran out or was already used. Start it again.', forbidden: () => 'Only an owner can link tools.',
@@ -117,7 +117,7 @@ function One({ l, d, can, on, toggle, onData }: { l: Linked; d: Data; can: boole
   const askAgain = SIGNED.includes(l.known) && l.status !== 'signin' && /sign in again/i.test(l.error);
   const signAgain = <button className={`btn ${askAgain ? '' : 'ghost '}sm`} disabled={!!busy} onClick={() => inWindow(async () => (await api(`/api/ops/outside/signin/${l.known}`, { method: 'POST', json: {} })).go)}>Sign in again</button>;
   const again = () => l.status === 'signin' && !keyed ? inWindow(async () => SIGNED.includes(l.known) ? (await api(`/api/ops/outside/signin/${l.known}`, { method: 'POST', json: {} })).go : (await api(`/api/ops/outside/${l.id}/again`, { method: 'POST', json: {} })).go) : run('again', async () => { const r = await api(`/api/ops/outside/${l.id}/again`, { method: 'POST', json: {} }); if (r.go) { location.href = r.go; return; } toast(`${l.name} answered. The list below is up to date.`); return r as Data; });
-  // Google and Microsoft lookups are written by Service Road: the owner sees their plain names, the notes are for the AI.
+  // Google and Microsoft lookups come with the app: the owner sees their plain names, the notes are for the AI.
   const signed = SIGNED.includes(l.known);
   const group = (title: string, list: Offer[]) => list.length > 0 && <div className="link-g"><b className="small">{title}</b>{list.map(t => (
     <div key={t.name} className="link-o"><div title={!signed ? [t.about, t.request].filter(Boolean).join('\n') || undefined : undefined}><span className="small">{t.title}</span>{t.news && <span className="pill amber">{t.news === 'new' ? 'New' : 'Changed'}</span>}</div>
@@ -143,7 +143,7 @@ function One({ l, d, can, on, toggle, onData }: { l: Linked; d: Data; can: boole
               {l.access === '' && <p className="tiny mute">Linked before access levels: it works as it did. Pick one to set every part at once.</p>}</div>}
           {fresh.length > 0 && <p className="small">{l.name} added or changed {fresh.length === 1 ? 'something' : `${fresh.length} things`} since you last looked. Each stays off until you choose.</p>}
           {group('New or changed', fresh)}
-          {/* Every action the tool offers, folded: the line above says what's on, the detail is one click away (studio, 2026-12-18). */}
+          {/* Every action the tool offers, folded: the line above says what's on, the detail is one click away. */}
           {tools.length > fresh.length && <details className="link-all"><summary className="small">What {PRODUCT} may do in {l.name} <span className="mute">{tools.filter(t => t.mode === 'free').length} look up freely · {tools.filter(t => t.lock === 'ask' || (!t.lock && t.mode === 'ask')).length} ask first · {tools.filter(t => t.mode === 'off' || t.lock === 'off').length} off</span></summary>
           {group('Looks things up', tools.filter(t => !t.news && !t.lock && t.mode === 'free'))}
           {group('Can change things', tools.filter(t => !t.news && (t.lock === 'ask' || (!t.lock && t.mode === 'ask'))))}
@@ -157,11 +157,11 @@ function One({ l, d, can, on, toggle, onData }: { l: Linked; d: Data; can: boole
           {(l.access === 'change' || l.access === 'full') && <AutoApprove l={l} tools={tools} can={can} busy={busy} level={d.levels[l.access].label} patch={patch} />}
           {l.status === 'ready' && <div className="mail-consent stack" role="group" aria-label={`Before ${PRODUCT} uses ${l.name}`}>
             <b>Before {PRODUCT} uses {l.name}</b>
-            {l.local ? <><p className="small"><b>What it’s for.</b> {AGENT} can use {l.name} on {l.host} when {l.local.who || 'the person at that computer'} asks for something. The {PRODUCT} app on that computer runs it; {PRODUCT} never sees the command it runs or its settings, only the name of each thing it offers and what comes back. AI reads what comes back to answer. It runs through Microsoft Azure, and may be processed in the United States or another country. Nothing here is used to train AI models.</p>
-            <p className="small"><b>Who sees it.</b> Only {l.local.who || 'that person'}, while the app is open on that computer. Not the rest of the team, not you unless it’s your computer, and not the apps your company builds.</p></> : <><p className="small"><b>What it’s for.</b> {AGENT} and the apps your company builds can look things up in {l.name}. {PRODUCT} sends only what a lookup needs, such as a name, a date or a few search words. AI reads what comes back to answer a question or plan an app. It runs through Microsoft Azure, and may be processed in the United States or another country. Nothing here is used to train AI models.</p>
+            {l.local ? <><p className="small"><b>What it’s for.</b> {AGENT} can use {l.name} on {l.host} when {l.local.who || 'the person at that computer'} asks for something. The {PRODUCT} app on that computer runs it; {PRODUCT} never sees the command it runs or its settings, only the name of each thing it offers and what comes back. AI reads what comes back to answer. It is the AI set up on this server or on your company’s own key, under that provider’s terms, and may run in another country.</p>
+            <p className="small"><b>Who sees it.</b> Only {l.local.who || 'that person'}, while the app is open on that computer. Not the rest of the team, not you unless it’s your computer, and not the apps your company builds.</p></> : <><p className="small"><b>What it’s for.</b> {AGENT} and the apps your company builds can look things up in {l.name}. {PRODUCT} sends only what a lookup needs, such as a name, a date or a few search words. AI reads what comes back to answer a question or plan an app. It is the AI set up on this server or on your company’s own key, under that provider’s terms, and may run in another country.</p>
             <p className="small"><b>Who sees it.</b> An app can keep showing the latest from {l.name}. Everyone you let open that app sees it, even without an account there. The apps and the AI never see your {api1 ? 'key' : 'sign-in'}.</p></>}
             <p className="small"><b>Changes wait for a person.</b> {l.access === 'look' ? `Look only: nothing is added, changed or deleted in ${l.name}.` : l.access === 'full' ? `Full access lets ${AGENT} prepare anything ${l.name} and your sign-in allow, deleting and money included.` : l.access === 'change' ? `Look and change lets ${AGENT} prepare additions and changes, never deletes or money.` : ''} Nothing is changed in {l.name} until someone reads exactly what will be sent and presses Confirm. {PRODUCT} keeps a list of every request, with who asked and what was sent. {l.local ? `The person at that computer can turn it off there any time.` : <>Unlink it any time and {PRODUCT} deletes the {api1 && !l.oauth ? 'key' : 'sign-in'}.</>}</p>
-            <p className="small"><b>This is experimental.</b> Apps are written by AI and use code libraries made by other people. {l.name} and those libraries aren’t part of Service Road, and we don’t control them. {l.name} handles what it gets under your own agreement with them, and anything they charge goes to you. An app can be wrong, or stop working when {l.name} changes, so check it before you rely on it.</p>
+            <p className="small"><b>This is experimental.</b> Apps are written by AI and use code libraries made by other people. {l.name} and those libraries aren’t part of {PRODUCT}, and we don’t control them. {l.name} handles what it gets under your own agreement with them, and anything they charge goes to you. An app can be wrong, or stop working when {l.name} changes, so check it before you rely on it.</p>
             <label className="row small mail-consent-ok"><input type="checkbox" checked={read} onChange={e => setRead(e.target.checked)} /><span>{l.local ? `I’ve read this, and ${l.local.who || 'that person'} may use ${l.name} for the company.` : <>I’ve read this, and I’m allowed to link this {l.name} account.</>}</span></label>
             <div className="row"><button className="btn sm" disabled={!can || !read || !!busy || l.access === 'pick' || (!!l.local && !l.local.on)} onClick={() => patch('on', { on: true, agree: VERSION })}>{busy === 'on' ? 'Turning on…' : 'Turn it on'}</button></div>
           </div>}
@@ -185,7 +185,7 @@ function One({ l, d, can, on, toggle, onData }: { l: Linked; d: Data; can: boole
   );
 }
 
-/** How far Ask may go in a tool, picked by the owner (Rylee, 2026-12-20: the owner decides, up to the most the service allows). */
+/** How far Ask may go in a tool, picked by the owner. */
 function Levels({ d, name, value, disabled, onPick }: { d: Data; name: string; value: Level | ''; disabled?: boolean; onPick: (v: Level) => void }) {
   return <fieldset className="link-levels" disabled={disabled}><legend className="small"><b>How far {AGENT} may go in {name}</b></legend>
     {LEVELS.map(v => <label key={v} className={`link-lv ${value === v ? 'on' : ''}`}><input type="radio" name={`lv-${name}`} checked={value === v} onChange={() => onPick(v)} /><span><b className="small">{d.levels[v].label}</b><span className="tiny mute">{d.levels[v].says}</span></span></label>)}
@@ -239,7 +239,7 @@ export function LinkInline({ known, id, name, started, form, onChange, address }
   </div>;
 }
 
-// Auto-approve (Rylee, 2026-12-22): off unless an owner turns it on here, for this one link. The server decides each step
+// Auto-approve: off unless an owner turns it on here, for this one link. The server decides each step
 // (outside.ts autoBlock); this says plainly what it covers and what never goes without Confirm.
 function AutoApprove({ l, tools, can, busy, level, patch }: { l: Linked; tools: Offer[]; can: boolean; busy: string; level: string; patch: (key: string, json: object) => unknown }) {
   const [sure, setSure] = useState(false), covers = tools.filter(t => t.auto), on = !!l.auto, posts = covers.some(t => t.posts);

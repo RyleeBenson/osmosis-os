@@ -1,4 +1,4 @@
-// The OSMOSIS mark and wordmark, drawn from 31-brand/logos/osmosis (build.py there is the source). Colour follows the text.
+// The OSMOSIS mark and wordmark. Colour follows the text.
 import { AGENT, PRODUCT } from '../../worker/src/brand';
 
 const OUT = 'M90.61 34.41A43.5 43.5 0 1 1 65.59 9.39', IN = 'M28.66 52.62A21.5 21.5 0 1 1 47.38 71.34';

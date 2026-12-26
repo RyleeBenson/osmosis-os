@@ -1,13 +1,15 @@
 // Finance: what we made, on what, who owes us and what's coming, on one screen; every figure opens to its records.
+import { cash0 } from '../../../worker/src/ops/currency';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, fmtInt } from '../api';
 import { Link, useRoute, toast, Skeleton, toastErr } from '../ui';
-import { useMeta, can, plural } from '../ops';
+import { useMeta, can, plural, vw, cap, coTax, tw } from '../ops';
+import { cardTax } from '../../../worker/src/ops/tax';
 import { openAsk } from '../ask';
 import { PRODUCT } from '../../../worker/src/brand';
 
-const $ = (n: number | null | undefined) => n == null ? '–' : `${n < 0 ? '−' : ''}$${fmtInt(Math.abs(Math.round(n)))}`;
-const $k = (n: number) => Math.abs(n) >= 100000 ? `${n < 0 ? '−' : ''}$${fmtInt(Math.round(Math.abs(n) / 1000))}k` : $(n);
+const $ = (n: number | null | undefined) => n == null ? '–' : `${n < 0 ? '−' : ''}${cash0(Math.abs(n))}`;
+const $k = (n: number) => Math.abs(n) >= 100000 ? `${n < 0 ? '−' : ''}${cash0(Math.abs(n) / 1000)}k` : $(n);
 const pct = (a: number, b: number) => b ? Math.round((a - b) / b * 100) : null;
 const MON = (m: string) => new Date(m + '-15T12:00:00Z').toLocaleDateString('en-CA', { month: 'short', timeZone: 'UTC' });
 const PRESETS: [string, string][] = [['30d', 'Last 30 days'], ['month', 'This month'], ['last_month', 'Last month'], ['90d', '90 days'], ['ytd', 'Year to date'], ['12m', '12 months']];
@@ -24,14 +26,14 @@ export default function Finance({ tab: tab0 }: { tab?: string }) {
   useEffect(() => { if (meta && can(meta, 'finance')) api('/api/ops/fieldcap').then(r => setFc((r?.totals?.tickets ?? 0) > 0)).catch(() => {}); }, [meta?.role]);
   if (!meta) return null;
   if (!can(meta, 'finance')) return <div className="empty"><h1>Finance</h1><p>Owners and the office see the company's numbers.</p></div>;
-  // The FieldCap tab shows once tickets have been imported, or when someone opens it from Connections (Rylee, 2026-12-06).
-  const tabs: [string, string][] = [['overview', 'Overview'], ['profit', 'Profit'], ['forecast', 'Forecast'], ['ar', 'Owed to us'], ...(fc || tab === 'fieldcap' ? [['fieldcap', 'FieldCap import'] as [string, string]] : [])];
+  // The import tab shows once work orders have been imported, or when someone opens it from Connections.
+  const tabs: [string, string][] = [['overview', 'Overview'], ['profit', 'Profit'], ['forecast', 'Forecast'], ['ar', 'Owed to us'], ...(fc || tab === 'fieldcap' ? [['fieldcap', 'Imported work orders'] as [string, string]] : [])];
   const pick = (k: string) => { setTab(k); history.replaceState(null, '', k === 'profit' ? '/finance/profit' : k === 'fieldcap' ? '/finance/fieldcap' : `/finance${k === 'overview' ? '' : `?tab=${k}`}`); };
   return (
     <>
       <div className="head">
-        <div><div className="eyebrow">{meta.company.name}</div><h1 style={{ marginTop: 6 }}>Finance</h1><p>From field tickets, invoices, timesheets, card fuel and supplier costs. Every number opens to the records under it.</p></div>
-        <button className="btn ghost" onClick={() => openAsk('Which trucks lost money last month, and why?')}>Ask</button>
+        <div><div className="eyebrow">{meta.company.name}</div><h1 style={{ marginTop: 6 }}>Finance</h1><p>From work orders, invoices, timesheets, card fuel and supplier costs. Every number opens to the records under it.</p></div>
+        <button className="btn ghost" onClick={() => openAsk('Which vehicles lost money last month, and why?')}>Ask</button>
       </div>
       <div className="filters scroll-m">
         <div className="seg">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => pick(k)}>{l}</button>)}</div>
@@ -42,7 +44,7 @@ export default function Finance({ tab: tab0 }: { tab?: string }) {
       {tab === 'profit' && <Profit rq={rq} />}
       {tab === 'forecast' && <Forecast />}
       {tab === 'ar' && <Receivables />}
-      {tab === 'fieldcap' && <FieldCap />}
+      {tab === 'fieldcap' && <ImportedWork />}
     </>
   );
 }
@@ -64,26 +66,26 @@ function Overview({ rq, go, onTab }: { rq: string; go: (to: string) => void; onT
   return (
     <>
       <div className="grid g4 home-kpis">
-        <Kpi label={`Revenue · ${s?.range.label.toLowerCase() ?? ''}`} v={s ? $k(s.revenue.total) : '–'} sub={s ? <>{plural(s.revenue.tickets, 'ticket')} before GST{ch != null ? ` · ${ch >= 0 ? 'up' : 'down'} ${Math.abs(ch)}% on the period before` : ''}</> : ''} onClick={() => onTab('profit')} />
-        <Kpi label="Profit after all costs" v={p ? $k(p.totals.profit) : '–'} tone={p && p.totals.profit < 0 ? 'red' : undefined} sub={p ? `${p.totals.margin ?? '–'}% margin · ${p.rows.filter((r: any) => r.profit < 0).length} trucks losing money` : ''} onClick={() => onTab('profit')} />
+        <Kpi label={`Revenue · ${s?.range.label.toLowerCase() ?? ''}`} v={s ? $k(s.revenue.total) : '–'} sub={s ? <>{plural(s.revenue.tickets, 'ticket')}{tw(' before GST')}{ch != null ? ` · ${ch >= 0 ? 'up' : 'down'} ${Math.abs(ch)}% on the period before` : ''}</> : ''} onClick={() => onTab('profit')} />
+        <Kpi label="Profit after all costs" v={p ? $k(p.totals.profit) : '–'} tone={p && p.totals.profit < 0 ? 'red' : undefined} sub={p ? `${p.totals.margin ?? '–'}% margin · ${p.rows.filter((r: any) => r.profit < 0).length} vehicles losing money` : ''} onClick={() => onTab('profit')} />
         <Kpi label="Owed to us" v={s ? $k(s.ar.total) : '–'} sub={s ? `${s.ar.dso ?? '–'} days of revenue (DSO)${late60 ? ` · ${$k(late60)} over 60 days late` : ''}` : ''} onClick={() => onTab('ar')} tone={late60 ? 'amber' : undefined} />
         <Kpi label="Next 30 days" v={f ? $k(f.next30.expected) : '–'} sub={f ? `likely ${$k(f.next30.low)}–${$k(f.next30.high)} · ${$k(f.next30.booked)} booked` : ''} onClick={() => onTab('forecast')} />
       </div>
       {!s ? <Skeleton rows={8} /> : <>
         <div className="sheet" style={{ marginTop: 14 }}>
-          <div className="sheet-h"><h2>Revenue by month</h2><span className="tiny mute">before GST · last 12 months</span></div>
+          <div className="sheet-h"><h2>Revenue by month</h2><span className="tiny mute">{tw('before GST · ')}last 12 months</span></div>
           <div className="sheet-b"><MonthBars months={s.revenue.months} /></div>
         </div>
         <div className="grid g3" style={{ marginTop: 14, alignItems: 'start' }}>
           <Ranked title="By customer" rows={s.revenue.by_customer} total={s.revenue.total} onPick={r => go(`/customers/${encodeURIComponent(r.key)}`)} />
           <Ranked title="By service line" rows={s.revenue.by_service} total={s.revenue.total} />
-          <Ranked title="By truck" rows={s.revenue.by_unit} total={s.revenue.total} onPick={r => go(`/finance/profit?by=unit&open=${encodeURIComponent(r.key)}`)} />
+          <Ranked title="By vehicle" rows={s.revenue.by_unit} total={s.revenue.total} onPick={r => go(`/finance/profit?by=unit&open=${encodeURIComponent(r.key)}`)} />
         </div>
         <div className="grid g2" style={{ marginTop: 14, alignItems: 'start' }}>
           <Aging s={s} />
           {f ? <Drivers f={f} /> : <Skeleton rows={4} />}
         </div>
-        <p className="tiny mute" style={{ marginTop: 12 }}>{s.method}{s.revenue.from_fieldcap ? ` ${$(s.revenue.from_fieldcap)} of this period came from FieldCap.` : ''}{s.revenue.not_customer_approved.tickets ? ` Includes ${plural(s.revenue.not_customer_approved.tickets, 'ticket')} (${$(s.revenue.not_customer_approved.amount)}) not yet approved by the customer.` : ''}</p>
+        <p className="tiny mute" style={{ marginTop: 12 }}>{s.method}{s.revenue.from_fieldcap ? ` ${$(s.revenue.from_fieldcap)} of this period came from imported work orders.` : ''}{s.revenue.not_customer_approved.tickets ? ` Includes ${plural(s.revenue.not_customer_approved.tickets, 'ticket')} (${$(s.revenue.not_customer_approved.amount)}) not yet approved by the customer.` : ''}</p>
       </>}
     </>
   );
@@ -100,7 +102,7 @@ function MonthBars({ months }: { months: any[] }) {
         <line x1={pad} x2={W} y1={H} y2={H} stroke="var(--rule)" />
         {months.map((m, i) => {
           const h = m.total / max * H * 0.92, hf = m.fieldcap / max * H * 0.92, x = pad + i * bw + bw * 0.18, w = bw * 0.64;
-          return <g key={m.month}><title>{`${MON(m.month)} ${m.month.slice(0, 4)}: ${$(m.total)} from ${m.tickets} tickets${m.fieldcap ? ` (${$(m.fieldcap)} from FieldCap)` : ''}`}</title>
+          return <g key={m.month}><title>{`${MON(m.month)} ${m.month.slice(0, 4)}: ${$(m.total)} from ${m.tickets} tickets${m.fieldcap ? ` (${$(m.fieldcap)} imported)` : ''}`}</title>
             <rect x={pad + i * bw} y={0} width={bw} height={H} fill="transparent" />
             {h > 0 && <rect x={x} y={H - h} width={w} height={Math.max(0, h - hf - (hf ? 2 : 0))} rx={3} fill="var(--ink)" />}
             {hf > 0 && <rect x={x} y={H - hf} width={w} height={hf} fill="url(#fc)" stroke="var(--ink-2)" strokeWidth="1" />}
@@ -108,7 +110,7 @@ function MonthBars({ months }: { months: any[] }) {
         })}
         <defs><pattern id="fc" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--sheet)" /><line x1="0" y1="0" x2="0" y2="6" stroke="var(--ink-2)" strokeWidth="2" /></pattern></defs>
       </svg>
-      {hasFc && <div className="row tiny mute" style={{ gap: 14, marginTop: 6 }}><span><i className="swatch" style={{ background: 'var(--ink)' }} /> {PRODUCT} tickets</span><span><i className="swatch hatch" /> FieldCap import</span></div>}
+      {hasFc && <div className="row tiny mute" style={{ gap: 14, marginTop: 6 }}><span><i className="swatch" style={{ background: 'var(--ink)' }} /> {PRODUCT} work orders</span><span><i className="swatch hatch" /> Imported work orders</span></div>}
     </div>
   );
 }
@@ -135,7 +137,7 @@ function Aging({ s }: { s: any }) {
   const tot = Math.max(1, s.ar.total);
   return (
     <div className="sheet">
-      <div className="sheet-h"><h2>Who owes us</h2><span className="tiny mute">{$(s.ar.total)} incl. GST · {plural(s.ar.invoices, 'invoice')}</span></div>
+      <div className="sheet-h"><h2>Who owes us</h2><span className="tiny mute">{$(s.ar.total)}{tw(' incl. GST')} · {plural(s.ar.invoices, 'invoice')}</span></div>
       <div className="sheet-b stack" style={{ gap: 10 }}>
         <div className="aging">{s.ar.aging.map((a: any, i: number) => <div key={a.key} title={`${a.label}: ${$(a.amount)} (${a.invoices} invoices)`} style={{ flex: a.amount / tot || 0.0001, background: ['var(--rule)', 'var(--amber-bg)', 'var(--amber)', 'var(--red-bg)', 'var(--red)'][i] }} />)}</div>
         <table className="log dense"><tbody>{s.ar.aging.map((a: any) => <tr key={a.key}><td className="small">{a.label}</td><td className="n small mute">{a.invoices}</td><td className="n small mono">{$(a.amount)}</td></tr>)}</tbody></table>
@@ -153,7 +155,7 @@ function Drivers({ f }: { f: any }) {
       <div className="sheet-b stack" style={{ gap: 10 }}>
         <div className="grid g2" style={{ gap: 10 }}>
           <div><div className="eyebrow">Next 30 days</div><div className="v" style={{ fontSize: 20 }}>{$(f.next30.expected)}</div><div className="tiny mute">likely {$(f.next30.low)} to {$(f.next30.high)}</div></div>
-          <div><div className="eyebrow">Cash in, 30 days</div><div className="v" style={{ fontSize: 20 }}>{$(f.cash.next30)}</div><div className="tiny mute">from invoices and approved tickets</div></div>
+          <div><div className="eyebrow">Cash in, 30 days</div><div className="v" style={{ fontSize: 20 }}>{$(f.cash.next30)}</div><div className="tiny mute">from invoices and approved work orders</div></div>
         </div>
         <div className="eyebrow">The three drivers</div>
         {f.drivers.map((d: any, i: number) => <div key={i} className="small"><b>{d.label}.</b> <span className="ink-2">{d.detail}</span></div>)}
@@ -163,7 +165,7 @@ function Drivers({ f }: { f: any }) {
 }
 
 // ---------------- profit ----------------
-const BY: [string, string][] = [['unit', 'By truck'], ['job', 'By job'], ['customer', 'By customer']];
+const BY: [string, string][] = [['unit', 'By vehicle'], ['job', 'By job'], ['customer', 'By customer']];
 function Profit({ rq }: { rq: string }) {
   const { meta } = useMeta();
   const [by, setBy] = useState(qs().get('by') ?? 'unit');
@@ -181,17 +183,17 @@ function Profit({ rq }: { rq: string }) {
       </div>
       {!d ? <Skeleton rows={10} /> : <>
         <div className="grid g4 home-kpis">
-          <Kpi label="Revenue" v={$k(d.totals.revenue)} sub={`${d.range.label} · before GST`} />
-          <Kpi label="Labour" v={$k(d.totals.labour)} sub={`${$k(d.labour_source.timesheets)} from timesheets · ${$k(d.labour_source.ticket_crew_hours)} from ticket crew hours`} />
-          <Kpi label="Fuel, supplier, ownership" v={$k(d.totals.fuel + d.totals.supplier + d.totals.ownership)} sub={`fuel ${$k(d.totals.fuel)} · supplier ${$k(d.totals.supplier)} · trucks ${$k(d.totals.ownership)}`} />
+          <Kpi label="Revenue" v={$k(d.totals.revenue)} sub={`${d.range.label}${tw(' · before GST')}`} />
+          <Kpi label="Labour" v={$k(d.totals.labour)} sub={`${$k(d.labour_source.timesheets)} from timesheets · ${$k(d.labour_source.ticket_crew_hours)} from work order staff hours`} />
+          <Kpi label="Fuel, supplier, ownership" v={$k(d.totals.fuel + d.totals.supplier + d.totals.ownership)} sub={`fuel ${$k(d.totals.fuel)} · supplier ${$k(d.totals.supplier)} · vehicles ${$k(d.totals.ownership)}`} />
           <Kpi label="Profit" v={$k(d.totals.profit)} tone={d.totals.profit < 0 ? 'red' : undefined} sub={`${d.totals.margin ?? '–'}% margin · ${rows.filter((r: any) => r.profit < 0).length} of ${rows.length} losing money`} />
         </div>
         <div className="sheet scroll-x" style={{ marginTop: 14 }}>
           <table className="log cards profit">
-            <thead><tr><th>{by === 'unit' ? 'Truck' : by === 'job' ? 'Job' : 'Customer'}</th><th className="n">Revenue</th><th className="n">Labour</th><th className="n">Fuel</th><th className="n">Supplier</th><th className="n">Ownership</th><th className="n">Profit</th></tr></thead>
+            <thead><tr><th>{by === 'unit' ? cap(vw().vehicle) : by === 'job' ? 'Job' : 'Customer'}</th><th className="n">Revenue</th><th className="n">Labour</th><th className="n">Fuel</th><th className="n">Supplier</th><th className="n">Ownership</th><th className="n">Profit</th></tr></thead>
             <tbody>{rows.map((r: any) => <ProfitRow key={r.key} r={r} by={by} rq={rq} open={open === r.key} onOpen={() => setOpen(open === r.key ? null : r.key)} />)}</tbody>
           </table>
-          {!rows.length && <div className="empty">No tickets in this period.</div>}
+          {!rows.length && <div className="empty">No work orders in this period.</div>}
         </div>
         {d.notes.length > 0 && <div className="sheet" style={{ marginTop: 14 }}><div className="sheet-b small stack" style={{ gap: 4 }}>{d.notes.map((n: string, i: number) => <div key={i}>{n}</div>)}</div></div>}
         <p className="tiny mute" style={{ marginTop: 12 }}>{d.method}</p>
@@ -219,13 +221,13 @@ function Detail({ d }: { d: any }) {
   const { go } = useRoute();
   return (
     <div className="grid g2" style={{ gap: 14, alignItems: 'start' }}>
-      <div><div className="eyebrow" style={{ marginBottom: 4 }}>Tickets ({d.tickets.length})</div>
-        {d.tickets.slice(0, 12).map((t: any) => <div key={t.id} className={`hrow ${t.src === 'app' ? 'click' : ''}`} onClick={() => t.src === 'app' && go(`/tickets/${t.id}`)}><div className="small"><b>{t.number}</b> {t.date} <span className="mute">{by(d) !== 'unit' ? t.unit_no : t.customer}{t.src === 'fieldcap' ? ' · FieldCap' : ''}</span></div><div className="small mono">{$(t.revenue)}</div></div>)}
+      <div><div className="eyebrow" style={{ marginBottom: 4 }}>Work orders ({d.tickets.length})</div>
+        {d.tickets.slice(0, 12).map((t: any) => <div key={t.id} className={`hrow ${t.src === 'app' ? 'click' : ''}`} onClick={() => t.src === 'app' && go(`/tickets/${t.id}`)}><div className="small"><b>{t.number}</b> {t.date} <span className="mute">{by(d) !== 'unit' ? t.unit_no : t.customer}{t.src === 'fieldcap' ? ' · imported' : ''}</span></div><div className="small mono">{$(t.revenue)}</div></div>)}
         {d.tickets.length > 12 && <div className="tiny mute">and {d.tickets.length - 12} more</div>}
       </div>
       <div className="stack" style={{ gap: 10 }}>
         {d.costs.length > 0 && <div><div className="eyebrow" style={{ marginBottom: 4 }}>Supplier costs ({d.costs.length})</div>{d.costs.slice(0, 8).map((c: any) => <div key={c.id} className="hrow"><div className="small"><b>{c.vendor}</b> {c.date} <span className="mute">{c.description}</span>{!c.counted && <span className="tiny mute"> · same as a card charge, counted once</span>}</div><div className="small mono">{$(c.amount)}</div></div>)}</div>}
-        {d.fuel.length > 0 && <div><div className="eyebrow" style={{ marginBottom: 4 }}>Card fuel ({d.fuel.length}) · {$(d.fuel.reduce((n: number, f: any) => n + f.amount, 0))} before GST</div>{d.fuel.slice(0, 5).map((f: any) => <div key={f.id} className="hrow"><div className="small">{f.when.replace('T', ' ')} <span className="mute">{f.merchant}{f.litres ? ` · ${f.litres} L` : ''}</span></div><div className="small mono">{$(f.amount)}</div></div>)}<Link to="/spend" className="tiny">All card spend</Link></div>}
+        {d.fuel.length > 0 && <div><div className="eyebrow" style={{ marginBottom: 4 }}>Card fuel ({d.fuel.length}) · {$(d.fuel.reduce((n: number, f: any) => n + f.amount, 0))}{cardTax(coTax()) > 1 ? ' before GST' : ''}</div>{d.fuel.slice(0, 5).map((f: any) => <div key={f.id} className="hrow"><div className="small">{f.when.replace('T', ' ')} <span className="mute">{f.merchant}{f.litres ? ` · ${f.litres} L` : ''}</span></div><div className="small mono">{$(f.amount)}</div></div>)}<Link to="/spend" className="tiny">All card spend</Link></div>}
         {d.labour.length > 0 && <div className="small mute">{d.labour.length} timesheet lines, {Math.round(d.labour.reduce((n: number, l: any) => n + l.hours, 0))} h. <Link to="/timesheets">Timesheets</Link></div>}
         {d.daily_cost != null && <div className="small mute">Ownership: ${d.daily_cost} a day, every calendar day.</div>}
       </div>
@@ -242,7 +244,7 @@ function DailyCosts() {
   if (!d) return null;
   return (
     <details className="sheet" style={{ marginTop: 14 }}>
-      <summary className="sheet-h" style={{ cursor: 'pointer' }}><h2>Truck daily ownership cost</h2><span className="tiny mute">payment or depreciation, insurance, registration · owner only</span></summary>
+      <summary className="sheet-h" style={{ cursor: 'pointer' }}><h2>Vehicle daily ownership cost</h2><span className="tiny mute">payment or depreciation, insurance, registration · owner only</span></summary>
       <div className="sheet-b daily-costs">{d.units.map((u: any) => <label key={u.id} className="field"><span className="small"><b>{u.unit_no}</b> <span className="mute">{u.label}</span></span><input className="input sm mono" inputMode="decimal" defaultValue={u.daily_cost ?? ''} placeholder="not set" disabled={busy === u.id} onBlur={e => { if (e.target.value !== String(u.daily_cost ?? '')) save(u.id, e.target.value); }} /></label>)}</div>
     </details>
   );
@@ -260,12 +262,12 @@ function Forecast() {
       <div className="grid g4 home-kpis">
         <Kpi label="Next 30 days" v={$k(f.next30.expected)} sub={`likely ${$k(f.next30.low)}–${$k(f.next30.high)}`} />
         <Kpi label="Next 90 days" v={$k(f.next90.expected)} sub={`likely ${$k(f.next90.low)}–${$k(f.next90.high)}`} />
-        <Kpi label="Booked on the board" v={$k(f.next30.booked)} sub={`next 30 days · ${f.next30.utilization_booked}% of truck hours booked`} />
-        <Kpi label="Cash in" v={$k(f.cash.next30)} sub={`next 30 days incl. GST · ${$k(f.cash.days31_90)} in days 31–90`} />
+        <Kpi label="Booked on the board" v={$k(f.next30.booked)} sub={`next 30 days · ${f.next30.utilization_booked}% of vehicle hours booked`} />
+        <Kpi label="Cash in" v={$k(f.cash.next30)} sub={`next 30 days${tw(' incl. GST')} · ${$k(f.cash.days31_90)} in days 31–90`} />
       </div>
       <div className="grid g2" style={{ marginTop: 14, alignItems: 'start' }}>
         <div className="sheet">
-          <div className="sheet-h"><h2>Week by week</h2><span className="tiny mute">13 weeks · before GST</span></div>
+          <div className="sheet-h"><h2>Week by week</h2><span className="tiny mute">13 weeks{tw(' · before GST')}</span></div>
           <div className="sheet-b">
             <svg viewBox={`0 0 ${W} ${H + 22}`} style={{ width: '100%', height: 'auto', display: 'block' }} role="img" aria-label="Weekly forecast">
               <line x1={pad} x2={W} y1={H} y2={H} stroke="var(--rule)" />
@@ -303,7 +305,7 @@ function Receivables() {
     <>
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <Aging s={s} />
-        <div className="sheet"><div className="sheet-h"><h2>Approved, not invoiced</h2></div><div className="sheet-b small">{s.ar.not_invoiced.tickets ? <>{plural(s.ar.not_invoiced.tickets, 'ticket')} worth {$(s.ar.not_invoiced.amount)} incl. GST are approved by the customer{s.ar.not_invoiced.approved ? `, ${s.ar.not_invoiced.approved} also by the office` : ''}. <Link to="/invoices">Make invoices</Link></> : 'Every approved ticket is invoiced.'}</div></div>
+        <div className="sheet"><div className="sheet-h"><h2>Approved, not invoiced</h2></div><div className="sheet-b small">{s.ar.not_invoiced.tickets ? <>{plural(s.ar.not_invoiced.tickets, 'ticket')} worth {$(s.ar.not_invoiced.amount)}{tw(' incl. GST')} are approved by the customer{s.ar.not_invoiced.approved ? `, ${s.ar.not_invoiced.approved} also by the office` : ''}. <Link to="/invoices">Make invoices</Link></> : 'Every approved work order is invoiced.'}</div></div>
       </div>
       <div className="sheet scroll-x" style={{ marginTop: 14 }}>
         <div className="sheet-h"><h2>By customer</h2><span className="tiny mute">usual days to pay from the last year of paid invoices</span></div>
@@ -318,8 +320,8 @@ function Receivables() {
   );
 }
 
-// ---------------- FieldCap ----------------
-function FieldCap() {
+// ---------------- work orders imported from another system ----------------
+function ImportedWork() {
   const [d, setD] = useState<any>(null); const [pv, setPv] = useState<any>(null); const [file, setFile] = useState<{ name: string; text: string } | null>(null); const [busy, setBusy] = useState(false);
   const load = () => api('/api/ops/fieldcap').then(setD).catch(e => toastErr(e.message));
   useEffect(() => { load(); }, []);
@@ -330,20 +332,20 @@ function FieldCap() {
   return (
     <>
       <div className="grid g3 home-kpis">
-        <Kpi label="FieldCap tickets" v={fmtInt(d.totals.tickets)} sub={d.totals.first ? `${d.totals.first} to ${d.totals.last}` : 'none imported yet'} />
-        <Kpi label="Counted in revenue" v={$k(d.totals.amount)} sub="before GST, not already in the app" />
-        <Kpi label="Already in the app" v={fmtInt(d.totals.duplicates)} sub="same customer, truck and day: counted once, the app's ticket wins" />
+        <Kpi label="Imported work orders" v={fmtInt(d.totals.tickets)} sub={d.totals.first ? `${d.totals.first} to ${d.totals.last}` : 'none imported yet'} />
+        <Kpi label="Counted in revenue" v={$k(d.totals.amount)} sub={`${tw('before GST') && `${tw('before GST')}, `}not already in the app`} />
+        <Kpi label="Already in the app" v={fmtInt(d.totals.duplicates)} sub="same customer, vehicle and day: counted once, the app's work order wins" />
       </div>
       <div className="grid g2" style={{ marginTop: 14, alignItems: 'start' }}>
         <div className="sheet">
-          <div className="sheet-h"><h2>Upload a FieldCap export</h2></div>
+          <div className="sheet-h"><h2>Upload an export</h2></div>
           <div className="sheet-b stack">
-            <p className="small mute" style={{ margin: 0 }}>Export tickets from FieldCap as CSV (ticket number, date, customer, unit, service, hours, amount). Re-importing the same ticket number updates it.</p>
+            <p className="small mute" style={{ margin: 0 }}>Export work orders from the system you use now as CSV (work order number, date, customer, unit, service, hours, amount). Re-importing the same work order number updates it.</p>
             <label className="btn ghost" style={{ alignSelf: 'start' }}>{busy ? 'Reading…' : 'Choose CSV'}<input type="file" accept=".csv,text/csv" hidden onChange={e => pick(e.target.files?.[0])} /></label>
             {pv && <div className="stack" style={{ gap: 8 }}>
-              <div className="small"><b>{file?.name}</b>: {pv.rows} tickets · {pv.added} new · {pv.updated} update earlier imports · <b>{pv.duplicates} already in the app</b>{pv.skipped ? ` · ${pv.skipped} rows skipped (no date, customer or amount)` : ''}</div>
-              {pv.unknown_customers.length > 0 && <div className="small" style={{ color: 'var(--amber)' }}>Customers not matched (imported under the FieldCap name): {pv.unknown_customers.join(', ')}</div>}
-              <div className="scroll-x" style={{ maxHeight: 260 }}><table className="log dense"><thead><tr><th>Ticket</th><th>Date</th><th>Customer</th><th>Unit</th><th className="n">Amount</th><th>What happens</th></tr></thead><tbody>{pv.preview.slice(0, 50).map((r: any, i: number) => <tr key={i}><td className="mono small">{r.ticket_no}</td><td className="small">{r.date}</td><td className="small">{r.customer}{!r.matched_customer && ' (new)'}</td><td className="small mono">{r.unit}</td><td className="n small">{$(r.amount)}</td><td className="small mute">{r.action}</td></tr>)}</tbody></table></div>
+              <div className="small"><b>{file?.name}</b>: {pv.rows} work orders · {pv.added} new · {pv.updated} update earlier imports · <b>{pv.duplicates} already in the app</b>{pv.skipped ? ` · ${pv.skipped} rows skipped (no date, customer or amount)` : ''}</div>
+              {pv.unknown_customers.length > 0 && <div className="small" style={{ color: 'var(--amber)' }}>Customers not matched (imported under the name in the file): {pv.unknown_customers.join(', ')}</div>}
+              <div className="scroll-x" style={{ maxHeight: 260 }}><table className="log dense"><thead><tr><th>Work order</th><th>Date</th><th>Customer</th><th>Unit</th><th className="n">Amount</th><th>What happens</th></tr></thead><tbody>{pv.preview.slice(0, 50).map((r: any, i: number) => <tr key={i}><td className="mono small">{r.ticket_no}</td><td className="small">{r.date}</td><td className="small">{r.customer}{!r.matched_customer && ' (new)'}</td><td className="small mono">{r.unit}</td><td className="n small">{$(r.amount)}</td><td className="small mute">{r.action}</td></tr>)}</tbody></table></div>
               <div className="row"><button className="btn" onClick={run} disabled={busy}>{busy ? 'Importing…' : `Import ${pv.rows} tickets`}</button><button className="btn ghost" onClick={() => { setPv(null); setFile(null); }}>Cancel</button></div>
             </div>}
           </div>
@@ -351,14 +353,14 @@ function FieldCap() {
         <div className="sheet">
           <div className="sheet-h"><h2>By email, automatically</h2></div>
           <div className="sheet-b stack">
-            <p className="small mute" style={{ margin: 0 }}>Have FieldCap's scheduled ticket export (or anyone) email the CSV to the company's import address. An email relay forwards the attachment to this private link and it imports on arrival; owners and the office get a notification.</p>
+            <p className="small mute" style={{ margin: 0 }}>Have that system's scheduled export (or anyone) email the CSV to the company's import address. An email relay forwards the attachment to this private link and it imports on arrival; owners and the office get a notification.</p>
             {d.inbound ? <><input className="input mono sm" readOnly value={d.inbound.url} onFocus={e => e.target.select()} /><div className="row"><button className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(d.inbound.url); toast('Copied'); }}>Copy</button>{d.can_manage && <button className="btn ghost sm" onClick={address}>Make a new link</button>}</div></> : d.can_manage ? <button className="btn ghost" style={{ alignSelf: 'start' }} onClick={address}>Create the import link</button> : <p className="small">An owner can create the import link.</p>}
           </div>
         </div>
       </div>
       <div className="sheet scroll-x" style={{ marginTop: 14 }}>
         <div className="sheet-h"><h2>Imports</h2></div>
-        {!d.batches.length ? <div className="empty">Nothing imported yet.</div> : <table className="log cards"><thead><tr><th>File</th><th>When</th><th className="n">Tickets</th><th className="n">New</th><th className="n">Already in app</th></tr></thead>
+        {!d.batches.length ? <div className="empty">Nothing imported yet.</div> : <table className="log cards"><thead><tr><th>File</th><th>When</th><th className="n">Work orders</th><th className="n">New</th><th className="n">Already in app</th></tr></thead>
           <tbody>{d.batches.map((b: any) => <tr key={b.id}><td><b className="small">{b.file || 'CSV'}</b><div className="tiny mute">{b.source === 'email' ? `by email${b.from_addr ? ` from ${b.from_addr}` : ''}` : `uploaded by ${b.created_by}`}{b.note ? ` · ${b.note}` : ''}</div></td><td className="small">{new Date(b.created_at).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td className="n" data-l="Tickets">{b.rows}</td><td className="n" data-l="New">{b.added}</td><td className="n" data-l="In app">{b.duplicates}</td></tr>)}</tbody></table>}
       </div>
     </>

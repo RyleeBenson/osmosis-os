@@ -1,20 +1,16 @@
 // Signed in, but not part of a company yet: name the company, put a card on Stripe's page, and come back to a
-// workspace (worker/src/signup.ts). While paying by card isn't open the request waits for Service Road, and this says so.
+// workspace (worker/src/signup.ts). While paying by card isn't open the request waits for whoever runs the server, and this says so.
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { AuthArt } from '../authart';
+import { ZonePick, zoneHere } from '../zonepick';
 import { PRODUCT } from '../../../worker/src/brand';
 
 export { INDUSTRIES } from '../../../worker/src/ops/words';
-export const TIMEZONES: [string, string][] = [
-  ['America/Edmonton', 'Mountain (Alberta)'], ['America/Vancouver', 'Pacific (BC)'], ['America/Regina', 'Saskatchewan'],
-  ['America/Winnipeg', 'Central (Manitoba)'], ['America/Toronto', 'Eastern (Ontario, Quebec)'], ['America/Halifax', 'Atlantic'],
-  ['America/St_Johns', 'Newfoundland'], ['America/Whitehorse', 'Yukon'], ['America/Yellowknife', 'Northwest Territories'],
-];
 
 export interface NoCompany { email: string; name: string; company: string; request: { id: string; company: string; status: 'open' | 'granted' | 'declined'; created_at: string; checkout_id?: string } | null; pay?: boolean; free?: string[]; prices?: { crew: number; staff: number; lead: number }; offer?: { days: number; percent: number; through: string } }
 
-/** The plan a person trials (Rylee, 2026-12-21): any of the three. The website links app.serviceroad.ca/?plan=starter (or pro, max);
+/** The plan a person trials: any of the three. A link can say ?plan=starter (or pro, max);
  *  it is kept on this device through the email-code sign-in, and can be changed here before the card. */
 export type Seat = 'crew' | 'staff' | 'lead';
 const PLANS: { seat: Seat; name: string; ai: string }[] = [
@@ -26,18 +22,14 @@ const planOf = (v: string | null): Seat | null => PLANS.find(p => p.seat === v |
 export function rememberPlan() {
   try { const q = new URLSearchParams(location.search).get('plan'), k = q === 'free' ? 'free' : planOf(q); if (k) localStorage.setItem(PLAN_KEY, k); } catch { /* private mode */ }
 }
-/** They came from a "free account" link (?plan=free on serviceroad.ca). Whether there is one to give is still the server's to say (info.free). */
+/** They came from a "free account" link (?plan=free). Whether there is one to give is still the server's to say (info.free). */
 export const savedFree = () => { try { return localStorage.getItem(PLAN_KEY) === 'free'; } catch { return false; } };
 const savedPlan = (): Seat | null => { try { return planOf(localStorage.getItem(PLAN_KEY)); } catch { return null; } };
 
-/** The time zone this device is in. */
-const here = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
-/** Every time zone, this device's first. */
-const ZONES = (() => { let all: string[] = []; try { all = Intl.supportedValuesOf('timeZone'); } catch { all = TIMEZONES.map(([z]) => z); } return [...new Set([here(), 'UTC', ...all])]; })();
 
 export default function SetUpCompany({ info }: { info: NoCompany }) {
   const [req, setReq] = useState(info.request);
-  const [f, setF] = useState({ name: info.name || '', company: info.request?.company || info.company || '', timezone: here(), phone: '', message: '' });
+  const [f, setF] = useState({ name: info.name || '', company: info.request?.company || info.company || '', timezone: zoneHere(), phone: '', message: '' });
   const [plan, setPlan] = useState<Seat | null>(savedPlan), [free, setFree] = useState(() => !!info.free && (!info.pay || savedFree()));
   const [editing, setEditing] = useState(!info.request || info.request.status !== 'open' || !!info.pay);
   const [busy, setBusy] = useState(false);
@@ -55,7 +47,7 @@ export default function SetUpCompany({ info }: { info: NoCompany }) {
         if (r?.company) { location.href = '/setup'; return; }
         await new Promise(ok => setTimeout(ok, 2000));
       }
-      if (on && back === 'paid') { setMaking(false); setError('Stripe hasn’t confirmed your card yet. Wait a minute and refresh this page. You won’t be charged twice. Questions: ask at serviceroad.ca/#contact.'); }
+      if (on && back === 'paid') { setMaking(false); setError('Stripe hasn’t confirmed your card yet. Wait a minute and refresh this page. You won’t be charged twice.'); }
     })();
     return () => { on = false; };
   }, []);
@@ -82,19 +74,19 @@ export default function SetUpCompany({ info }: { info: NoCompany }) {
         ) : req?.status === 'open' && !editing && !info.pay ? (
           <>
             <div className="auth-h"><h1>We have your details for {req.company}.</h1>
-              <p>Service Road opens this one by hand and will email <b>{info.email}</b>. Nothing has been charged. Questions: <a href="https://serviceroad.ca/#contact" target="_blank" rel="noreferrer">ask at serviceroad.ca</a>.</p></div>
+              <p>Whoever runs this server opens this one by hand and will email <b>{info.email}</b>. Nothing has been charged.</p></div>
             <button className="btn ghost block" onClick={() => setEditing(true)}>Change the details</button>
           </>
         ) : (
           <form className="stack" onSubmit={submit} style={{ gap: 14 }}>
             <div className="auth-h"><h1>Name your workspace</h1>
               <p>{free ? 'Your workspace opens right away.' : info.pay ? `Add your card on the next page and your workspace opens. ${o?.days ? `The first ${o.days} days are free.` : ''}` : 'Paying by card opens soon. Leave your details and we’ll email you.'} Signed in as <b>{info.email}</b>.</p></div>
-            {req?.status === 'declined' && <div className="err">Your last request wasn't approved. Questions: <a href="https://serviceroad.ca/#contact" target="_blank" rel="noreferrer">ask at serviceroad.ca</a>.</div>}
+            {req?.status === 'declined' && <div className="err">Your last request wasn't approved. Ask whoever runs this server.</div>}
             <div className="field"><label htmlFor="co">Company name</label><input id="co" className="input" required minLength={2} maxLength={80} autoComplete="organization" autoFocus value={f.company} onChange={e => setF({ ...f, company: e.target.value })} /></div>
             <div className="field"><label htmlFor="nm">Your name</label><input id="nm" className="input" required maxLength={80} autoComplete="name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></div>
-            <div className="field"><label htmlFor="tz">Time zone</label><select id="tz" className="select" value={f.timezone} onChange={e => setF({ ...f, timezone: e.target.value })}>{ZONES.map(z => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}</select></div>
+            <div className="field"><label htmlFor="tz">Time zone</label><ZonePick id="tz" value={f.timezone} onChange={timezone => setF({ ...f, timezone })} /></div>
             {(p && info.pay || info.free) && <fieldset className="plan-pick">
-              <legend>{info.free ? 'How to start' : `Plan to try${o?.days ? `, free for ${o.days} days` : ''}`}</legend>
+              <legend>{info.free ? 'How to start' : `Plan to try${o?.days ? `, free for ${o.days} days` : ''}`}{p && info.pay && <span className="tiny mute"> Prices are in Canadian dollars.</span>}</legend>
               {p && info.pay && <div className="plan-opts" role="radiogroup" aria-label="Plan to try">
                 {PLANS.map(x => <label key={x.seat} className={`plan-opt ${!free && plan === x.seat ? 'on' : ''}`}>
                   <input type="radio" id={`plan-${x.seat}`} name="plan" value={x.seat} checked={!free && plan === x.seat} onChange={() => { setPlan(x.seat); setFree(false); setError(''); try { localStorage.setItem(PLAN_KEY, x.seat); } catch { /* private mode */ } }} />
@@ -114,7 +106,6 @@ export default function SetUpCompany({ info }: { info: NoCompany }) {
             {back === 'back' && !error && <div className="small mute">Nothing was charged. Your workspace opens once your card is added.</div>}
             {!free && <p className="small" style={{ margin: 0 }}><b>Heads up:</b> you can cancel any time in Settings, under Plan and workspace.{info.pay ? ` Cancel before ${first} and you pay nothing.` : ''}</p>}
             <button className="btn block" disabled={busy}>{busy ? <><span className="spinner light" style={{ marginRight: 6 }} />{free ? 'Making your workspace' : info.pay ? 'Opening Stripe' : 'Sending'}</> : free ? 'Create my workspace' : info.pay ? chosen ? 'Start my free trial' : 'Continue to your card' : 'Send my details'}</button>
-            {!free && <p className="tiny mute" style={{ margin: 0 }}>By continuing you agree to the <a href="https://serviceroad.ca/terms" target="_blank" rel="noreferrer">terms</a> and <a href="https://serviceroad.ca/privacy" target="_blank" rel="noreferrer">privacy policy</a>.</p>}
             <p className="tiny mute" style={{ margin: 0 }}>Does your company already use {PRODUCT}? Ask the owner to add {info.email} to the team instead, then sign in again.</p>
             {req?.status === 'open' && !info.pay && <button type="button" className="btn ghost block" onClick={() => setEditing(false)}>Cancel</button>}
           </form>

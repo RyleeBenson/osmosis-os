@@ -1,4 +1,4 @@
-// Deleting a workspace, by its own owner (Rylee, 2026-12-19: "I couldn't figure out how to delete any of the workspaces").
+// Deleting a workspace, by its own owner.
 // Mounted at /api/ops/leave, which stays open while a workspace is read-only (billing.ts OPEN_WHEN_LOCKED), so an owner
 // whose plan ended can still leave. What happens is in leave.ts ownerDeletes.
 import { Hono } from 'hono';
@@ -24,7 +24,7 @@ function realOwner(c: any) {
 leaveRoutes.get('/', async c => {
   const { t } = realOwner(c);
   const co = await companyRow(c.env, t.company.id);
-  const why = leaveBlockers(c.env, co).map(w => w.startsWith('Calls to the original line') ? 'Calls to Service Road’s own phone line land in this workspace, so it can’t be deleted here.' : w.startsWith('Only a company created by sign-up') ? 'This workspace was set up by Service Road, not by sign-up, so it can’t be deleted here. Ask at serviceroad.ca/#contact.' : w);
+  const why = leaveBlockers(c.env, co).map(w => w.startsWith('Calls to the original line') ? 'Calls to this server’s own phone line land in this workspace, so it can’t be deleted here.' : w.startsWith('Only a company created by sign-up') ? 'This workspace was not made by signing up, so it can’t be deleted here. Ask whoever runs this server.' : w);
   return c.json({ name: co.name, can: !why.length, why, days: DELETE_WITHIN_DAYS });
 });
 

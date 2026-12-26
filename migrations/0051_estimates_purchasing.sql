@@ -1,4 +1,4 @@
--- Win and plan the work (large-project companies, private SSI demo 2026-12-08).
+-- Win and plan the work (large-project companies).
 -- Divisions and cost centres, estimates with a cost build-up and award to a project, change orders, purchase orders
 -- with rented-in equipment and cost recovery. Project controls read all of it.
 

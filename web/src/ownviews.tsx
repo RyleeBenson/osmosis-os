@@ -1,4 +1,4 @@
-// The way in to custom views from the screens people open every day (Rylee, 2026-12-16): an "Add a custom view" button on Home
+// The way in to custom views from the screens people open every day: an "Add a custom view" button on Home
 // and on the Dashboard, the owner's switch in the same place, and the saved views drawn right there.
 // The views themselves: pages/Custom.tsx and worker/src/ops/custom.ts.
 import { useEffect, useRef, useState } from 'react';

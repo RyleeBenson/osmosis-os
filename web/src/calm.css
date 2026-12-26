@@ -1,7 +1,7 @@
-/* Calm layer (2026-12-18). Rylee: Ops should look as streamlined as Notion and Airtable, as brand-new UI for the ads.
+/* Calm layer: the app looks as streamlined as Notion and Airtable, as brand-new UI for the ads.
    Same v3 Carbon colours and Inter; this file only changes layout, weight and calm. It loads after styles.css, so removing
    the import in main.tsx puts the old look back in one line.
-   Studio's list (30-studio/ads/two-ads/UI-DIFFERENCES.md): short sidebar, roomier rows with fewer darker words, one big
+   The list: short sidebar, roomier rows with fewer darker words, one big
    title per page, fewer boxes, clear status chips, a calm reading column, a quiet one-line header. */
 
 :root, [data-theme="paper"] {

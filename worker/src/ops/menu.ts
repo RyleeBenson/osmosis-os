@@ -1,9 +1,8 @@
 // The short menu on the server (screens.ts has the lists). Two jobs:
-//   settleMenu   a screen that has real records in it comes onto the menu by itself, so a safety form a crew member files or a
+//   settleMenu   a screen that has real records in it comes onto the menu by itself, so a safety form a team member files or a
 //                voicemail that lands is never sitting somewhere the owner can't see. A screen an owner took off stays off.
 //   tidyMenus    the one-off move for companies that had the full menu: keep the core and everything they use, put the rest
 //                under Add, and tell the owner (Home shows the list with a way to put it all back).
-import { isOilfield } from './words';
 import type { Env } from '../env';
 import { companyDb } from '../db/companies';
 import { logEvent } from './timeline';
@@ -74,7 +73,6 @@ export async function settleMenu(env: Env, t: Co, sample: boolean) {
 const TIDY: typeof USED = { ...USED,
   '/finance': { own: 'SELECT 1 FROM invoices' },
   '/sitemap': { own: 'SELECT 1 FROM sites WHERE lat IS NOT NULL' },
-  '/roads': { own: `SELECT 1 FROM sites WHERE lsd<>''` },
   '/connections': { main: `SELECT 1 FROM mail_accounts WHERE company_id=? AND status<>'off'`, own: `SELECT 1 FROM connectors WHERE status='connected'` },
 };
 
@@ -90,10 +88,8 @@ export async function tidyMenus(env: Env, apply: boolean, only: string[] = []) {
     try {
       const db = companyDb(env, co.db_binding); if (!db) throw new Error('database not bound');
       const all = SCREENS.flatMap(x => x[1]).map(x => x.to), hidden: string[] = s.menu?.hidden ?? [];
-      const seen = all.filter(to => !hidden.includes(to) && !MENU_CORE.includes(to) && !(to === '/sales' && s.teamLock) && !s.areasOff?.includes(screenOf(to)!.area));
-      const oil = isOilfield(s);   // picked oilfield only (2026-12-19)
-      const used = new Set([...await inUse(env.DB, db, co.id, seen, TIDY), ...(INDUSTRY_SCREENS[s.industry] ?? []), ...(oil ? ['/sales'] : []), ...(s.autoSheets ? ['/sheets'] : [])]);
-      if (!oil) used.delete('/roads');
+      const seen = all.filter(to => !hidden.includes(to) && !MENU_CORE.includes(to) && !s.areasOff?.includes(screenOf(to)!.area));
+      const used = new Set([...await inUse(env.DB, db, co.id, seen, TIDY), ...(INDUSTRY_SCREENS[s.industry] ?? []), ...(s.autoSheets ? ['/sheets'] : [])]);
       // Sample data fills every screen, so it says nothing about what they use: leave that company's menu alone.
       if (await hasSample(db)) { out.push({ id: co.id, did: 'skipped: sample data loaded' }); continue; }
       const keep = seen.filter(to => used.has(to)), moved = seen.filter(to => !used.has(to) && !(to === '/agents' && !s.aiSeats?.on));

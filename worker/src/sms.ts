@@ -1,12 +1,11 @@
 // OSS edition stub: managed SMS delivery is part of OSMOSIS Cloud.
 import { Hono } from 'hono';
 export const smsHooks = new Hono<any>();
-export function e164(raw: string): string {
-  const d = String(raw ?? '').replace(/\D/g, '');
-  if (d.length === 10) return `+1${d}`;
-  if (d.length === 11 && d.startsWith('1')) return `+${d}`;
-  return d.length >= 10 && d.length <= 15 ? `+${d}` : '';
-}
+export { e164 } from './country';
+import { countryOf, e164 } from './country';
+/** A number the way it is dialled from anywhere, read the way people write it where the company is. */
+export const phoneIn = (t: { company: { timezone: string } }, raw: unknown) => e164(raw, countryOf(t.company.timezone));
+export const zoneFor = async (env: any, companyId: string) => String((await env.DB.prepare('SELECT timezone FROM companies WHERE id=?').bind(companyId).first())?.timezone ?? '');
 export const smsConfigured = (_env: any) => false;
 export async function sendSms(_env: any, _m: any): Promise<{ status: string; error?: string }> {
   return { status: 'logged', error: 'SMS is not configured in OSMOSIS OS.' };

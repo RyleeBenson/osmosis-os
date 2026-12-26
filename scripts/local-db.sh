@@ -8,9 +8,9 @@
 set -e
 export LC_ALL="${LC_ALL:-en_US.UTF-8}"   # Postgres on macOS refuses to start without a valid locale
 cd "$(dirname "$0")/.."
-DIR="${SR_PG_DIR:-$HOME/Library/Application Support/ServiceRoadOps/pg16}"
+DIR="${SR_PG_DIR:-$PWD/data/pg16}"
 PORT="${SR_PG_PORT:-54330}"
-BIN="${SR_PG_BIN:-/opt/homebrew/opt/postgresql@16/bin}"
+BIN="${SR_PG_BIN:-$(pg_config --bindir)}"
 MAIN="postgres://srops@127.0.0.1:$PORT/solutions"
 DEMO="postgres://srops@127.0.0.1:$PORT/demo_local"
 PSQL="$BIN/psql -X -q -v ON_ERROR_STOP=1"
@@ -39,17 +39,11 @@ for db in solutions demo_local; do
   fi
 done
 
-# Public facility list (Petrinex): the sample company picks its sites, with GPS, from it. Without it Suggest has no drive times.
-if [ "$($PSQL "$DEMO" -tAc 'SELECT COUNT(*) FROM facilities')" = "0" ]; then
-  for f in data/facilities-*.sql; do sed 's/^INSERT OR REPLACE INTO/INSERT INTO/' "$f" | $PSQL "$DEMO" >/dev/null; done
-  echo "Loaded $($PSQL "$DEMO" -tAc 'SELECT COUNT(*) FROM facilities') facilities into demo_local"
-fi
-
 # Control plane: the fictional demo company (dates roll to today, no sample labels) and a test owner for it.
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 $PSQL "$MAIN" <<SQL
 INSERT INTO companies (id, name, db_binding, settings, created_at) VALUES ('demo', 'Fairmeasure Instruments', 'DEMO', '{"presentation":true}', '$NOW') ON CONFLICT (id) DO NOTHING;
-INSERT INTO users (id, email, name, company, phone, role, created_at, is_test) VALUES ('demo-owner', 'owner@demo.serviceroad.invalid', 'Morgan Reid', 'Fairmeasure Instruments', '', 'sales', '$NOW', 1) ON CONFLICT (id) DO NOTHING;
+INSERT INTO users (id, email, name, company, phone, role, created_at, is_test) VALUES ('demo-owner', 'owner@demo.invalid', 'Morgan Reid', 'Fairmeasure Instruments', '', 'sales', '$NOW', 1) ON CONFLICT (id) DO NOTHING;
 INSERT INTO memberships (user_id, company_id, role, created_at) SELECT 'demo-owner', 'demo', 'owner', '$NOW' WHERE NOT EXISTS (SELECT 1 FROM memberships WHERE user_id='demo-owner' AND company_id='demo');
 SQL
 

@@ -1,23 +1,25 @@
-// Timesheets: each day drafted from the board, the field ticket and journey check-ins; the crew confirms it on
-// the phone, the office approves, and the pay period exports to payroll with Alberta overtime worked out.
+// Timesheets: each day drafted from the board, the work order and trip check-ins; the team confirms it on
+// the phone, the office approves, and the pay period exports to payroll with overtime worked out by the rule where the company is.
+import { cash, sym } from '../../../worker/src/ops/currency';
 import { EditedMark } from '../history';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useRoute, toast, Skeleton, NameLink, Link, toastErr } from '../ui';
-import { useMeta, dayLabel, addDays } from '../ops';
+import { useMeta, dayLabel, addDays, PLACE } from '../ops';
+import { OVERTIME, overtimePlaces, overtimeWords } from '../../../worker/src/ops/overtime';
 
-const KIND: Record<string, string> = { work: 'On the job', travel: 'Travel', standby: 'Standby', shop: 'Shop / yard', training: 'Training' };
+const KIND: Record<string, string> = { work: 'On the job', travel: 'Travel', standby: 'Standby', shop: 'Shop or office', training: 'Training' };
 const ST: Record<string, [string, string]> = { draft: ['Not submitted', ''], submitted: ['Submitted', 'amber'], approved: ['Approved', 'green'], exported: ['Paid / exported', 'blue'] };
 const h = (n: number) => (Math.round(n * 100) / 100).toString();
 const short = (d: string) => dayLabel(d, { weekday: 'short', month: 'short', day: 'numeric' });
-const money = (n: number) => `$${n.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (n: number) => cash(n);
 const days = (start: string, len: number) => Array.from({ length: len }, (_, i) => addDays(start, i));
 // How a person is paid. Only hourly people earn overtime; for everyone else hours are optional.
 const PAY: Record<string, { label: string; unit: string; note: string }> = {
-  hourly: { label: 'Hourly', unit: '$ an hour', note: '' },
-  salary: { label: 'Salary', unit: '$ a year', note: 'On salary. No timesheet is needed; add a day only for a living-out allowance or to put time on a job.' },
-  day: { label: 'Day rate', unit: '$ a day', note: 'Paid by the day. Confirm the day; hours are optional and only used for job costing.' },
-  job: { label: 'Per job', unit: '$ a job', note: 'Paid by the job. Confirm the day and its jobs; hours are optional and only used for job costing.' },
+  hourly: { label: 'Hourly', get unit() { return `${sym().trim()} an hour`; }, note: '' },
+  salary: { label: 'Salary', get unit() { return `${sym().trim()} a year`; }, note: 'On salary. No timesheet is needed; add a day only for a living-out allowance or to put time on a job.' },
+  day: { label: 'Day rate', get unit() { return `${sym().trim()} a day`; }, note: 'Paid by the day. Confirm the day; hours are optional and only used for job costing.' },
+  job: { label: 'Per job', get unit() { return `${sym().trim()} a job`; }, note: 'Paid by the job. Confirm the day and its jobs; hours are optional and only used for job costing.' },
 };
 
 // ---------------- one day ----------------
@@ -53,19 +55,19 @@ export function DayEditor({ person, date, onDone, compact }: { person?: string; 
         {s.flags.length > 0 && <div className="stack" style={{ gap: 6, marginBottom: 10 }}>{s.flags.map((x: string) => <div key={x} className="cf warn"><i>!</i>{x}</div>)}</div>}
         {!hourly && <div className="cf ts-paytype"><i>i</i><span><b>{PAY[d.pay_type].label}.</b> {PAY[d.pay_type].note}</span></div>}
         <div className="sheet">
-          <div className="sheet-h"><div><h2>{hourly ? 'Hours' : 'Hours (optional)'}</h2>{s.id && <EditedMark tbl="timesheets" id={s.id} bump={s.updated_at} current={s} />}<div className="tiny mute">{s.source === 'auto' ? 'Filled in from the board, field ticket and check-ins. Fix anything that’s off.' : s.source === 'crew' ? 'Changed by the crew' : 'Changed by the office'}</div></div><div className="ts-paid"><b>{h(paid)}</b> {hourly ? 'h paid' : 'h logged'}</div></div>
+          <div className="sheet-h"><div><h2>{hourly ? 'Hours' : 'Hours (optional)'}</h2>{s.id && <EditedMark tbl="timesheets" id={s.id} bump={s.updated_at} current={s} />}<div className="tiny mute">{s.source === 'auto' ? 'Filled in from the board, work order and check-ins. Fix anything that’s off.' : s.source === 'crew' ? 'Changed by the team' : 'Changed by the office'}</div></div><div className="ts-paid"><b>{h(paid)}</b> {hourly ? 'h paid' : 'h logged'}</div></div>
           <div className="sheet-b stack">
             <div className="grid g3" style={{ gap: 10 }}>
               <div className="field"><label>Start</label><input className="input" type="time" step={900} disabled={locked} value={f.start_at.slice(11, 16)} onChange={e => e.target.value && setF({ ...f, start_at: `${date}T${e.target.value}` })} /></div>
               <div className="field"><label>Finish</label><input className="input" type="time" step={900} disabled={locked} value={f.end_at.slice(11, 16)} onChange={e => { if (!e.target.value) return; const next = e.target.value <= f.start_at.slice(11, 16); setF({ ...f, end_at: `${next ? addDays(date, 1) : date}T${e.target.value}` }); }} />{f.end_at.slice(0, 10) > date && <div className="tiny mute">next day</div>}</div>
               <div className="field"><label>Unpaid break (min)</label><input className="input" inputMode="numeric" disabled={locked} value={f.break_min} onChange={e => setF({ ...f, break_min: e.target.value.replace(/\D/g, '') })} /></div>
             </div>
-            {(d.stops ?? []).map((x: any) => <div key={x.from} className="cf ts-stop"><i>i</i><span><b>Stoppage {x.from.slice(11, 16)} to {x.to.slice(11, 16)}, not paid.</b> {x.by || 'The crew member'} ended the day at {x.from.slice(11, 16)} and reactivated it at {x.to.slice(11, 16)}.</span></div>)}
+            {(d.stops ?? []).map((x: any) => <div key={x.from} className="cf ts-stop"><i>i</i><span><b>Stoppage {x.from.slice(11, 16)} to {x.to.slice(11, 16)}, not paid.</b> {x.by || 'The team member'} ended the day at {x.from.slice(11, 16)} and reactivated it at {x.to.slice(11, 16)}.</span></div>)}
             <label className="row small ts-loa"><input type="checkbox" disabled={locked} checked={f.loa} onChange={e => setF({ ...f, loa: e.target.checked })} /> Stayed out of town (living-out allowance){d.pay.loaRate ? ` · ${money(d.pay.loaRate)}` : ''}</label>
           </div>
         </div>
         <div className="sheet">
-          <div className="sheet-h"><div><h2>Where the time went</h2><div className="tiny mute">Hours per job and truck, for job costing.</div></div><span className={`pill ${Math.abs(alloc - paid) > 0.5 ? 'amber' : ''}`}>{h(alloc)} of {h(paid)} h</span></div>
+          <div className="sheet-h"><div><h2>Where the time went</h2><div className="tiny mute">Hours per job and vehicle, for job costing.</div></div><span className={`pill ${Math.abs(alloc - paid) > 0.5 ? 'amber' : ''}`}>{h(alloc)} of {h(paid)} h</span></div>
           <div className="sheet-b stack" style={{ gap: 8 }}>
             {f.lines.map((l: any, i: number) => (
               <div key={i} className="ts-line">
@@ -87,14 +89,14 @@ export function DayEditor({ person, date, onDone, compact }: { person?: string; 
           {!locked && <button className="btn ghost" disabled={!!busy} onClick={() => save()}>{busy === 'save' ? 'Saving…' : 'Save'}</button>}
           {s.status === 'draft' && d.mine && <button className="btn" disabled={!!busy} onClick={() => save({ submit: true })}>{busy === 'submit' ? 'Sending…' : hourly ? 'Submit day' : 'Confirm day'}</button>}
           {d.can_approve && ['draft', 'submitted'].includes(s.status) && <button className="btn" disabled={!!busy} onClick={async () => { await save(); await act('/api/ops/timesheets/approve', { ids: [s.id] }, 'Approved.'); }}>Approve</button>}
-          {d.can_approve && ['submitted', 'approved'].includes(s.status) && !d.mine && <button className="btn ghost" disabled={!!busy} onClick={() => { const note = prompt('What needs fixing? (sent back to the crew)'); if (note) act(`/api/ops/timesheets/${s.id}/reject`, { note }, 'Sent back.'); }}>Send back</button>}
+          {d.can_approve && ['submitted', 'approved'].includes(s.status) && !d.mine && <button className="btn ghost" disabled={!!busy} onClick={() => { const note = prompt('What needs fixing? (sent back to the team)'); if (note) act(`/api/ops/timesheets/${s.id}/reject`, { note }, 'Sent back.'); }}>Send back</button>}
         </div>
       </>)}
     </div>
   );
 }
 
-// ---------------- crew: my pay period ----------------
+// ---------------- staff: my pay period ----------------
 export function MyTime() {
   const { meta } = useMeta(); const { go } = useRoute();
   const [date, setDate] = useState(meta?.today ?? ''); const [d, setD] = useState<any>(null); const [err, setErr] = useState('');
@@ -113,7 +115,7 @@ export function MyTime() {
       {type === 'hourly' ? <div className="grid g4 ts-kpis">
         <div className="sheet stat"><div className="eyebrow">Hours this period</div><div className="v">{h(me?.total ?? 0)}</div><div className="d">{me?.worked ?? 0} days</div></div>
         <div className="sheet stat"><div className="eyebrow">Regular</div><div className="v">{h(me?.regular ?? 0)}</div></div>
-        <div className="sheet stat"><div className="eyebrow">Overtime</div><div className="v">{h(me?.ot ?? 0)}</div><div className="d">over {d.pay.otDaily} h/day or {d.pay.otWeekly} h/week</div></div>
+        <div className="sheet stat"><div className="eyebrow">Overtime</div><div className="v">{d.pay.otSet ? h((me?.ot ?? 0) + (me?.double ?? 0)) : '–'}</div><div className="d">{overtimeWords(d.pay)}</div></div>
         <div className="sheet stat"><div className="eyebrow">LOA days</div><div className="v">{me?.loa ?? 0}</div></div>
       </div> : <>
         <div className="cf ts-paytype"><i>i</i><span><b>{PAY[type].label}.</b> {PAY[type].note}</span></div>
@@ -154,13 +156,13 @@ export default function Timesheets() {
   const all: any[] = rows.flatMap((r: any) => Object.values(r.days) as any[]);
   const clean = all.filter(x => ['draft', 'submitted'].includes(x.status) && !x.flags.length);
   const flagged = all.filter(x => ['draft', 'submitted'].includes(x.status) && x.flags.length);
-  const tot = rows.reduce((a: any, r: any) => ({ total: a.total + r.total, ot: a.ot + r.ot, loa: a.loa + r.loa, gross: a.gross + (r.gross ?? 0), unrated: a.unrated + ((r.total || r.worked) && r.rate == null ? 1 : 0) }), { total: 0, ot: 0, loa: 0, gross: 0, unrated: 0 });
+  const tot = rows.reduce((a: any, r: any) => ({ total: a.total + r.total, ot: a.ot + r.ot + (r.double ?? 0), loa: a.loa + r.loa, gross: a.gross + (r.gross ?? 0), unrated: a.unrated + ((r.total || r.worked) && r.rate == null ? 1 : 0) }), { total: 0, ot: 0, loa: 0, gross: 0, unrated: 0 });
   const over = d.period.end < d.today; const unapproved = all.filter(x => ['draft', 'submitted'].includes(x.status)).length;
   async function approve(ids: string[]) { setBusy('approve'); try { const r = await api('/api/ops/timesheets/approve', { method: 'POST', json: { ids } }); toast(`${r.approved} day${r.approved === 1 ? '' : 's'} approved.`); load(); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); } }
   return (
     <>
       <div className="head">
-        <div><h1>Timesheets</h1><p>Each day is filled in from the board, the field ticket and check-ins. Crews confirm on their phone; you approve and export to payroll. Each person is paid by the hour, a salary, a day rate or per job{d.can_payroll ? ' (set it in Pay rates)' : ''}. Overtime is for hourly people: over {d.pay.otDaily} h a day or {d.pay.otWeekly} h a week, whichever is more.</p></div>
+        <div><h1>Timesheets</h1><p>Each day is filled in from the board, the work order and check-ins. Teams confirm on their phone; you approve and export to payroll. Each person is paid by the hour, a salary, a day rate or per job{d.can_payroll ? ' (set it in Pay rates)' : ''}.{d.pay.otSet ? ` Overtime is for hourly people: ${overtimeWords(d.pay)}, whichever is more.` : ''}</p></div>
         <div className="row" style={{ flexWrap: 'wrap' }}>{d.can_approve && <button className={`btn ${chk && (chk.counts.missing + chk.counts.paid_billed + chk.counts.duplicate + chk.counts.overlap) ? '' : 'ghost'} sm`} onClick={() => setPanel('checks')}>Payroll checks{chk ? ` (${chk.checks.length + chk.more})` : ''}</button>}{d.can_payroll && <><button className="btn ghost sm" onClick={() => setPanel('rates')}>Pay rates</button><button className="btn ghost sm" onClick={() => setPanel('settings')}>Pay settings</button><button className="btn sm" onClick={() => setPanel('export')}>Export payroll</button></>}</div>
       </div>
       <div className="filters">
@@ -171,10 +173,11 @@ export default function Timesheets() {
       </div>
       <div className="grid g4" style={{ marginBottom: 14 }}>
         <div className="sheet stat"><div className="eyebrow">Hours</div><div className="v">{h(tot.total)}</div><div className="d">{rows.filter((r: any) => r.total).length} people</div></div>
-        <div className="sheet stat"><div className="eyebrow">Overtime</div><div className="v">{h(tot.ot)}</div><div className="d">{tot.total ? Math.round(tot.ot / tot.total * 100) : 0}% of hours</div></div>
+        <div className="sheet stat"><div className="eyebrow">Overtime</div><div className="v">{d.pay.otSet ? h(tot.ot) : '–'}</div><div className="d">{d.pay.otSet ? `${tot.total ? Math.round(tot.ot / tot.total * 100) : 0}% of hours` : 'pick your province or state'}</div></div>
         <div className="sheet stat"><div className="eyebrow">LOA days</div><div className="v">{tot.loa}</div><div className="d">{d.pay.loaRate ? money(tot.loa * d.pay.loaRate) : 'set a rate in pay settings'}</div></div>
-        {d.can_payroll ? <div className="sheet stat"><div className="eyebrow">Gross pay estimate</div><div className="v">{money(tot.gross)}</div><div className="d">{tot.unrated ? `${tot.unrated} without a pay rate` : 'incl. overtime, salaries and LOA'}</div></div> : <div className="sheet stat"><div className="eyebrow">Waiting on you</div><div className="v">{unapproved}</div><div className="d">days not approved</div></div>}
+        {d.can_payroll ? <div className="sheet stat"><div className="eyebrow">Gross pay estimate</div><div className="v">{money(tot.gross)}</div><div className="d">{tot.unrated ? `${tot.unrated} without a pay rate` : d.pay.otSet ? 'incl. overtime, salaries and LOA' : 'overtime not included yet'}</div></div> : <div className="sheet stat"><div className="eyebrow">Waiting on you</div><div className="v">{unapproved}</div><div className="d">days not approved</div></div>}
       </div>
+      {!d.pay.otSet && rows.some((r: any) => r.pay_type === 'hourly' && r.total > 0) && <div className="banner sample"><span><b>Overtime isn’t worked out yet.</b> The rule depends on where your people work, and nobody has said.{d.can_payroll ? '' : ' An owner or the office can pick it in Pay settings.'}</span>{d.can_payroll && <button className="btn sm" onClick={() => setPanel('settings')}>Pick your province or state</button>}</div>}
       {over && unapproved > 0 && <div className="banner sample"><span>This pay period is over and <b>{unapproved}</b> day{unapproved > 1 ? 's aren’t' : ' isn’t'} approved yet.</span></div>}
       <div className="sheet scroll-x">
         <table className="log ts-grid">
@@ -183,7 +186,7 @@ export default function Timesheets() {
             <tr key={r.person_id}>
               <td><NameLink to={`/people/${r.person_id}`}><b>{r.name}</b></NameLink><div className="tiny mute">{r.pay_type !== 'hourly' && <span className="ts-pt">{PAY[r.pay_type].label}{(r.status.submitted || r.status.draft || r.total) ? ' · ' : ''}</span>}{r.status.submitted ? `${r.status.submitted} submitted` : ''}{r.status.draft ? `${r.status.submitted ? ' · ' : ''}${r.status.draft} not submitted` : ''}{!r.status.submitted && !r.status.draft && r.total ? (r.status.exported ? 'Exported' : 'All approved') : ''}</div></td>
               {cols.map(c => { const x = r.days[c]; return <td key={c} className={`n ts-cell ${x ? `st-${x.status}` : ''} ${x?.flags.length ? 'flag' : ''} ${c > d.today ? 'future' : ''}`} onClick={() => c <= d.today && setOpen({ person: r.person_id, date: c, name: r.name })} title={x?.flags.join('\n')}>{x ? <>{h(x.hours)}{x.loa && <i className="loa" />}</> : c <= d.today ? <span className="faint">·</span> : ''}</td>; })}
-              {r.pay_type === 'hourly' ? <><td className="n">{h(r.regular)}</td><td className="n">{r.ot ? <b>{h(r.ot)}</b> : '0'}</td></> : <td className="n ts-nonhourly" colSpan={2}>{r.pay_type === 'salary' ? 'Salary' : r.pay_type === 'day' ? `${r.worked} day${r.worked === 1 ? '' : 's'}` : `${r.jobs} job${r.jobs === 1 ? '' : 's'}`}</td>}<td className="n">{r.loa || ''}</td>{d.can_payroll && <td className="n">{r.gross != null ? money(r.gross) : <span className="faint">no rate</span>}</td>}
+              {r.pay_type === 'hourly' ? <><td className="n">{h(r.regular)}</td><td className="n">{r.ot || r.double ? <b>{h(r.ot + (r.double ?? 0))}</b> : d.pay.otSet ? '0' : '–'}</td></> : <td className="n ts-nonhourly" colSpan={2}>{r.pay_type === 'salary' ? 'Salary' : r.pay_type === 'day' ? `${r.worked} day${r.worked === 1 ? '' : 's'}` : `${r.jobs} job${r.jobs === 1 ? '' : 's'}`}</td>}<td className="n">{r.loa || ''}</td>{d.can_payroll && <td className="n">{r.gross != null ? money(r.gross) : <span className="faint">no rate</span>}</td>}
             </tr>
           ))}</tbody>
         </table>
@@ -202,8 +205,8 @@ function Panel({ title, sub, onClose, children }: { title: string; sub?: string;
   return <><div className="panel-back" onClick={onClose} /><div className="panel" role="dialog" aria-label={title}><div className="panel-h"><div><h2>{title}</h2>{sub && <div className="tiny mute">{sub}</div>}</div><button className="x" onClick={onClose}>×</button></div>{children}</div></>;
 }
 const CHECK: Record<string, [string, string]> = {
-  missing: ['Missing timesheets', 'Working that day on the board, the project roster or a field ticket, with no timesheet.'],
-  paid_billed: ['Paid and billed hours differ', 'Paid hours (with the unpaid break) against the hours on the field tickets they are on that day.'],
+  missing: ['Missing timesheets', 'Working that day on the board, the project roster or a work order, with no timesheet.'],
+  paid_billed: ['Paid and billed hours differ', 'Paid hours (with the unpaid break) against the hours on the work orders they are on that day.'],
   duplicate: ['Two timesheets for one day', 'Keep one and fix or remove the other before payroll.'],
   overlap: ['Shifts that overlap', 'A shift starts before the one before it ends.'],
   overtime: ['Near or past weekly overtime', 'Hourly people within 4 hours of the weekly overtime line, or past it.'],
@@ -237,13 +240,19 @@ function Rates({ onClose }: { onClose: () => void }) {
 }
 function PaySettings({ pay, onClose }: { pay: any; onClose: () => void }) {
   const [p, setP] = useState({ ...pay }); const set = (k: string, v: any) => setP({ ...p, [k]: v });
+  const places = overtimePlaces(PLACE.country), rule = OVERTIME[p.place], word = PLACE.country === 'CA' ? 'province or territory' : 'state', numbers = p.otSet || rule;
+  const pick = (place: string) => { const r = OVERTIME[place]; setP({ ...p, place, ...(r ? { otDaily: r.daily, otWeekly: r.weekly, otSet: true } : place === 'own' ? { place: '', otDaily: p.otSet ? p.otDaily : '', otWeekly: p.otSet ? p.otWeekly : '', otSet: true } : {}) }); };
+  const body = () => { const { otDaily, otWeekly, otSet, otDouble, zone, ...rest } = p; return numbers ? { ...rest, otDaily: otDaily === '' ? 24 : otDaily, otWeekly } : rest; };
   const N = (k: string, label: string, hint?: string) => <div className="field"><label>{label}</label><input className="input" inputMode="decimal" value={p[k]} onChange={e => set(k, e.target.value)} />{hint && <div className="tiny mute">{hint}</div>}</div>;
   return <Panel title="Pay settings" onClose={onClose}><div className="panel-b stack">
     <div className="field"><label>Pay period</label><div className="seg">{['weekly', 'biweekly'].map(k => <button key={k} className={p.period === k ? 'on' : ''} onClick={() => set('period', k)}>{k === 'weekly' ? 'Weekly' : 'Every two weeks'}</button>)}</div></div>
     <div className="field"><label>A pay period starts on</label><input className="input" type="date" value={p.anchor} onChange={e => set('anchor', e.target.value)} /><div className="tiny mute">Any past period start. Weeks for overtime run from this weekday.</div></div>
-    <div className="grid g2" style={{ gap: 10 }}>{N('otDaily', 'Overtime after (hours a day)', 'Alberta standard: 8')}{N('otWeekly', 'Overtime after (hours a week)', 'Alberta standard: 44')}{N('otRate', 'Overtime rate', '1.5 = time and a half')}{N('loaRate', 'Living-out allowance ($ a day)')}{N('breakAfter', 'Break expected after (hours)')}{N('breakMin', 'Default unpaid break (min)')}</div>
-    <div className="tiny mute">Some industries and averaging agreements have different overtime rules. Set these to match yours; general holiday pay eligibility is still checked by payroll.</div>
-  </div><div className="panel-f"><span className="sp" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={async () => { try { await api('/api/ops/timesheets/settings', { method: 'PATCH', json: p }); toast('Saved.'); onClose(); } catch (e: any) { toastErr(e.message); } }}>Save</button></div></Panel>;
+    <div className="field"><label htmlFor="ot-place">{places.length ? `Overtime rule: the ${word} your people work in` : 'Overtime rule'}</label>
+      <select id="ot-place" className="select" value={rule ? p.place : p.otSet ? 'own' : ''} onChange={e => pick(e.target.value)}><option value="" disabled>{places.length ? `Pick a ${word}` : 'Pick one'}</option>{places.map(([k, name]) => <option key={k} value={k}>{name}</option>)}<option value="own">Our own rule</option></select>
+      <div className="tiny mute">{rule ? `${rule.name}: ${overtimeWords({ otDaily: rule.daily, otWeekly: rule.weekly, otDouble: rule.double })}.${rule.note ? ` ${rule.note}` : ''}` : p.otSet ? 'Type your own hours below.' : 'Until you pick, overtime isn’t worked out.'}</div></div>
+    <div className="grid g2" style={{ gap: 10 }}>{numbers && <>{N('otDaily', 'Overtime after (hours a day)', '24 = no daily rule')}{N('otWeekly', 'Overtime after (hours a week)')}</>}{N('otRate', 'Overtime rate', '1.5 = time and a half')}{N('loaRate', `Living-out allowance (${sym().trim()} a day)`)}{N('breakAfter', 'Break expected after (hours)')}{N('breakMin', 'Default unpaid break (min)')}</div>
+    <div className="tiny mute">Some industries and averaging agreements have different overtime rules, and laws change. Check yours and set the hours to match; general holiday pay eligibility is still checked by payroll.</div>
+  </div><div className="panel-f"><span className="sp" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={async () => { try { await api('/api/ops/timesheets/settings', { method: 'PATCH', json: body() }); toast('Saved.'); onClose(); } catch (e: any) { toastErr(e.message); } }}>Save</button></div></Panel>;
 }
 function ExportPanel({ d, unapproved, onClose }: { d: any; unapproved: number; onClose: () => void }) {
   const [ex, setEx] = useState<any[] | null>(null); const [busy, setBusy] = useState(false);
@@ -251,10 +260,11 @@ function ExportPanel({ d, unapproved, onClose }: { d: any; unapproved: number; o
   const over = d.period.end < d.today; const done = ex?.some(x => x.period_start === d.period.start);
   return <Panel title="Export payroll" sub={`${short(d.period.start)} – ${short(d.period.end)}`} onClose={onClose}><div className="panel-b stack">
     {unapproved > 0 && <div className="cf warn"><i>!</i>{unapproved} day{unapproved > 1 ? 's' : ''} in this period {unapproved > 1 ? 'aren’t' : 'isn’t'} approved. The files include them, marked as unapproved.</div>}
-    <a className="btn" href={`/api/ops/timesheets/export.csv?start=${d.period.start}&format=summary`}>Payroll summary (CSV)</a>
+    {!d.pay.otSet && d.people.some((r: any) => r.pay_type === 'hourly' && r.total > 0) ? <div className="cf warn"><i>!</i>The payroll summary waits until you pick the overtime rule in Pay settings.</div>
+      : <a className="btn" href={`/api/ops/timesheets/export.csv?start=${d.period.start}&format=summary`}>Payroll summary (CSV)</a>}
     <div className="tiny mute">One row per person: employee number, regular, overtime, general holiday hours, LOA days and amount, gross estimate. Works for entering into any payroll service.</div>
     <a className="btn ghost" href={`/api/ops/timesheets/export.csv?start=${d.period.start}&format=daily`}>Hours by day and job (CSV)</a>
-    <div className="tiny mute">Every day, start and finish, break, and hours per job and truck. For records and job costing.</div>
+    <div className="tiny mute">Every day, start and finish, break, and hours per job and vehicle. For records and job costing.</div>
     <div style={{ borderTop: '1px solid var(--rule)', paddingTop: 12 }}>{done ? <div className="cf ok"><i>✓</i>This period was closed and exported.</div> : over ? <button className="btn ghost" disabled={busy} onClick={async () => { setBusy(true); try { await api('/api/ops/timesheets/lock', { method: 'POST', json: { start: d.period.start } }); toast('Pay period closed. Approved days are locked.'); onClose(); } catch (e: any) { toastErr(e.message); } finally { setBusy(false); } }}>Close the period (lock approved days)</button> : <div className="tiny mute">You can close the period once it’s over.</div>}</div>
     {ex && ex.length > 0 && <div><div className="eyebrow" style={{ marginBottom: 6 }}>Past exports</div>{ex.map(x => <div key={x.id} className="row small"><span>{short(x.period_start)} – {short(x.period_end)}</span><span className="sp" /><span className="mute">{x.people} people · {x.created_by}</span></div>)}</div>}
   </div></Panel>;

@@ -1,5 +1,5 @@
 // Turns the names and numbers inside free text (the AI brief, "Just happened" lines) into links to their own pages
-// (Rylee's review, finding 2: "nothing on Home opens"). Only entities that actually appear in the given texts come back,
+//. Only entities that actually appear in the given texts come back,
 // so the list stays small and never names a record the reader wasn't already shown.
 import type { Tenant } from './tenant';
 

@@ -10,7 +10,7 @@ const CAL = { host: 'calendarmcp.googleapis.com', path: '/mcp/v1' }, SHEET = { h
 const ID = { name: 'spreadsheetId', needed: true, about: 'The long part of the sheet’s link between /d/ and /edit. Ask for the link if they only gave a name.' };
 const WHICH = { name: 'calendarId', about: 'Left out: their own calendar. Others come from list_calendars.' }, EVENT = { name: 'eventId', needed: true, about: 'From calendar_events.' };
 const TOLD = { name: 'email_guests', type: 'boolean', about: 'Whether Google emails the guests about it. Only true when they asked for that. Left out: nobody is emailed.' };
-const ZONE = { name: 'timeZone', about: 'Like America/Edmonton. Only when they name one.' }, TIMES = 'Times are written without a time zone, like 2026-12-21T09:00:00.';
+const ZONE = { name: 'timeZone', about: 'Like Europe/London. Only when they name one.' }, TIMES = 'Times are written without a time zone, like 2026-12-21T09:00:00.';
 const WHOLE = { name: 'allDay', type: 'boolean', about: 'Whole days: startTime is the first day, endTime the day after the last.' };
 
 export const GOOGLE_TOOLS: RawPart[] = [

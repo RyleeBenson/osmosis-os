@@ -2,14 +2,14 @@
 
 
 ## On a computer
-1. Open **app.serviceroad.ca**.
+1. Open your server's address.
 2. Type your email, click **Email me a code**, and type in the 6-digit code.
 
 ## On a phone
-1. Open **app.serviceroad.ca** in your phone's browser (Safari on iPhone, Chrome on Android).
+1. Open your server's address in your phone's browser (Safari on iPhone, Chrome on Android).
 2. Sign in with your email and the code.
 3. The first time, OSMOSIS suggests adding it to your home screen. Do it: it opens full screen like an app, and on iPhone that's what allows notifications.
-4. People on the **Field** role land on **My day**: their jobs, the clock and their tickets. Everyone else lands where their role starts.
+4. People on the **Staff** role land on **My day**: their jobs, the clock and their work orders. Everyone else lands where their role starts.
 
 ## The clock needs signal
 **Start day**, **Arrived on site** and **End day** need signal. If a tap doesn't go through, OSMOSIS says so and nothing is recorded: tap again when you have signal. Your taps draft your timesheet, so open **My time** and fix the **Start** or **Finish** before you submit the day. The office sees it marked as changed, and can fix it too.
@@ -28,7 +28,7 @@ On a computer, **Hide the menu** shrinks the left menu to icons (**Cmd + \\** on
 If you don't open OSMOSIS for 14 days, you're signed out on that device. Sign in again with your email and a new code.
 
 ## The desktop app
-There's also a desktop app for Windows and Mac at serviceroad.ca/download. It's the same OSMOSIS in its own window, keeps running in the tray or menu bar, and tells you when a new ticket comes in. The app isn't code-signed yet, so Windows or macOS shows a warning the first time you open it; the download page explains the steps.
+There's also a desktop app for Windows and Mac at [github.com/RyleeBenson/serviceroad-desktop](https://github.com/RyleeBenson/serviceroad-desktop). It's OSMOSIS in its own window, keeps running in the tray or menu bar, and tells you when a new ticket comes in. The app isn't code-signed yet, so Windows or macOS shows a warning the first time you open it; its readme explains the steps.
 
 ## Let OSMO work on your computer
 With the desktop app (0.2.0 or later), OSMO can find, read and work with files on your own computer. It's off until you turn it on.

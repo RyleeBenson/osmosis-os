@@ -1,11 +1,11 @@
-// Every edit keeps the earlier version (Rylee, 2026-12-07). EditedMark shows "Edited" beside a record that has older
+// Every edit keeps the earlier version. EditedMark shows "Edited" beside a record that has older
 // versions and opens them. Owner and office only: for anyone else the history call is refused and nothing shows.
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { useMeta } from './ops';
 import { toast, toastErr } from './ui';
 
-// Older versions of these can be seen but not put back from here (their lines or crew live in other rows).
+// Older versions of these can be seen but not put back from here (their lines or staff live in other rows).
 const NO_RESTORE = new Set(['dispatch_offers', 'load_checks', 'tickets']);
 const ACTION: Record<string, string> = { edit: 'edited', takeback: 'taken back', remove: 'removed', restore: 'restored' };
 

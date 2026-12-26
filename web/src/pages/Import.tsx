@@ -1,9 +1,9 @@
-// Import a fleet, crew or customer list from an Excel or CSV file, pasted cells, or a Google Sheets link.
+// Import a fleet, staff or customer list from an Excel or CSV file, pasted cells, or a Google Sheets link.
 // Columns are matched automatically and can be re-mapped; nothing is saved until the preview looks right.
 // <Importer> is the page's body, and also opens in a side panel (ImportPanel) from the setup assistant and Connections.
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { Link, toast, toastErr } from '../ui';
+import { Link, toastErr } from '../ui';
 import { useMeta, can, typeLabel, ow } from '../ops';
 import { PRODUCT } from '../../../worker/src/brand';
 
@@ -11,7 +11,7 @@ export type Kind = 'units' | 'people' | 'customers';
 const NAME: Record<Kind, { tab: string; file: string; many: string; to: string; open: string }> = {
   customers: { tab: 'Customer list', file: 'customer', many: 'customers', to: '/customers', open: 'customers' },
   units: { tab: 'Fleet list', file: 'fleet', many: 'units', to: '/fleet', open: 'the fleet' },
-  people: { tab: 'Crew list', file: 'crew', many: 'people', to: '/people', open: 'people' },
+  people: { tab: 'Staff list', file: 'crew', many: 'people', to: '/people', open: 'people' },
 };
 const KINDS: Kind[] = ['customers', 'units', 'people'];
 interface SheetIn { name: string; rows: number; csv: string }
@@ -86,7 +86,7 @@ function Importer({ kinds = KINDS, start, tool, panel, onDone }: { kinds?: Kind[
   const known = p?.totals?.exists ?? p?.rows.filter(r => r.exists).length ?? 0;
   const n = (x: number) => x.toLocaleString('en-CA');
 
-  if (!can(meta, 'import')) return <div className="empty">Your role can't import. Ask an owner or dispatcher.</div>;
+  if (!can(meta, 'import')) return <div className="empty">Your role can't import. Ask an owner or scheduler.</div>;
   return (
     <>
       <div className={`grid ${panel ? '' : 'g2'}`} style={{ alignItems: 'start' }}>
@@ -109,7 +109,7 @@ function Importer({ kinds = KINDS, start, tool, panel, onDone }: { kinds?: Kind[
               <button className="btn" style={{ alignSelf: 'flex-start' }} disabled={!url || busy} onClick={() => preview()}>{busy ? <><span className="spinner light" style={{ marginRight: 6 }} />Reading</> : 'Read the sheet'}</button>
             </>}
             {src === 'paste' && <>
-              <textarea className="input mono" style={{ minHeight: 150, fontSize: 12 }} placeholder={'Copy the cells from Excel or Sheets (including the header row) and paste here'} value={csv} onChange={e => setCsv(e.target.value)} />
+              <textarea className="input mono" style={{ minHeight: 150, fontSize: 12 }} placeholder="Copy the cells from Excel or Sheets (including the header row) and paste here" value={csv} onChange={e => setCsv(e.target.value)} />
               <button className="btn" style={{ alignSelf: 'flex-start' }} disabled={csv.trim().length < 5 || busy} onClick={() => preview()}>{busy ? <><span className="spinner light" style={{ marginRight: 6 }} />Reading</> : 'Preview'}</button>
             </>}
             <div className="tiny mute">No list handy? Start from a template: <a href={`/api/ops/import/template/${kind}`}><b>{NAME[kind].file}-template.csv</b></a></div>
@@ -126,12 +126,12 @@ function Importer({ kinds = KINDS, start, tool, panel, onDone }: { kinds?: Kind[
               <div className="mute">A customer already in {PRODUCT} keeps what it has. Only blanks, new contacts and new sites are filled in.</div>
             </> : kind === 'units' ? <>
               <div><b>Needed:</b> unit number and type (e.g. "Pickup", "Service van", "Skid steer"). Types are matched to {meta.types.map(t => t.label).slice(0, 5).join(', ')}…; unknown types are created for you to set up.</div>
-              <div><b>Also read:</b> make, model, year, VIN, plate, yard, status, registration and {ow('CVIP', 'inspection')} expiry, odometer, engine hours, next service, capacity, notes.</div>
+              <div><b>Also read:</b> make, model, year, VIN, plate, location, status, registration and {ow('CVIP', 'inspection')} expiry, odometer, engine hours, next service, capacity, notes.</div>
               <div className="mute">Dates can be 2027-03-31, 03/31/2027 or Excel date numbers. A unit marked "shop" or "down" comes in as in the shop.</div>
             </> : <>
               <div><b>Needed:</b> name (or first + last).</div>
-              <div><b>Also read:</b> position, yard, phone, email, licence class ("3", "Class 1", "3Q"), air brake, licence expiry.</div>
-              <div><b>Tickets:</b> any column named after a ticket or certificate ({ow('First Aid, WHMIS, TDG, Fall Protection, Confined Space, H2S…', 'First Aid, WHMIS, TDG, Fall Protection, Confined Space, Forklift…')}) is read as that ticket's expiry date, or "Y" if it has none. A single "Tickets" column with a list works too.</div>
+              <div><b>Also read:</b> position, location, phone, email, licence class ("3", "Class 1", "3Q"), air brake, licence expiry.</div>
+              <div><b>Certificates:</b> any column named after a certificate (First Aid, Fall Protection, Forklift…) is read as that certificate's expiry date, or "Y" if it has none. A single "Certificates" column with a list works too.</div>
             </>}
           </div>
         </div>}
@@ -139,8 +139,8 @@ function Importer({ kinds = KINDS, start, tool, panel, onDone }: { kinds?: Kind[
 
       {done && <div className="ok" style={{ marginTop: 14 }}>
         Imported: <b>{n(done.created)}</b> new, <b>{n(done.updated)}</b> {kind === 'customers' ? 'filled in' : 'updated'}{done.unchanged ? `, ${n(done.unchanged)} already complete` : ''}{done.contacts ? `, ${n(done.contacts)} contacts` : ''}{done.sites ? `, ${n(done.sites)} sites` : ''}{done.skipped ? `, ${done.skipped} rows skipped for errors` : ''}.
-        {done.newTypes?.length > 0 && <> New unit types: {done.newTypes.map((t: any) => t.label).join(', ')}. Set their licence class and tickets in Settings.</>}
-        {done.newYards?.length > 0 && <> New yards: {done.newYards.map((y: any) => y.name).join(', ')}.</>}
+        {done.newTypes?.length > 0 && <> New unit types: {done.newTypes.map((t: any) => t.label).join(', ')}. Set their licence class and certificates in Settings.</>}
+        {done.newYards?.length > 0 && <> New locations: {done.newYards.map((y: any) => y.name).join(', ')}.</>}
         {' '}{panel ? null : <Link to={NAME[kind].to}><b>Open {NAME[kind].open}</b></Link>}
         {kind === 'customers' && done.sites > 0 && <div className="tiny" style={{ marginTop: 6 }}>Street addresses come in as written. Set the pin on a site to see it on the map.</div>}
         {meta.sample && <div className="tiny" style={{ marginTop: 6 }}>Sample data is still loaded alongside. An owner can remove it in Settings.</div>}
@@ -157,17 +157,17 @@ function Importer({ kinds = KINDS, start, tool, panel, onDone }: { kinds?: Kind[
                 </select></div>
             ))}
             {kind === 'people' && Object.entries(p.tickets).map(([t, col]) => (
-              <div key={t} className="field"><label>Ticket: {t}</label>
+              <div key={t} className="field"><label>Certificate: {t}</label>
                 <select className="select"  value={col} onChange={e => retix(t, Number(e.target.value))}><option value={-1}>— ignore —</option>{p.headers.map((h, i) => <option key={i} value={i}>{h}</option>)}</select></div>
             ))}
           </div>
         </div>
         <div className="sheet" style={{ marginTop: 14 }}>
           <div className="sheet-h"><h2>3 · Preview</h2><span className="small"><b>{n(good)}</b> ready{bad ? <> · <span style={{ color: 'var(--red)' }}>{n(bad)} with errors (skipped)</span></> : ''}{known ? ` · ${n(known)} already in ${PRODUCT} (${kind === 'customers' ? 'only blanks filled in' : 'will update'})` : ''}{p.totals ? ` · ${n(p.totals.contacts)} contacts · ${n(p.totals.sites)} sites` : ''}</span></div>
-          {(p.newTypes.length > 0 || p.newYards.length > 0) && <div className="sheet-b"><div className="note">{p.newTypes.length > 0 && <>New unit types will be created: <b>{p.newTypes.map(t => t.label).join(', ')}</b>. </>}{p.newYards.length > 0 && <>New yards: <b>{p.newYards.map(y => y.name).join(', ')}</b>.</>}</div></div>}
+          {(p.newTypes.length > 0 || p.newYards.length > 0) && <div className="sheet-b"><div className="note">{p.newTypes.length > 0 && <>New unit types will be created: <b>{p.newTypes.map(t => t.label).join(', ')}</b>. </>}{p.newYards.length > 0 && <>New locations: <b>{p.newYards.map(y => y.name).join(', ')}</b>.</>}</div></div>}
           <div className="scroll-x" style={{ maxHeight: 460, overflowY: 'auto' }}>
             <table className="log">
-              <thead><tr><th>Row</th>{kind === 'customers' ? <><th>Customer</th><th>Contacts</th><th>Sites</th><th>Billing email</th></> : kind === 'units' ? <><th>Unit</th><th>Type</th><th>Make / model</th><th>Yard</th><th>Status</th><th>CVIP</th></> : <><th>Name</th><th>Position</th><th>Yard</th><th>Licence</th><th>Tickets</th></>}<th>Notes</th></tr></thead>
+              <thead><tr><th>Row</th>{kind === 'customers' ? <><th>Customer</th><th>Contacts</th><th>Sites</th><th>Billing email</th></> : kind === 'units' ? <><th>Unit</th><th>Type</th><th>Make / model</th><th>Location</th><th>Status</th><th>inspection</th></> : <><th>Name</th><th>Position</th><th>Location</th><th>Licence</th><th>Certificates</th></>}<th>Notes</th></tr></thead>
               <tbody>{p.rows.map(r => (
                 <tr key={r.line}>
                   <td className={`small mute ${r.errors.length ? 'err-row' : ''}`}>{r.line}</td>

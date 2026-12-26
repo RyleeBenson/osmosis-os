@@ -1,7 +1,7 @@
 // What the company already uses (worker/src/ops/tools.ts): each tool with what can really be done with it today.
 // Shown in the setup assistant's chat and side panel, and on Connections. Connect keeps it in sync (email only, after the
 // consent step), bring over once opens the import panel, build has Ask set up the closest thing that works today, and ask
-// only tells Service Road a live connection is wanted: nothing waits on it.
+// only notes that a live connection is wanted: nothing waits on it.
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api';

@@ -1,4 +1,4 @@
-// Looking things up on the open web (Rylee, 2026-12-17: "it needs to have web search"). Ask and the tools a company builds
+// Looking things up on the open web. Ask and the tools a company builds
 // both come through here. The AI's own search does the looking, in a call of its own that is given one short question and nothing
 // else. It is written here as Claude's tool (web_search_20250305); the OpenAI models answer first and gpt.ts asks for theirs (2026-12-24).
 //  - it never sees the company's records, so nothing on a web page can reach them or act on them
@@ -6,15 +6,23 @@
 //  - an answer keeps only what came with the address of a page the search really returned
 // Web prices are closing or delayed prices with their time and source, never a live feed. Option contract prices are not on
 // the open web in a form a search can read (tested 2026-12-17), so those come back empty and the person gives them.
+import { bare } from './ops/currency.ts';
 import type { Env } from './env';
 import { ordersIn } from './ops/lookrules';
 import { claude, type AiModel, type Meter } from './ai';
 import { plainUrl } from './gpt';
 import { paced } from './limits';
+import { companyHere } from './company-ai';
+import { countryOf } from './country';
 
-/** Crypto exchanges quote tokens named after a share, at their own price: seen on live 2026-12-17, so never a source for one. */
+/** Crypto exchanges quote tokens named after a share, at their own price, so never a source for one. */
 const NOT_SHARES = ['kraken.com', 'coinbase.com', 'binance.com', 'bybit.com', 'crypto.com', 'coinmarketcap.com', 'coingecko.com', 'okx.com', 'gate.io', 'gate.com', 'kucoin.com', 'bitget.com', 'mexc.com'];
-const SEARCH = (uses: number, without: string[] = [], sites: string[] = []) => ({ ...(sites.length ? { allowed_domains: sites } : without.length ? { blocked_domains: without } : {}), type: 'web_search_20250305', name: 'web_search', max_uses: uses, user_location: { type: 'approximate', region: 'Alberta', country: 'CA', timezone: 'America/Edmonton' } });
+const SEARCH = (uses: number, without: string[] = [], sites: string[] = []) => ({ ...(sites.length ? { allowed_domains: sites } : without.length ? { blocked_domains: without } : {}), type: 'web_search_20250305', name: 'web_search', max_uses: uses });
+/** Where the company is, so "near us" and local prices mean its own place. Nothing is said when its zone names no country. */
+async function placeOf(env: Env) {
+  const id = companyHere(), zone = id && (await env.DB.prepare('SELECT timezone FROM companies WHERE id=?').bind(id).first<{ timezone: string }>())?.timezone;
+  return zone && zone.includes('/') ? { user_location: { type: 'approximate', country: countryOf(zone), timezone: zone } } : {};
+}
 const fail = (m: string, status = 400) => Object.assign(new Error(m), { status });
 const str = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 /** An email address, a phone number, or a long run of digits such as a card, account or licence number. */
@@ -27,8 +35,7 @@ export async function webRoom(env: Env, user: string, n = 1) {
   await paced(env, `web-u:${user}`, 300, 'web lookups by one person', n);
 }
 
-// ---------------- where the owner lets Ask search (Rylee, 2026-12-20: "allow certain websites or just allow their AI to have
-// full search ... or it should come up as prompts"). companies.settings.webSearch: open (the whole web, the default), sites (only
+// ---------------- where the owner lets Ask search. companies.settings.webSearch: open (the whole web, the default), sites (only
 // the listed sites and their pages), ask (Ask says what it would look up and a person presses Search the web first), off.
 export type WebMode = 'open' | 'sites' | 'ask' | 'off';
 export interface WebScope { mode: WebMode; sites: string[] }
@@ -44,7 +51,7 @@ export function webScope(settings: any): WebScope {
 /** The size of model that searches, by Claude's name for it; ai.ts sends it to the OpenAI model of that size first. */
 export type Searcher = Extract<AiModel, 'sr-haiku' | 'sr-sonnet' | 'sr-opus'>;
 /** The AI inside a company's built tool (builder/routes.ts) does all three of these on the small model, and never moves up to a
- *  bigger one (Rylee, 2026-12-17). Ask keeps the model each one was tested on. */
+ *  bigger one. Ask keeps the model each one was tested on. */
 export interface ToolUse { model: Extract<Searcher, 'sr-haiku'> }
 /** On the owner's list, down to the part of a site they named. The search tools already keep to the sites; not all of them can keep to a part. */
 const onList = (url: string, sites: string[]) => { if (!sites.length) return true; const at = url.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, ''); return sites.some(s => { const [host, ...rest] = s.split('/'), [h, ...path] = at.split(/[/?#]/); return (h === host || h.endsWith(`.${host}`)) && rest.every((p, i) => p === path[i]); }); };
@@ -52,8 +59,9 @@ export async function look(env: Env, meter: Meter, model: Searcher, system: stri
   const messages: any[] = [{ role: 'user', content: ask }], sources = new Map<string, string>(), sites = o.sites ?? []; let nudged = false;
   // OpenAI's search takes the whole site, so the part is said in words too: otherwise it can answer from pages onList drops, and nothing is left.
   if (sites.some(s => s.includes('/'))) system += ` Use only pages under: ${sites.join(', ')}.`;
+  const place = await placeOf(env);
   for (let i = 0; i < 4; i++) {
-    const r = await claude(env, meter, model, { max_tokens: model === 'sr-opus' ? 16_000 : 6000, system, tools: [SEARCH(uses, without, sites), tool], messages }, o);   // the large one's thinking counts inside this
+    const r = await claude(env, meter, model, { max_tokens: model === 'sr-opus' ? 16_000 : 6000, system, tools: [{ ...SEARCH(uses, without, sites), ...place }, tool], messages }, o);   // the large one's thinking counts inside this
     for (const b of r.content) if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const x of b.content) if (/^https?:\/\//.test(String(x?.url)) && onList(String(x.url), sites)) sources.set(String(x.url), str(x.title, 140));
     const c = r.content.find((x: any) => x.type === 'tool_use' && x.name === tool.name);
     if (c && r.stop_reason !== 'max_tokens') return { d: JSON.parse(plainUrl(JSON.stringify(c.input))) as any, sources };
@@ -144,7 +152,7 @@ export async function scanRows(env: Env, meter: Meter, today: string, photos: un
   const d = r.content.find((x: any) => x.type === 'tool_use' && x.name === 'rows')?.input; if (!d || r.stop_reason === 'max_tokens') throw fail('Those pictures could not be read. Try a sharper one, or fewer at a time.', 502);
   const rows = (Array.isArray(d.rows) ? d.rows : []).slice(0, 1000).map((x: any) => Object.fromEntries(fields.flatMap((f): [string, string | number][] => {
     const v = x?.[f.key]; if (v === undefined || v === null || v === '') return [];
-    if (f.type === 'number') { const n = typeof v === 'number' ? v : Number(String(v).replace(/[$,\s]/g, '')); return Number.isFinite(n) ? [[f.key, n]] : []; }
+    if (f.type === 'number') { const n = typeof v === 'number' ? v : Number(bare(v)); return Number.isFinite(n) ? [[f.key, n]] : []; }
     const t = str(v, 2000); if (f.type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(t) ? [[f.key, t]] : [];
     if (f.type === 'yesno') return /^(yes|no)$/i.test(t) ? [[f.key, t.toLowerCase()]] : [];
     return f.options?.length && !f.options.includes(t) ? [] : [[f.key, t]];

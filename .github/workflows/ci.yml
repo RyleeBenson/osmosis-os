@@ -25,6 +25,10 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      # What OSMO is told for each kind of business, and that a document keeps its own tax and currency.
+      - run: npm run test:db
+        env:
+          TEST_DATABASE_URL: postgres://postgres:check@127.0.0.1:5432/postgres
       # Pasting your own OpenAI or Anthropic key in Settings, then asking: against stand-ins, so no real key and no spending.
       - run: npx playwright install --with-deps --only-shell chromium
       - name: Your own AI key, from Settings to an answer

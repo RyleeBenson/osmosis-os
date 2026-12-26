@@ -1,5 +1,4 @@
-// Add: every screen that is not on the company's menu yet, in the menu's own sections, then Create your own (Rylee,
-// 2026-12-16: a new company's menu starts short, with the options here instead of down the side). An owner puts a screen on
+// Add: every screen that is not on the company's menu yet, in the menu's own sections, then Create your own. An owner puts a screen on
 // the menu for everyone; other people can open what their role allows. Lists: worker/src/ops/screens.ts.
 import { useMemo, useState } from 'react';
 import { api } from '../api';
@@ -32,8 +31,6 @@ export default function Add() {
     try {
       await api('/api/ops/settings', { method: 'PATCH', json: add ? { menuAdd: to } : { menuRemove: to } });
       setFresh(f => add ? [...new Set([...f, to])] : f);
-      // The market screens' own switch is read once when the app opens.
-      if (to === '/sales') { location.reload(); return; }
       await reload(); toast(add ? `${label} is on the menu for everyone who can use it` : `${label} is off the menu. Its records are kept.`);
     } catch (e: any) { toastErr(e.message); } finally { setBusy(''); }
   }
@@ -53,7 +50,7 @@ export default function Add() {
                 <div className="addp-t"><b>{x.label}</b><span className="small mute">{x.d}</span></div>
                 <div className="addp-b">
                   {added ? <><Link to={x.to} className="btn ghost sm" aria-label={`Open ${x.label}`}>Open</Link><button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => set(x.to, x.label, false)} aria-label={`Take ${x.label} off the menu`}>Undo</button></>
-                    : <>{!shut && x.to !== '/sales' && <Link to={x.to} className="btn ghost sm" aria-label={`Open ${x.label} without adding it`}>Look</Link>}{admin && <button type="button" className="btn ghost sm addp-add" disabled={!!busy} onClick={() => set(x.to, x.label, true)} aria-label={`Add ${x.label} to the menu`}>{busy === x.to ? 'Adding…' : 'Add'}</button>}</>}
+                    : <>{!shut && <Link to={x.to} className="btn ghost sm" aria-label={`Open ${x.label} without adding it`}>Look</Link>}{admin && <button type="button" className="btn ghost sm addp-add" disabled={!!busy} onClick={() => set(x.to, x.label, true)} aria-label={`Add ${x.label} to the menu`}>{busy === x.to ? 'Adding…' : 'Add'}</button>}</>}
                 </div>
               </div>); })}
             {!words.length && g.on.length > 0 && <p className="tiny mute addp-on">On your menu: {g.on.map(x => x.label).join(', ')}.{admin && <> <Link to="/settings#menu">Change the order or take one off</Link></>}</p>}

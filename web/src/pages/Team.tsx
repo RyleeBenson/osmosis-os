@@ -5,7 +5,7 @@ import { Link, useRoute, toast, Skeleton, toastErr } from '../ui';
 import { useMeta } from '../ops';
 import { useAttachments, AttachButton, AttachChips, AttachmentList, useDropPaste, toWire } from '../attach';
 
-const ROLE_LABEL: Record<string, string> = { owner: 'Owner', dispatcher: 'Dispatch', office: 'Office', field: 'Field crew', sales: 'Sales', customer: 'Customer' };
+const ROLE_LABEL: Record<string, string> = { owner: 'Owner', dispatcher: 'Schedulers', office: 'Office', field: 'Staff', sales: 'Sales', customer: 'Customer' };
 const ago = (iso: string) => { const m = (Date.now() - Date.parse(iso)) / 60000; return m < 1 ? 'now' : m < 60 ? `${Math.round(m)} min` : m < 1440 ? `${Math.round(m / 60)} h` : new Date(iso).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }); };
 const initials = (n: string) => n.split(' ').map(x => x[0]).slice(0, 2).join('').toUpperCase();
 function shrink(file: File): Promise<string> {
@@ -51,7 +51,7 @@ function Post({ p, onThread, onDelete, me }: { p: any; onThread?: () => void; on
     </div>
   );
 }
-function PostLink({ link }: { link: string }) { const [k, id] = link.split(':'); const to = k === 'job' ? `/jobs/${id}` : k === 'unit' ? `/fleet/${id}` : k === 'ticket' ? `/tickets/${id}` : ''; return to ? <Link to={to} className="pill" >{k === 'job' ? 'Job' : k === 'unit' ? 'Truck' : 'Ticket'} →</Link> : null; }
+function PostLink({ link }: { link: string }) { const [k, id] = link.split(':'); const to = k === 'job' ? `/jobs/${id}` : k === 'unit' ? `/fleet/${id}` : k === 'ticket' ? `/tickets/${id}` : ''; return to ? <Link to={to} className="pill" >{k === 'job' ? 'Job' : k === 'unit' ? 'Vehicle' : 'Work order'} →</Link> : null; }
 
 export default function Team({ channel }: { channel?: string }) {
   const { meta } = useMeta(); const { go } = useRoute();
@@ -134,10 +134,10 @@ export default function Team({ channel }: { channel?: string }) {
                 {can.length === 0 && cant.length === 0 && <div className="empty small">{q ? `No one matches “${dm.q}”.` : 'Nobody else is in this workspace yet. Add people under People, then invite them to sign in.'}</div>}
                 {cant.length > 0 && <>
                   <div className="dm-note tiny mute">{can.length === 0 && !q ? 'Nobody else has a sign-in yet, so there is no one to message. ' : ''}No sign-in yet, so they can’t get messages{canInvite ? <>. <Link to="/settings">Invite them under Settings, Team and roles</Link></> : '. Ask the owner or office to invite them'}:</div>
-                  {cant.slice(0, 40).map(o => <div key={o.id} className="row dm-pick off" aria-disabled="true"><span className="avatar">{initials(o.name)}</span><span><b className="small">{o.name}</b><span className="tiny mute"> · {o.position || 'crew'} · no sign-in</span></span></div>)}
+                  {cant.slice(0, 40).map(o => <div key={o.id} className="row dm-pick off" aria-disabled="true"><span className="avatar">{initials(o.name)}</span><span><b className="small">{o.name}</b><span className="tiny mute"> · {o.position || 'staff'} · no sign-in</span></span></div>)}
                 </>}
               </>; })()}</div>
-            {dm.ids.length > 1 && <div className="field"><label htmlFor="dm-name">Group name (optional)</label><input id="dm-name" className="input" value={dm.name} onChange={e => setDm({ ...dm, name: e.target.value })} placeholder="e.g. Kestrel turnaround" /></div>}
+            {dm.ids.length > 1 && <div className="field"><label htmlFor="dm-name">Group name (optional)</label><input id="dm-name" className="input" value={dm.name} onChange={e => setDm({ ...dm, name: e.target.value })} placeholder="e.g. Weekend team" /></div>}
           </div>
           <div className="panel-f"><span className="sp" /><button className="btn ghost" onClick={() => setDm(null)}>Cancel</button><button className="btn" disabled={!dm.ids.length} onClick={startDm}>{dm.ids.length > 1 ? `Start group of ${dm.ids.length + 1}` : 'Open conversation'}</button></div>
         </div>
@@ -147,7 +147,7 @@ export default function Team({ channel }: { channel?: string }) {
         <div className="panel" role="dialog" aria-label="Channel">
           <div className="panel-h"><div><div className="eyebrow">Channel</div><h2>{adding.id ? `# ${adding.name}` : 'New channel'}</h2></div><button className="x" onClick={() => setAdding(null)}>×</button></div>
           <div className="panel-b">
-            <div className="field"><label>Name</label><input className="input" value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} placeholder="e.g. north-yard" /></div>
+            <div className="field"><label>Name</label><input className="input" value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} placeholder="e.g. north-office" /></div>
             <div className="field"><label>What it’s for</label><input className="input" value={adding.description} onChange={e => setAdding({ ...adding, description: e.target.value })} /></div>
             <div className="field"><label>Who can see and post</label>{['dispatcher', 'office', 'field', 'sales'].map(r => <label key={r} className="row small" style={{ gap: 8 }}><input type="checkbox" checked={adding.roles.includes(r)} onChange={e => setAdding({ ...adding, roles: e.target.checked ? [...adding.roles, r] : adding.roles.filter((x: string) => x !== r) })} />{ROLE_LABEL[r]}</label>)}<div className="tiny mute">The owner always sees every channel.</div></div>
           </div>
@@ -174,7 +174,7 @@ export function Comments({ entity, id, title = 'Comments', onCount }: { entity: 
     <div className="sheet comments noprint">
       <div className="sheet-h"><h2>{title}</h2><span className="tiny mute">{d.comments.length || ''}</span></div>
       <div className="comments-b">
-        {d.comments.length === 0 && <div className="small mute" style={{ padding: '4px 0 8px' }}>{customer ? 'Questions or notes for the crew and office.' : d.listOnly ? 'Notes, photos, questions. Anyone who can open this can read them.' : 'Notes, gate codes, photos, questions. Choose who sees each one.'}</div>}
+        {d.comments.length === 0 && <div className="small mute" style={{ padding: '4px 0 8px' }}>{customer ? 'Questions or notes for the team and office.' : d.listOnly ? 'Notes, photos, questions. Anyone who can open this can read them.' : 'Notes, gate codes, photos, questions. Choose who sees each one.'}</div>}
         {d.comments.map((x: any) => (
           <div key={x.id} className="post">
             <div className="avatar">{initials(x.author)}</div>
@@ -187,7 +187,7 @@ export function Comments({ entity, id, title = 'Comments', onCount }: { entity: 
           </div>
         ))}
       </div>
-      <Composer members={members} records={!customer} placeholder={customer ? 'Write to the crew and office…' : 'Add a comment… @ to mention'} onSend={send}>
+      <Composer members={members} records={!customer} placeholder={customer ? 'Write to the team and office…' : 'Add a comment… @ to mention'} onSend={send}>
         {!customer && !d.listOnly && <details className="vis-pick"><summary className="btn ghost sm">Seen by: {vis.includes('customer') ? 'team + customer' : vis.length >= 4 ? 'team' : vis.map(r => ROLE_LABEL[r]).join(', ')}</summary><div className="vis-menu">{roles.map(r => <label key={r} className="row small" style={{ gap: 8 }}><input type="checkbox" checked={vis.includes(r)} onChange={e => setVis(e.target.checked ? [...vis, r] : vis.filter(x => x !== r))} />{ROLE_LABEL[r]}</label>)}<div className="tiny mute">The owner sees everything.</div></div></details>}
       </Composer>
     </div>

@@ -1,4 +1,4 @@
--- One attach control everywhere you can write (Mac app review finding 8a): a comment or a team post can carry
+-- One attach control everywhere you can write: a comment or a team post can carry
 -- several photos and files, and links to a job, ticket or day report. A record link is a link, never a copy.
 CREATE TABLE attachments (
   id TEXT PRIMARY KEY,

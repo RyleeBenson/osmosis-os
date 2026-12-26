@@ -1,9 +1,10 @@
-// The owner's home screen: the business on one page (work, trucks, money, risk, compliance, sales)
+// The owner's home screen: the business on one page (work, vehicles, money, risk, compliance, sales)
 // and a short AI morning brief written only from those numbers.
+import { ZONE_DEFAULT } from '../zones';
 import { numbersRead, strayAmounts, withoutStrays } from './sums.ts';
 import { Hono } from 'hono';
 import { companyContext } from './tenant';
-import { vocab, relabel, NO_TRADE } from './words';
+import { vocab, relabel, ownWords, plainFacts } from './words';
 import type { Env, User } from '../env';
 import { need, type Tenant } from './tenant';
 import { localToday } from './sample';
@@ -20,13 +21,15 @@ import { rentalFacts } from './rentals';
 import { linksFor } from './linker';
 import { can } from './tenant';
 import { callsToReturn } from './calls';
+import { taxNote } from './tax';
+import { companyTax } from './companytax';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const home = new Hono<Ctx>();
 
-const WORKDAY = 10; // hours a truck can realistically bill in a day, for utilization
+const WORKDAY = 10; // hours a vehicle can realistically bill in a day, for utilization
 
-// Each "Just happened" line opens the record it is about (review finding 2): the first job, customer, truck or person it names.
+// Each "Just happened" line opens the record it is about: the first job, customer, vehicle or person it names.
 const EVENT_ROUTE: Record<string, string> = { job: '/jobs/', customer: '/customers/', unit: '/fleet/', person: '/people/', ticket: '/tickets/', invoice: '/invoices/', quote: '/quotes/', report: '/scheduled?run=' };
 async function withEventLinks(db: D1Database, events: any[]) {
   if (!events.length) return events;
@@ -56,11 +59,11 @@ export async function homeNumbers(t: Tenant) {
   ]);
   const powered = new Set(types.filter(x => x.powered).map(x => x.code));
   const pUnits = units.filter(u => powered.has(u.type));
-  // What each unit is (Car, Pickup, Vac truck): the brief called a company's only car "the only truck" (ad shoot, 2026-12-14).
+  // What each unit is (Car, Pickup, Vac truck): the brief called a company's only car "the only vehicle".
   const kindOf = (u: any) => String(types.find(x => x.code === u.type)?.label ?? u.type ?? '');
   const rate = new Map(units.map(u => [u.id, u.day_rate ?? 0]));
 
-  // Trucks today
+  // Vehicles today
   const todayB = bookings.filter(b => b.start_at < addDays(today, 1) + 'T00:00' && b.end_at > today + 'T00:00');
   const down = pUnits.filter(u => unitStop(u, today));
   const busy = pUnits.filter(u => !down.includes(u) && todayB.some(b => b.unit_id === u.id));
@@ -102,7 +105,7 @@ export async function homeNumbers(t: Tenant) {
   return {
     today, company: t.company.name,
     trucks: { total: pUnits.length, kinds: Object.fromEntries([...new Set(pUnits.map(kindOf))].map(k => [k, pUnits.filter(u => kindOf(u) === k).length])), busy: busy.length, idle: idle.map(u => ({ id: u.id, unit_no: u.unit_no, kind: kindOf(u) })), down: down.map(u => ({ id: u.id, unit_no: u.unit_no, kind: kindOf(u), why: unitStop(u, today),
-      // Jobs still booked on it today or tomorrow: each needs a replacement truck.
+      // Jobs still booked on it today or tomorrow: each needs a replacement vehicle.
       needs: u.status === 'active' ? [] : bookings.filter(b => b.unit_id === u.id && b.end_at > today + 'T00:00' && b.start_at < addDays(today, 2) + 'T00:00').map(b => ({ job: jobs.find(j => j.id === b.job_id), date: b.start_at.slice(0, 10) })).filter(x => x.job && !['complete', 'ticketed', 'invoiced'].includes(x.job.status)).map(x => ({ number: x.job.number as string, date: x.date })) })) },
     utilization: { past7: Math.round(sumHours(past, pBook) / cap(7) * 100), next7: Math.round(sumHours(next, pBook) / cap(7) * 100), quietest: perUnit.slice(0, 3), busiest: perUnit.slice(-3).reverse() },
     revenue: { past7: est(past), next7: est(next), fieldcap30: tickets?.total ?? 0, fieldcapTickets: tickets?.n ?? 0, topCustomers: [...byCustomer.values()].sort((a, b) => b.value - a.value).slice(0, 5).map(c => ({ ...c, value: Math.round(c.value) })) },
@@ -111,7 +114,7 @@ export async function homeNumbers(t: Tenant) {
     compliance: { expired: expired.map(c => ({ person: c.person, person_id: c.person_id, name: c.name, date: c.expires })), expiring: expiring.sort((a, b) => a.expires.localeCompare(b.expires)).slice(0, 6).map(c => ({ person: c.person, person_id: c.person_id, name: c.name, date: c.expires })), cvip, service, documents: await docFacts(t) },
     people: { active: people?.n ?? 0, off: off.map(o => ({ id: o.person_id, name: o.name, reason: o.reason })) },
     sales: { openValue: open.reduce((n, o) => n + (o.value ?? 0), 0), open: open.length, wonMonth: opps.filter(o => o.stage === 'won' && (o.closed_at ?? '') >= month).reduce((n, o) => n + (o.value ?? 0), 0), overdue: open.filter(o => o.next_date && o.next_date < today).length },
-    // "Field ticket FT-10020 started" was written in the oilfield's words; a heating company reads "Work order".
+    // "Work order FT-10020 started" was written in the oilfield's words; a heating company reads "Work order".
     recent: (await withEventLinks(db, events)).map((e: any) => ({ ...e, title: relabel(vocab(t.settings), String(e.title ?? '')) })),
     inbox: { open: mail.length, urgent: mail.filter(m => m.urgency === 'urgent').map(m => ({ id: m.id, subject: m.subject, from: m.from_name, action: m.action })), needsReply: mail.filter(m => m.needs_reply).length, requests: mail.filter(m => ['request', 'quote'].includes(m.category)).length },
     billing: await billingFacts(db, today).catch(() => null),
@@ -130,12 +133,12 @@ home.get('/', async c => {
   const n = await homeNumbers(t);
   const calls = can(t.role, 'sms') ? await callsToReturn(c.env, t, isGuest(c.get('user'))) : null;
   const brief = await t.db.prepare('SELECT text, created_at FROM briefs WHERE company_id=? AND day=? AND role=?').bind(t.company.id, n.today, t.role).first<any>().catch(() => null);
-  // Names and numbers inside the brief and the "Just happened" lines open their own pages (review finding 2).
+  // Names and numbers inside the brief and the "Just happened" lines open their own pages.
   const links = await linksFor(t, [brief?.text, ...n.recent.map((e: any) => e.title), ...(n.rentals ? [...n.rentals.requests, ...n.rentals.overdue, ...n.rentals.dueToday].map((r: any) => `${r.item} ${r.who}`) : [])]);
   return c.json({ ...n, calls, brief, links });
 });
 
-/** The brief's facts without record ids: the model copied one into the text ("Truck 1 (u-ee6…397b)", ad shoot 2026-12-14).
+/** The brief's facts without record ids: the model copied one into the text ("Vehicle 1 (u-ee6…397b)").
  *  The ids stay in the page's own copy, where they open the records. */
 export function withoutIds(v: any): any {
   if (Array.isArray(v)) return v.map(withoutIds);
@@ -156,25 +159,24 @@ home.post('/brief', async c => {
   const meter = newMeter();
   const { recent, ...rest } = n;
   // Calls nobody has returned yet: who (name or masked number) and what they said, never the full number.
-  const facts = withoutIds({ ...rest, callsToReturn: can(t.role, 'sms') ? (await callsToReturn(c.env, t, true)).map(({ id, ...x }) => x) : undefined });
+  const facts = plainFacts(withoutIds({ ...rest, callsToReturn: can(t.role, 'sms') ? (await callsToReturn(c.env, t, true)).map(({ id, ...x }) => x) : undefined }));
   // The server runs in UTC; morning/afternoon and "today" are the company's local time.
-  const tz = t.company.timezone || 'America/Edmonton';
+  const tz = t.company.timezone || ZONE_DEFAULT;
   const hour = Number(new Intl.DateTimeFormat('en-CA', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
   const dateLine = new Intl.DateTimeFormat('en-CA', { timeZone: tz, weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(new Date());
-  // The decisions in the company's words: a heating company has vans, work orders and safety checks (studio, 2026-12-19).
+  // The decisions in the company's own words, and only about things it has.
   const v = vocab(t.settings);
-  const decide = v.oil ? 'anyone overdue on a journey check-in comes first, then crews working with no hazard assessment, open incidents, jobs at risk, units down, expired tickets, finished work nobody ticketed, disputed field tickets'
-    : `anyone overdue on a check-in comes first, then jobs under way with no safety check, open incidents, jobs at risk, ${v.vehicles} out of service, expired ${v.certs}, finished work with no ${v.workOrder}, disputed ${v.workOrders}`;
-  const say = v.oil ? '' : ` ${NO_TRADE} This company calls its vehicles ${v.vehicles}, the record of finished work a ${v.workOrder}, safety cards ${v.certs}, the place it works from its ${v.yard}, and the check before work a ${v.safetyCheck}: never write ${['field ticket', 'ticketed', 'hazard assessment', 'FLHA', 'journey', 'swamper', 'CVIP', 'yard', 'truck', 'crew'].filter(w => w !== v.yard && w !== v.vehicle).join(', ')} unless the facts use the word. Leave out anything that is fine: never write that there is nothing overdue, missing or open.`;
+  const decide = `anyone overdue on a check-in comes first, then jobs under way with no safety check, open incidents, jobs at risk, ${v.vehicles} out of service, expired ${v.certs}, finished work with no ${v.workOrder}, disputed ${v.workOrders}`;
+  const say = ` ${ownWords(t.settings)} Leave out anything that is fine: never write that there is nothing overdue, missing or open.`;
   let text = '';
   try {
-    const system = `Today is ${dateLine}. You write the ${hour < 12 ? 'morning' : 'afternoon'} brief for the owner of ${companyContext(t.company.name, t.settings)}. Use ONLY the JSON facts; never invent names, numbers or events. Exactly 5 bullets of at most 35 words each, most important first: what needs a decision today (${decide}), customer reports waiting for the owner's review, then money (revenue last 30 days, money owed and anything over 60 days late, units losing money, the next-30-day outlook with its range) and utilization, then sales. Name the specific units, people, jobs and customers. Dollar figures are estimates from day rates; say "about". No greeting, no preamble. Refer to people by name; never guess he/she from a name (use their name or "they"). Say "the last 30 days", never "last month". In the facts, "trucks" means every powered unit; each has a kind (Car, Pickup, Vac truck): call a unit by its unit number exactly as the facts write it, with its kind ("PU-7, the pickup"); never number units yourself ("unit 1"), and only call it a truck when its kind is one. Never write an id or code from the facts.${say}`;
+    const system = `Today is ${dateLine}. You write the ${hour < 12 ? 'morning' : 'afternoon'} brief for the owner of ${companyContext(t.company.name, t.settings)}. Use ONLY the JSON facts; never invent names, numbers or events. Exactly 5 bullets of at most 35 words each, most important first: what needs a decision today (${decide}), customer reports waiting for the owner's review, then money (revenue last 30 days, money owed and anything over 60 days late, units losing money, the next-30-day outlook with its range) and utilization, then sales. Name the specific jobs, people, customers and equipment. Revenue figures are estimates; say "about". No greeting, no preamble. Refer to people by name; never guess he/she from a name (use their name or "they"). Say "the last 30 days", never "last month". Call a vehicle or piece of equipment by its own number exactly as the facts write it, with its kind ("PU-7, the pickup"); never number them yourself. Never write an id or code from the facts.${say}${taxNote(await companyTax(t))}`;
     const ask = (messages: any[]) => claude(c.env, meter, 'sr-haiku', { max_tokens: 4000, thinking: { type: 'disabled' }, system, messages });
     const first: any[] = [{ role: 'user', content: JSON.stringify(facts) }];
     const r = await ask(first);
     text = r.content.filter((x: any) => x.type === 'text').map((x: any) => x.text).join('').trim();
     if (!text) throw new Error(`empty reply (${r.stop_reason}; ${r.content.map((x: any) => x.type).join(',')})`);
-    // The model sometimes still writes "his crew" about someone it only knows by name. One rewrite, then keep whichever has none.
+    // The model sometimes still writes "his staff" about someone it only knows by name. One rewrite, then keep whichever has none.
     if (GENDERED.test(text)) {
       const r2 = await ask([...first, { role: 'assistant', content: text }, { role: 'user', content: 'Rewrite the same 5 bullets with no he, him, his, she, her or hers. Use the person\'s name or "they". Change nothing else.' }]).catch(() => null);
       const t2 = r2?.content.filter((x: any) => x.type === 'text').map((x: any) => x.text).join('').trim();

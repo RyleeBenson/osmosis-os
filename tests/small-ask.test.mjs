@@ -20,7 +20,7 @@ for (const [question, want] of [
   ['What is running low in stock?', 'inventory'],
   ['Which equipment is due back this week?', 'due_back'],
   ['How many hours did Dana work last week?', 'timesheets'],
-  ['Who is working today?', 'crew_sheets'],
+  ['Who is working today?', 'day_sheets'],
   ['Which jobs lost money?', 'profit'],
   ['Who called today?', 'calls'],
 ]) test(`"${question}" is offered ${want}`, () => {

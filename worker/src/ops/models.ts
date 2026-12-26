@@ -1,5 +1,4 @@
-// The models people can switch between, and how far up each plan goes (Rylee, 2026-12-23: "you can't upgrade any higher than your
-// tier, but you should be able to switch between every model besides on the setup"). Used by the server and the screens, so
+// The models people can switch between, and how far up each plan goes. Used by the server and the screens, so
 // it holds no database code: seats.ts modelFor is the only place a pick turns into a model. Setup picks its own (wizard.ts).
 import type { AiModel } from '../ai';
 import type { Seat } from './seats';
@@ -20,8 +19,7 @@ const SIZE: Record<AiModel, Pick> = { 'sr-haiku': 'luna', 'sr-luna': 'luna', 'sr
 export const pickOf = (m: AiModel): Pick => SIZE[m];
 
 /**
- * The one setting for building. 'best': tools and films start on Astra on every plan, and anyone can pick a smaller one (what the
- * help pages promise, Rylee 2026-12-17). 'plan': building stops at the person's own plan, like asking does. BUILD_TOP=plan
+ * The one setting for building. 'best': tools and films start on Astra on every plan, and anyone can pick a smaller one. 'plan': building stops at the person's own plan, like asking does. BUILD_TOP=plan
  * switches it without a release.
  */
 export const buildTop = (env: { BUILD_TOP?: string }): 'best' | 'plan' => env.BUILD_TOP === 'plan' ? 'plan' : 'best';

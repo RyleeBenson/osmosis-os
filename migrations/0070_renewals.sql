@@ -1,4 +1,4 @@
--- Renewed cards and certificates sent in from a private link, and read-only links for auditors (Rylee, 2026-12-16).
+-- Renewed cards and certificates sent in from a private link, and read-only links for auditors.
 -- worker/src/ops/renewals.ts, auditor.ts. A reminder that nobody has sent yet has no row: it is worked out from the dates
 -- on file, so it can't go stale. Safe to run again.
 CREATE TABLE IF NOT EXISTS renewals (

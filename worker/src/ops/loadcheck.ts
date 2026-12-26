@@ -1,13 +1,12 @@
-// Confirm the load before leaving, and suggestions for what to send (Mac app review findings 12a and 12b).
+// Confirm the load before leaving, and suggestions for what to send.
 // - Each thing on the load list is ticked by hand, by typing or scanning its tag, or after a photo check.
-// - Photo check: the crew photographs the load and the AI says which listed things it can see. It never ticks
+// - Photo check: the team photographs the load and the AI says which listed things it can see. It never ticks
 //   anything itself: a person does.
-// - Confirm: a person confirms the load. Anything not ticked is named as left behind, with a reason, and dispatch
+// - Confirm: a person confirms the load. Anything not ticked is named as left behind, with a reason, and the office
 //   is told. The confirmation is on the job's story.
-// - Suggest: what went out on past jobs like this one (same site, same customer, same kind of truck), with what is
+// - Suggest: what went out on past jobs like this one (same site, same customer, same kind of vehicle), with what is
 //   in and on the shelf now. Every reason comes from a record. The AI can also read the job's scope and pick from
-//   the company's own equipment and stock; those are marked as AI suggestions. Dispatch adds each one by hand.
-import type { Env } from '../env';
+//   the company's own equipment and stock; those are marked as AI suggestions. Office adds each one by hand.
 import { keepVersion } from './versions';
 import { need, can, companyContext, type Tenant, isCrew } from './tenant';
 import { loadout, loadoutFor, clashesFor } from './loadout';
@@ -15,7 +14,7 @@ import { logEvent } from './timeline';
 import { notifyDispatch } from '../sms';
 import { claude, newMeter } from '../ai';
 import { isImageDataUrl, fileBase64 } from '../files';
-import { saveAttachments, attachmentsFor, attachmentFile, filesOf, dropFiles } from './attach';
+import { saveAttachments, attachmentsFor, attachmentFile } from './attach';
 import { utcToLocal } from './safety';
 import { PRODUCT } from '../brand.ts';
 
@@ -27,11 +26,11 @@ const label = (i: any) => `${i.kind === 'item' && i.qty !== 1 ? `${i.qty % 1 ? i
 const FILES = '/api/ops/loadout/check-file';
 type L = Awaited<ReturnType<typeof loadoutFor>>;
 
-/** Crew on the booking, or the owner and dispatch. Office can read a load, not confirm it. */
+/** Staff on the booking, or the owner and schedulers. Office can read a load, not confirm it. */
 async function mayCheck(t: Tenant, bookingId: string) {
   if (can(t.role, 'book')) return;
   if (isCrew(t.role) && t.personId && await t.db.prepare('SELECT 1 FROM crew WHERE booking_id=? AND person_id=?').bind(bookingId, t.personId).first()) return;
-  throw fail('Only the crew on this booking or dispatch can check the load.', 403);
+  throw fail('Only the team on this booking or the office can check the load.', 403);
 }
 const going = (l: L) => l.items.filter(i => i.status !== 'returned');
 
@@ -54,7 +53,7 @@ const view = async (t: Tenant, bookingId: string) => { const l = await loadoutFo
 /** Tick or untick one thing on the list. */
 loadout.post('/items/:id/check', async c => {
   const t = need(c, 'ops.read'); const b = await c.req.json<{ on?: boolean }>().catch(() => ({} as any));
-  if (!can(t.role, 'book') && !isCrew(t.role)) throw fail('Only the crew on this booking or dispatch can check the load.', 403);
+  if (!can(t.role, 'book') && !isCrew(t.role)) throw fail('Only the team on this booking or the office can check the load.', 403);
   const i = await t.db.prepare('SELECT id, booking_id, status FROM loadout_items WHERE id=?').bind(c.req.param('id')).first<any>(); if (!i) throw fail('Not found', 404);
   await mayCheck(t, i.booking_id); if (i.status === 'returned') throw fail('That is already back in.');
   const on = b.on !== false; const now = nowIso();
@@ -79,7 +78,7 @@ loadout.post('/booking/:id/scan', async c => {
   const hit = going(l).find(i => (i.kind === 'asset' && String(i.code ?? '').toUpperCase() === code) || (i.kind === 'unit' && String(i.name ?? '').toUpperCase() === code));
   if (!hit) {
     const a = await t.db.prepare('SELECT name FROM assets WHERE UPPER(code)=?').bind(code).first<any>();
-    throw fail(a ? `${a.name} (${code}) is not on this load. Ask dispatch to add it, or leave it behind.` : `No tag ${code} is on this load.`, 404);
+    throw fail(a ? `${a.name} (${code}) is not on this load. Ask the office to add it, or leave it behind.` : `No tag ${code} is on this load.`, 404);
   }
   const now = nowIso();
   await t.db.prepare('UPDATE loadout_items SET checked_at=?, checked_by=?, checked_via=?, updated_at=? WHERE id=?').bind(now, t.actor, 'scan', now, hit.id).run();
@@ -100,11 +99,11 @@ loadout.post('/booking/:id/photo-check', async c => {
     const content: any[] = [];
     for (const f of files) { const x = await fileBase64(c.env, t.db, f.file_id); if (x) content.push({ type: 'image', source: { type: 'base64', media_type: x.mime, data: x.data } }); }
     if (!content.length) throw fail('Those photos did not come through. Try again.');
-    content.push({ type: 'text', text: `These photos show what a crew has loaded on truck ${l.booking.unit_no} before leaving for a job.\nThe load list dispatch asked for:\n${items.map(i => `[${i.id}] ${label(i)}${i.code ? ` (tag ${i.code})` : ''}${i.kind === 'unit' ? ' (a truck or trailer)' : i.kind === 'item' ? ' (parts or supplies)' : ' (equipment)'}`).join('\n')}\n\nFor every line on the list, say whether you can see it in the photos, and call the load_check tool once.` });
+    content.push({ type: 'text', text: `These photos show what a team has loaded on vehicle ${l.booking.unit_no} before leaving for a job.\nThe load list the office asked for:\n${items.map(i => `[${i.id}] ${label(i)}${i.code ? ` (tag ${i.code})` : ''}${i.kind === 'unit' ? ' (a vehicle or trailer)' : i.kind === 'item' ? ' (parts or supplies)' : ' (equipment)'}`).join('\n')}\n\nFor every line on the list, say whether you can see it in the photos, and call the load_check tool once.` });
     const meter = newMeter();
     const r = await claude(c.env, meter, 'sr-opus', {
       max_tokens: 1200,
-      system: `You help a field crew at ${companyContext(t.company.name, t.settings)}\ncheck a truck's load against the list dispatch sent. Look only at the photos. For each listed line answer seen "yes" only when the thing is clearly in a photo (a readable tag or an unmistakable match), "no" when the photos clearly show the area it would be in and it is not there, and "unsure" otherwise. Quantities you cannot count are "unsure". Give a short plain reason for each, naming what you see. List under extra anything clearly loaded that is not on the list. Never guess. You always answer by calling the load_check tool.`,
+      system: `You help someone in the field at ${companyContext(t.company.name, t.settings)}\ncheck a vehicle's load against the list the office sent. Look only at the photos. For each listed line answer seen "yes" only when the thing is clearly in a photo (a readable tag or an unmistakable match), "no" when the photos clearly show the area it would be in and it is not there, and "unsure" otherwise. Quantities you cannot count are "unsure". Give a short plain reason for each, naming what you see. List under extra anything clearly loaded that is not on the list. Never guess. You always answer by calling the load_check tool.`,
       tools: [{ name: 'load_check', description: 'What the photos show against the load list', input_schema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, seen: { type: 'string', enum: ['yes', 'no', 'unsure'] }, note: { type: 'string' } }, required: ['id', 'seen', 'note'] } }, extra: { type: 'array', items: { type: 'string' } } }, required: ['items'] } }],
       tool_choice: { type: 'auto' },
       messages: [{ role: 'user', content }],
@@ -130,12 +129,12 @@ loadout.post('/booking/:id/confirm', async c => {
   const l = await loadoutFor(t.db, id); const items = going(l); if (!items.length) throw fail('Nothing is on this load list yet.');
   const on = items.filter(i => i.checked_at), short = items.filter(i => !i.checked_at);
   if (short.length && !b.short) throw fail(`Not ticked yet: ${short.map(label).join(', ')}. Tick them, or confirm that you are leaving without them.`, 409);
-  if (short.length && !note) throw fail('Say why those are staying behind, so dispatch knows.');
+  if (short.length && !note) throw fail('Say why those are staying behind, so the office knows.');
   const now = nowIso(); const cid = nid('lc');
   await t.db.prepare('INSERT INTO load_checks (id,booking_id,job_id,kind,person_id,author,at,result,note,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .bind(cid, id, l.booking.job_id, 'confirm', t.personId ?? null, t.actor, now, JSON.stringify({ on: on.map(label), short: short.map(label) }), note, now).run();
   const title = `${t.actor} confirmed the load on ${l.booking.unit_no}${l.booking.number ? ` for ${l.booking.number}` : ''}: ${on.length} of ${items.length} on${short.length ? `, left without ${short.map(label).join(', ')}` : ''}`;
-  const ev = await logEvent(t.db, { kind: 'dispatch', actor: t.actor, title, body: [on.length ? `On the truck: ${on.map(i => `${label(i)}${i.checked_via === 'scan' ? ' (scanned)' : i.checked_via === 'photo' ? ' (photo)' : ''}`).join(', ')}` : '', note ? `Why: ${note}` : ''].filter(Boolean).join('\n'), links: [['job', l.booking.job_id], ['unit', l.booking.unit_id], ['person', t.personId]] });
+  const ev = await logEvent(t.db, { kind: 'dispatch', actor: t.actor, title, body: [on.length ? `On the vehicle: ${on.map(i => `${label(i)}${i.checked_via === 'scan' ? ' (scanned)' : i.checked_via === 'photo' ? ' (photo)' : ''}`).join(', ')}` : '', note ? `Why: ${note}` : ''].filter(Boolean).join('\n'), links: [['job', l.booking.job_id], ['unit', l.booking.unit_id], ['person', t.personId]] });
   await t.db.prepare('UPDATE load_checks SET result=? WHERE id=?').bind(JSON.stringify({ on: on.map(label), short: short.map(label), event: ev }), cid).run();   // so taking the confirmation back also takes its line off the timeline
   if (isCrew(t.role) || short.length) await notifyDispatch(c.env, t.company.id, short.length ? `${l.booking.unit_no} is leaving short` : `${l.booking.unit_no} load confirmed`, title, l.booking.job_id ? `/jobs/${l.booking.job_id}` : '/board').catch(() => 0);
   return c.json(await view(t, id));
@@ -155,7 +154,7 @@ function stateOf(inv: Awaited<ReturnType<typeof inventory>>, clash: Map<string, 
   if (kind === 'asset') {
     const a = inv.assets.find(x => x.id === ref); if (!a) return { state: 'Not in the equipment list any more', ok: false };
     const other = clash.get(`asset|${ref}`); if (other) return { state: `Already on ${other} at the same time`, ok: false };
-    return a.status === 'in' ? { state: 'In the yard', ok: true } : { state: a.status === 'out' ? 'Out right now' : 'Reported broken', ok: false };
+    return a.status === 'in' ? { state: 'In the location', ok: true } : { state: a.status === 'out' ? 'Out right now' : 'Reported broken', ok: false };
   }
   const s = inv.items.filter(x => x.id === ref); if (!s.length) return { state: 'None in stock', ok: false, from: null as string | null };
   const best = s.find(x => x.qty >= qty) ?? s[0];
@@ -205,15 +204,15 @@ loadout.post('/booking/:id/suggest-ai', async c => {
   if (!job || !`${job.title ?? ''}${job.scope ?? ''}`.trim()) throw fail('This booking has no job scope to read. Add a title or scope to the job first.');
   const inv = await inventory(t); const have = new Set(going(l).map(i => `${i.kind}|${i.ref_id}`)); const hist = await suggestLoad(t, l);
   const itemIds = [...new Map(inv.items.map(i => [i.id, i])).values()];
-  const list = [...inv.assets.filter(a => !have.has(`asset|${a.id}`)).slice(0, 120).map(a => `[asset|${a.id}] ${a.name}${a.code ? ` (tag ${a.code})` : ''} · ${a.status === 'in' ? 'in the yard' : a.status}`), ...itemIds.filter(i => !have.has(`item|${i.id}`)).slice(0, 120).map(i => `[item|${i.id}] ${i.name} · ${i.qty} ${i.uom} on hand`)];
+  const list = [...inv.assets.filter(a => !have.has(`asset|${a.id}`)).slice(0, 120).map(a => `[asset|${a.id}] ${a.name}${a.code ? ` (tag ${a.code})` : ''} · ${a.status === 'in' ? 'in the location' : a.status}`), ...itemIds.filter(i => !have.has(`item|${i.id}`)).slice(0, 120).map(i => `[item|${i.id}] ${i.name} · ${i.qty} ${i.uom} on hand`)];
   if (!list.length) throw fail(`There is no equipment or stock in ${PRODUCT} to pick from yet. Add it under Equipment and stock.`);
   const meter = newMeter();
   const r = await claude(c.env, meter, 'sr-haiku', {
     max_tokens: 900,
-    system: `You help dispatch at ${companyContext(t.company.name, t.settings)}\nbuild a load list. Pick only from the equipment and stock list given, by its id in square brackets. Suggest at most 6 things the job's scope clearly calls for and that are not on the load yet. For each, give one short plain reason that quotes the words in the scope it answers. If the scope does not clearly call for anything on the list, return no picks. Do not state sizes, ratings or specifications that are not written in the list or the scope. No emoji.`,
+    system: `You help the office at ${companyContext(t.company.name, t.settings)}\nbuild a load list. Pick only from the equipment and stock list given, by its id in square brackets. Suggest at most 6 things the job's scope clearly calls for and that are not on the load yet. For each, give one short plain reason that quotes the words in the scope it answers. If the scope does not clearly call for anything on the list, return no picks. Do not state sizes, ratings or specifications that are not written in the list or the scope. No emoji.`,
     tools: [{ name: 'picks', description: 'Suggested additions to the load', input_schema: { type: 'object', properties: { picks: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, qty: { type: 'number' }, why: { type: 'string' } }, required: ['id', 'why'] } } }, required: ['picks'] } }],
     tool_choice: { type: 'tool', name: 'picks' },
-    messages: [{ role: 'user', content: `Job ${l.booking.number ?? ''}: ${job.title ?? ''}\nScope: ${job.scope || 'not written'}\nNotes: ${job.notes || 'none'}\nBooked truck: ${l.booking.unit_no} (${l.booking.unit_type})\nAlready on the load: ${going(l).map(label).join(', ') || 'nothing'}\nAlready suggested from past jobs: ${hist.map(h => h.name).join(', ') || 'nothing'}\n\nEquipment and stock:\n${list.join('\n')}` }],
+    messages: [{ role: 'user', content: `Job ${l.booking.number ?? ''}: ${job.title ?? ''}\nScope: ${job.scope || 'not written'}\nNotes: ${job.notes || 'none'}\nBooked vehicle: ${l.booking.unit_no} (${l.booking.unit_type})\nAlready on the load: ${going(l).map(label).join(', ') || 'nothing'}\nAlready suggested from past jobs: ${hist.map(h => h.name).join(', ') || 'nothing'}\n\nEquipment and stock:\n${list.join('\n')}` }],
   });
   const x = r.content.find((p: any) => p.type === 'tool_use')?.input; const seen = new Set(hist.map(h => `${h.kind}|${h.ref_id}`)); const picks: Pick[] = [];
   for (const p of (x?.picks ?? []).slice(0, 6)) {
@@ -226,7 +225,7 @@ loadout.post('/booking/:id/suggest-ai', async c => {
   return c.json({ picks, cost: Math.round(meter.usd * 10000) / 10000 });
 });
 
-// Dispatch takes back a confirmation or a photo check that was made by mistake (and the screen checks use it to
+// Office takes back a confirmation or a photo check that was made by mistake (and the screen checks use it to
 // remove what they made). The line it put on the timeline goes with it.
 loadout.delete('/checks/:id', async c => {
   const t = need(c, 'book'); const k = await t.db.prepare('SELECT id, booking_id, result FROM load_checks WHERE id=?').bind(c.req.param('id')).first<any>(); if (!k) throw fail('Not found', 404);
@@ -234,7 +233,7 @@ loadout.delete('/checks/:id', async c => {
   const st = [t.db.prepare('DELETE FROM load_checks WHERE id=?').bind(k.id), t.db.prepare(`DELETE FROM attachments WHERE owner='load' AND owner_id=?`).bind(k.id)];
   if (Number.isInteger(ev)) st.push(t.db.prepare('DELETE FROM event_links WHERE event_id=?').bind(ev), t.db.prepare('DELETE FROM events WHERE id=?').bind(ev));
   const atts = (await t.db.prepare(`SELECT * FROM attachments WHERE owner='load' AND owner_id=?`).bind(k.id).all<any>()).results;
-  await keepVersion(t.db, 'load_checks', k.id, 'remove', t.actor, 'Taken back', { attachments: atts });   // edits keep history (Rylee, 2026-12-07): the copy and the photo files stay
+  await keepVersion(t.db, 'load_checks', k.id, 'remove', t.actor, 'Taken back', { attachments: atts });   // edits keep history: the copy and the photo files stay
   await t.db.batch(st); return c.json(await view(t, k.booking_id));
 });
 

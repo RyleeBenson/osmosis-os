@@ -1,4 +1,4 @@
-// A company's own sign-in page, /w/<slug> (private workspaces such as the large-project demo, 2026-12-07). It shows
+// A company's own sign-in page, /w/<slug>. It shows
 // only the company's name: no sign-up fields, no demo, no links out. The server answers only for companies whose
 // settings turn the page on (settings.landing). Signing in here opens that company, not whichever one comes first.
 import { useEffect, useState } from 'react';
@@ -38,8 +38,8 @@ export default function WorkspaceSignIn({ slug }: { slug: string }) {
           <h1 style={{ marginTop: 10 }}>{co.name}</h1>
           <ul>
             <li><span><b>Projects.</b> What each shift needs against who is on it, and the budget against what is spent.</span></li>
-            <li><span><b>Master tickets.</b> Every shift's people, units, rentals and extras, checked against the plan.</span></li>
-            <li><span><b>One approval path.</b> The supervisor checks, dispatch reviews, the office approves the rates.</span></li>
+            <li><span><b>Master work orders.</b> Every shift's people, units, rentals and extras, checked against the plan.</span></li>
+            <li><span><b>One approval path.</b> The supervisor checks, the office reviews, the office approves the rates.</span></li>
           </ul>
         </div>
         <div className="tiny" style={{ color: '#8f8775', position: 'relative' }}>Private workspace</div>

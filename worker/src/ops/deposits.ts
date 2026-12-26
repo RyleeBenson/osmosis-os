@@ -1,14 +1,17 @@
-// Deposit invoices (2026-12-16). A deposit is asked for when a quote is signed, before there are any field tickets, so it is
+// Deposit invoices (2026-12-16). A deposit is asked for when a quote is signed, before there are any work orders, so it is
 // an invoice with one line of its own. It is always a draft: a person reads it and sends it.
 // GST: a deposit is not payment for the work until it is applied to it (Excise Tax Act s. 168(9), CRA GST 300-6-8, read
 // 2026-12-16), so the deposit carries no GST. The invoice for the work charges GST on the whole price and takes the deposit
-// off before GST is added. The two invoices together add up to the price plus GST once.
+// off before GST is added. The two invoices together add up to the price plus GST once. HST is the same tax and works the same way.
+// Other taxes are not made here yet (tax.ts depositOk): VAT, for one, is normally due when the deposit is paid.
+import { cash, roundTo } from './currency';
 import type { Tenant } from './tenant';
 import { localToday } from './sample';
 import { logEvent } from './timeline';
+import { type Tax } from './tax';
 
 const nowIso = () => new Date().toISOString();
-const money = (n: number) => Math.round(n * 100) / 100;
+const money = (n: number) => roundTo(n);
 export interface Credit { id: string; number: string; amount: number }
 export const extraOf = (i: any): { label?: string; credits?: Credit[] } => { try { return JSON.parse(i?.extra || '{}'); } catch { return {}; } };
 
@@ -18,9 +21,9 @@ export async function nextInvoiceNumber(db: D1Database) {
 }
 
 /** $4,287.50 */
-export const dollars = (n: number) => `$${Number(n).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const dollars = (n: number) => cash(n);
 /** One draft deposit for a quote. Asking twice gives the same one back, unless it was voided. */
-export async function draftDeposit(t: Tenant, q: { id: string; number: string; title: string; customer_id: string; job_id: string | null; po?: string }, pct: number, subtotal: number) {
+export async function draftDeposit(t: Tenant, q: { id: string; number: string; title: string; customer_id: string; job_id: string | null; po?: string }, pct: number, subtotal: number, tax: Tax) {
   const db = t.db, amount = money(subtotal * pct / 100);
   if (!(pct > 0 && pct <= 100) || amount <= 0) throw new Error('Set a deposit between 1% and 100% first.');
   const had = await db.prepare(`SELECT id, number FROM invoices WHERE quote_id=? AND kind='deposit' AND status<>'void'`).bind(q.id).first<any>();
@@ -29,8 +32,8 @@ export async function draftDeposit(t: Tenant, q: { id: string; number: string; t
   for (let tries = 0; tries < 4; tries++) {
     const id = `inv-${crypto.randomUUID().slice(0, 8)}`, number = await nextInvoiceNumber(db), now = nowIso();
     try {
-      await db.prepare(`INSERT INTO invoices (id,number,customer_id,status,issue_date,due_date,po,afe,subtotal,gst,total,notes,kind,quote_id,job_id,extra,created_by,created_at,updated_at) VALUES (?,?,?,'draft',?,?,?,'',?,0,?,?,'deposit',?,?,?,?,?,?)`)
-        .bind(id, number, q.customer_id, today, today, q.po ?? '', amount, amount, 'This deposit comes off the invoice for the work. GST is charged on that invoice.', q.id, q.job_id, JSON.stringify({ label: `Deposit, ${pct}% of quote ${q.number}: ${q.title}`.slice(0, 200) }), t.actor, now, now).run();
+      await db.prepare(`INSERT INTO invoices (id,number,customer_id,status,issue_date,due_date,po,afe,subtotal,gst,total,notes,kind,quote_id,job_id,extra,created_by,created_at,updated_at,tax_name,tax_rate) VALUES (?,?,?,'draft',?,?,?,'',?,0,?,?,'deposit',?,?,?,?,?,?,?,?)`)
+        .bind(id, number, q.customer_id, today, today, q.po ?? '', amount, amount, `This deposit comes off the invoice for the work.${tax.rate ? ` ${tax.name} is charged on that invoice.` : ''}`, q.id, q.job_id, JSON.stringify({ label: `Deposit, ${pct}% of quote ${q.number}: ${q.title}`.slice(0, 200) }), t.actor, now, now, tax.name, tax.rate).run();
       await logEvent(db, { kind: 'invoice', actor: t.actor, title: `Draft deposit invoice ${number}: ${dollars(amount)}`, body: `${pct}% of quote ${q.number}. It waits for someone to read it and send it.`, links: [['customer', q.customer_id], ...(q.job_id ? [['job', q.job_id] as ['job', string]] : [])] });
       return { id, number, amount, already: false };
     } catch (e: any) { if (!/unique|duplicate/i.test(e.message)) throw e; }

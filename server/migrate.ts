@@ -1,6 +1,5 @@
 // Applies one migration from inside Azure, so no one opens the database firewall to a laptop:
 //   node dist/migrate.mjs 0056_audit_fixes.sql
-// Run as a one-off execution of a Container Apps job on the new image (docs/HANDOFF.md, "Migrations from Azure").
 // Same conversions as scripts/pg-migrate.sh. Order: the main database, then every company schema
 // (companies.db_binding = 'schema:co_…', like scripts/pg-migrate-all.sh), then the demo database.
 // Each target is its own transaction: it is all applied or not at all. The first failure stops the run (exit 1),

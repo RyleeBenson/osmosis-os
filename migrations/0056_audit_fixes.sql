@@ -1,6 +1,6 @@
--- Fixes from the independent audit of 2026-12-11 (00-hq/audits/2026-12-11-ops-independent-audit.md).
--- Postgres only (PL/pgSQL triggers): production has run on Azure Postgres since 2026-11; the D1 fallback is retired.
--- Runs on the main database, every company schema (scripts/pg-migrate-all.sh) and the demo database. Additive, and safe
+-- Fixes for races and double sends.
+-- Postgres only (PL/pgSQL triggers).
+-- Runs on the main database, every company schema and the demo database. Additive, and safe
 -- to run twice.
 
 -- 1. Retries never repeat a write. A client sends an Idempotency-Key with each change; the first response is kept for a
@@ -127,5 +127,5 @@ ALTER TABLE sessions ADD COLUMN IF NOT EXISTS created_at BIGINT;
 ALTER TABLE job_log ADD COLUMN IF NOT EXISTS client_id TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS job_log_client_id ON job_log(client_id);
 
--- 8. Test logins never carry Service Road's platform-owner flag (audit section 2: demo-owner and test-ssi-staff did).
+-- 8. Test logins never carry the platform-owner flag.
 UPDATE users SET role = 'sales' WHERE role = 'owner' AND is_test = 1;

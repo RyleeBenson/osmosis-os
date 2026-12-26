@@ -1,5 +1,4 @@
--- The AI a company brings itself: its own key from OpenAI or Anthropic (Rylee, 2026-12-23: "bring your own key and you can
--- create your own account on a free version"). worker/src/company-ai.ts reads it on every AI call, ops/ai-key.ts is the
+-- The AI a company brings itself: its own key from OpenAI or Anthropic. worker/src/company-ai.ts reads it on every AI call, ops/ai-key.ts is the
 -- owner's screen for it. Control plane only (main database, public schema): scripts/pg-migrate.sh, not -all.
 -- Safe to run again. No row: the company uses Service Road's AI, as before.
 CREATE TABLE IF NOT EXISTS company_ai (

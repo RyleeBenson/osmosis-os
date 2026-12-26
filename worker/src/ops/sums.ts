@@ -2,8 +2,8 @@
 // head and was wrong all five times ($9,000, $12,500, $38,000; it was $33,000). The records were right. So Ask never adds
 // up: work_out does it here, over every record of a list, and the answer is checked against what came back before it is
 // shown. No code from the AI runs: a formula is arithmetic over the list's own fields, read by calcEval.ts.
+import { HOME, cur, moneyWords, sym, decimals } from './currency.ts';
 import { byName, fieldsIn, readFormula, sayFormula, sayShown, showsOf, usable, workRaw, type Shows } from './workedout.ts';
-import { asShown } from './workedout.ts';
 import { dateWindow, DATE_RANGES, passes, withDueFields, withDueValues, type Field, type FilterItem } from './viewspec.ts';
 
 type Row = Record<string, any>;
@@ -17,11 +17,18 @@ const ROWS_BACK = 200, GROUPS_BACK = 100;
 
 // ---------------- money as people type it ----------------
 const CUR: [RegExp, string][] = [[/US\s?\$|\bUSD\b/i, 'USD'], [/CA?\s?\$|\bCAD\b/i, 'CAD'], [/A(?:U)?\$|\bAUD\b/i, 'AUD'], [/€|\bEUR\b/i, 'EUR'], [/£|\bGBP\b/i, 'GBP'], [/\bMXN\b/i, 'MXN']];
-export const currencyOf = (v: unknown) => CUR.find(([re]) => re.test(String(v ?? '')))?.[1] ?? '';
+/** The currency written beside an amount. Nothing for the company's own, except Canadian dollars, which have always been named.
+ *  Outside the dollar countries a plain "$" is US dollars, never the company's own money. */
+export const currencyOf = (v: unknown) => {
+  const t = String(v ?? ''), c = CUR.find(([re]) => re.test(t))?.[1] ?? ''; if (cur() === HOME) return c;
+  return (c || (t.includes('$') && !sym().includes('$') ? 'USD' : '')).replace(cur(), '');
+};
+/** The company's own sign off the front or the back, whatever it is: "kr 500" and "500 kr" are 500. */
+const theirs = (t: string) => { if (cur() === HOME || CUR.some(([re, c]) => c !== cur() && re.test(t))) return t; const y = sym().trim(), had = [y, cur()].find(x => t.toLowerCase().startsWith(x.toLowerCase())), end = [y, cur()].find(x => t.toLowerCase().endsWith(x.toLowerCase())); return (had ? t.slice(had.length) : end ? t.slice(0, -end.length) : t).trim(); };
 /** "$45,000", "US$ 1,200.50", "45k": the amount and its currency, or null when it isn't one ("call for price", "2 of 5"). */
 export function amount(v: unknown): { n: number; cur: string } | null {
   if (typeof v === 'number') return Number.isFinite(v) ? { n: v, cur: '' } : null;
-  const t = String(v ?? '').trim(), m = /^(\()?\s*(-)?\s*(?:US\s?\$|CA?\s?\$|AU?\$|USD|CAD|AUD|EUR|GBP|MXN|\$|€|£)?\s*(-)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(k)?\s*(?:USD|CAD|AUD|EUR|GBP|MXN|€|£)?\s*(\))?$/i.exec(t);
+  const t = theirs(String(v ?? '').trim()), m = /^(\()?\s*(-)?\s*(?:US\s?\$|CA?\s?\$|AU?\$|USD|CAD|AUD|EUR|GBP|MXN|\$|€|£)?\s*(-)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(k)?\s*(?:USD|CAD|AUD|EUR|GBP|MXN|€|£)?\s*(\))?$/i.exec(t);
   if (!m || !!m[1] !== !!m[6]) return null;
   const n = Number(m[4].replace(/,/g, '')) * (m[5] ? 1000 : 1) * (m[1] || m[2] || m[3] ? -1 : 1);
   return Number.isFinite(n) ? { n, cur: currencyOf(t) } : null;
@@ -38,7 +45,7 @@ function readable(fields: Field[], rows: SumRow[], today: string) {
     if (f.type === 'number' && !f.unit && PRICEY.test(f.label) && !NOT_MONEY.test(f.label)) { out.push({ ...f, type: 'money' }); continue; }
     if (!['text', 'longtext', 'choice'].includes(f.type)) { out.push(f); continue; }
     const said = data.filter(r => s(r.v[f.key])), read = said.map(r => amount(r.v[f.key]));
-    if (!said.length || read.filter(Boolean).length < Math.max(1, said.length * 0.5) || (!PRICEY.test(f.label) && !said.some(r => /[$€£]/.test(String(r.v[f.key]))))) { out.push(f); continue; }
+    if (!said.length || read.filter(Boolean).length < Math.max(1, said.length * 0.5) || (!PRICEY.test(f.label) && !said.some(r => moneyWords().test(String(r.v[f.key]))))) { out.push(f); continue; }
     // A second copy of the column, so a filter on the words still works.
     const key = `${f.key}__amount`, cur = new Map<string, string>(); out.push(f, { key, label: f.label, type: 'money' });
     said.forEach((r, i) => { const a = read[i]; r.v[key] = a ? a.n : ''; if (a?.cur) cur.set(r.id, a.cur); if (!a) unread.set(key, [...(unread.get(key) ?? []), `${r.title}: "${s(r.v[f.key], 40)}"`]); });
@@ -88,8 +95,8 @@ const list = (v: any): any[] => Array.isArray(v) ? v : v && typeof v === 'object
 const addUp = (xs: number[]) => xs.reduce((a, x) => a + Math.round(x * 1e4), 0) / 1e4;
 const run: Record<Exclude<Op, 'count'>, (xs: number[]) => number> = { sum: addUp, average: xs => addUp(xs) / xs.length, smallest: xs => xs.reduce((a, b) => Math.min(a, b)), largest: xs => xs.reduce((a, b) => Math.max(a, b)),
   middle: xs => { const o = [...xs].sort((a, b) => a - b), m = o.length >> 1; return o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2; } };
-const tidy = (n: number, shows: Shows): number | string => shows === 'date' ? new Date(Math.floor(n) * 86400_000).toISOString().slice(0, 10) : Number((Math.round((n + Math.sign(n) * 1e-9) * (shows === 'percent' ? 10 : 100)) / (shows === 'percent' ? 10 : 100)).toFixed(2)) || 0;
-const say = (n: number, shows: Shows, cur = '') => `${sayShown({ key: '', label: '', type: 'calc', shows } as Field, tidy(n, shows))}${cur && shows === 'money' ? ` ${cur}` : ''}`;
+const tidy = (n: number, shows: Shows): number | string => shows === 'date' ? new Date(Math.floor(n) * 86400_000).toISOString().slice(0, 10) : Number((Math.round((n + Math.sign(n) * 1e-9) * (shows === 'percent' ? 10 : shows === 'money' ? 10 ** Math.max(2, decimals()) : 100)) / (shows === 'percent' ? 10 : shows === 'money' ? 10 ** Math.max(2, decimals()) : 100)).toFixed(3)) || 0;
+const say = (n: number, shows: Shows, code = '') => `${sayShown({ key: '', label: '', type: 'calc', shows } as Field, tidy(n, shows))}${code && shows === 'money' ? ` ${code}` : ''}`;
 
 type Result = { label: string; how: string; shows: Shows; n: number | null; out: Row };
 /** Work out figures over a list. Every record is read; a blank is left out and named, never counted as zero. */
@@ -167,11 +174,11 @@ function thenOf(then: any[], rs: Result[], today: string): Row[] {
 export function workOutMath(math: any[], known: (n: number) => boolean) {
   const rs: Result[] = [], out: Row[] = [];
   for (const [i, m] of list(math).slice(0, 20).entries()) {
-    const label = s(m?.label, 80) || `Figure ${i + 1}`, src = String(m?.formula ?? '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1').slice(0, 3000), money = /[$€£]/.test(src) || m?.money === true;
-    const bare = src.replace(/\[[^\]]*\]/g, ' ').replace(/[$€£]/g, ''), typed = [...bare.matchAll(/(?<![\w.])\d+(?:\.\d+)?/g)].map(x => Number(x[0]));
+    const label = s(m?.label, 80) || `Figure ${i + 1}`, src = String(m?.formula ?? '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1').slice(0, 3000), money = /\p{Sc}/u.test(src) || m?.money === true;
+    const bare = src.replace(/\[[^\]]*\]/g, ' ').replace(/\p{Sc}/gu, ''), typed = [...bare.matchAll(/(?<![\w.])\d+(?:\.\d+)?/g)].map(x => Number(x[0]));
     const odd = typed.filter(n => !PLAIN.has(n) && !(n > 0 && n < 1) && !known(n)); if (odd.length) throw bad(`"${label}" uses ${odd.slice(0, 5).join(', ')}, which no lookup returned and they did not say. Look it up first, or copy it exactly as it was given.`);
     const fields: Field[] = rs.map((r, j) => ({ key: `r${j + 1}_`, label: r.label, type: 'number' })), row = Object.fromEntries(rs.map((r, j) => [`r${j + 1}_`, r.n ?? '']));
-    const formula = readFormula(src.replace(/[$€£]/g, '').replace(/(\d)\s*%/g, '$1/100'), fields, { key: '_m', label, shows: 'number' }), n = workRaw({ key: '_m', label, type: 'calc', formula, shows: 'number' }, [...fields], row, '2000-01-01');
+    const formula = readFormula(src.replace(/\p{Sc}/gu, '').replace(/(\d)\s*%/g, '$1/100'), fields, { key: '_m', label, shows: 'number' }), n = workRaw({ key: '_m', label, type: 'calc', formula, shows: 'number' }, [...fields], row, '2000-01-01');
     if (n === null) throw bad(`"${label}" can't be worked out: ${src.slice(0, 120)}`);
     const pct = m?.percent === true, asMoney = money && !pct;
     rs.push({ label, how: src, shows: 'number', n, out: {} }); out.push({ label, how: src, answer: pct ? say(n * 100, 'percent') : say(n, asMoney ? 'money' : 'number') });

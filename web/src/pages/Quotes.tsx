@@ -1,15 +1,18 @@
 // Quotes: list, editor (one price or options, lines from the price book), send, what happens when it is signed; portal list.
 // The customer's own page is QuoteSign.tsx.
+import { cash0, roundTo } from '../../../worker/src/ops/currency';
 import { EditedMark } from '../history';
 import { placeTo } from '../place';
 import { RecordFiles } from '../attach';
 import { useEffect, useRef, useState } from 'react';
-import { api, fmtInt } from '../api';
+import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, dayLabel, typeLabel, startType } from '../ops';
+import { useMeta, can, dayLabel, typeLabel, startType, tw } from '../ops';
+import { NotIn, TaxAsk, TaxMoved, TaxRow } from '../tax';
+import { taxOn, type Tax } from '../../../worker/src/ops/tax';
 import { poText, $, OptionPick, Priced, SignForm, firstOption, lengthOf, type Sign } from './QuoteSign';
 
-const $0 = (n: number) => `$${fmtInt(Math.round(n ?? 0))}`;
+const $0 = (n: number) => cash0(n ?? 0);
 const TONE: Record<string, string> = { draft: '', sent: 'amber', accepted: 'green', declined: 'red', void: '', expired: '' };
 
 export default function Quotes() {
@@ -21,9 +24,10 @@ export default function Quotes() {
   return (
     <>
       <div className="head"><div><div className="eyebrow">{meta.company.name}</div><h1 style={{ marginTop: 6 }}>Quotes</h1><p>Built from the price book. Give one price or a few options. The customer compares and signs from a link, and you see when they open it.</p></div><button className="btn" onClick={() => setAdding(!adding)}>New quote</button></div>
+      <TaxAsk />
       {adding && <NewQuote onDone={id => go(`/quotes/${id}`)} />}
       {d && <div className="grid g3 home-kpis">
-        <div className="sheet stat"><div className="eyebrow">Waiting on customers</div><div className="v">{$0(d.totals.waiting)}</div><div className="d">incl. GST</div></div>
+        <div className="sheet stat"><div className="eyebrow">Waiting on customers</div><div className="v">{$0(d.totals.waiting)}</div><div className="d">{tw('incl. GST')}</div></div>
         <div className="sheet stat"><div className="eyebrow">Accepted, not booked</div><div className="v" style={{ color: d.totals.accepted_not_booked ? 'var(--amber)' : undefined }}>{$0(d.totals.accepted_not_booked)}</div><div className="d">make the job</div></div>
         <div className="sheet stat"><div className="eyebrow">Won · 90 days</div><div className="v">{$0(d.totals.won_90)}</div><div className="d">accepted quotes</div></div>
       </div>}
@@ -45,18 +49,18 @@ export function NewQuote({ customerId, opportunityId, onDone }: { customerId?: s
       {!customerId && !opportunityId && <select className="input" style={{ flex: '1 1 200px' }} value={who} onChange={e => setWho(e.target.value)}><option value="">Customer or prospect…</option><optgroup label="Customers">{custs.map(c => <option key={c.id} value={`c:${c.id}`}>{c.name}</option>)}</optgroup>{opps.length > 0 && <optgroup label="Prospects">{opps.map(o => <option key={o.id} value={`o:${o.id}`}>{o.name}</option>)}</optgroup>}</select>}
       <input className="input" style={{ flex: '2 1 220px' }} placeholder="What's the work? e.g. Spring cleanup, 3 sites" value={title} onChange={e => setTitle(e.target.value)} />
       <select className="input" style={{ flex: '0 1 150px' }} value={type} onChange={e => setType(e.target.value)}>{(meta?.types ?? []).filter((t: any) => t.powered).map((t: any) => <option key={t.code} value={t.code}>{t.label}</option>)}</select>
-      <input className="input mono" style={{ width: 64 }} type="number" min={1} value={qty} onChange={e => setQty(Number(e.target.value))} aria-label="Trucks" />
+      <input className="input mono" style={{ width: 64 }} type="number" min={1} value={qty} onChange={e => setQty(Number(e.target.value))} aria-label="How many" />
       <input className="input mono" style={{ width: 72 }} type="number" min={1} value={hours} onChange={e => setHours(Number(e.target.value))} aria-label="Hours" />
       <button className="btn primary" onClick={save} disabled={busy || !who || !title}>{busy ? 'Starting…' : 'Start quote'}</button>
-      <div className="tiny mute" style={{ width: '100%' }}>Trucks × hours start the first line at the customer's rate; add mileage, disposal and the rest next.</div>
+      {type && <div className="tiny mute" style={{ width: '100%' }}>This starts the first line at your price for it. Add everything else next.</div>}
     </div></div>
   );
 }
 
 const ago = (s: string) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(s)) / 60000)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : dayLabel(s.slice(0, 10), { month: 'short', day: 'numeric' }); };
 const spell = (n: number) => n < 60 ? `${n} s` : `${Math.round(n / 60)} min`;
-const sumOf = (lines: any[]) => Math.round(lines.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.rate) || 0), 0) * 100) / 100;
-const withGst = (n: number) => Math.round((n + Math.round(n * 5) / 100) * 100) / 100;
+const sumOf = (lines: any[]) => roundTo(lines.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.rate) || 0), 0));
+const withTax = (n: number, t: Tax) => roundTo(n + taxOn(n, t));
 
 /** Opened by the customer, and what is on their screen right now. */
 function Looks({ id, first, onChange }: { id: string; first: any; onChange: () => void }) {
@@ -80,11 +84,11 @@ function WhenSigned({ q, admin, onSave: save }: { q: any; admin: boolean; onSave
   useEffect(() => { setV(q.on_sign); }, [q]);
   useEffect(() => { if (v.deposit_pct) setPct(v.deposit_pct); }, [v.deposit_pct]);
   const can1 = (k: string) => may[k] || !!v[k] || !!usual[k], same = v.job === usual.job && v.hold === usual.hold && v.deposit_pct === usual.deposit_pct;
-  const row = (k: string, on: boolean, label: string, why: string, set: (c: boolean) => void, extra?: any) => <div className="qo-agree"><input id={`on-${k}`} type="checkbox" checked={on} disabled={!can1(k)} onChange={e => set(e.target.checked)} /><span><label htmlFor={`on-${k}`}><b>{label}</b></label>{extra}<span className="tiny mute" style={{ display: 'block' }}>{can1(k) ? why : "Your role can't turn this on."}</span></span></div>;
+  const row = (k: string, on: boolean, label: string, why: string, set: (c: boolean) => void, extra?: any) => <div className="qo-agree"><input id={`on-${k}`} type="checkbox" checked={on} disabled={!can1(k) || k === 'deposit_pct' && !!q.no_deposit && !on} onChange={e => set(e.target.checked)} /><span><label htmlFor={`on-${k}`}><b>{label}</b></label>{extra}<span className="tiny mute" style={{ display: 'block' }}>{can1(k) ? why : "Your role can't turn this on."}</span></span></div>;
   return <div className="sheet"><div className="sheet-h"><h2>When it's signed</h2></div><div className="sheet-b stack" style={{ gap: 10 }}>
     {row('job', v.job, 'Make the job', 'Rates on the quote become this customer’s rates.', c => onSave({ ...v, job: c, hold: c && v.hold }))}
-    {row('hold', v.hold, 'Hold free units', q.est_date ? 'Held for the quoted days, no crew. Dispatch confirms.' : 'Needs a start day on the quote.', c => onSave({ ...v, hold: c, job: v.job || c }))}
-    {row('deposit_pct', !!v.deposit_pct, 'Draft a deposit invoice', 'A draft you read and send. It comes off the final invoice.', c => onSave({ ...v, deposit_pct: c ? pct : 0 }), <> <input className="input sm mono" style={{ width: 58, display: 'inline-block' }} type="number" min={1} max={100} value={pct} aria-label="Deposit percent" disabled={!can1('deposit_pct')} onChange={e => setPct(Number(e.target.value))} onBlur={() => { const n = Math.min(100, Math.max(1, Math.round(pct) || 25)); setPct(n); if (v.deposit_pct && n !== v.deposit_pct) onSave({ ...v, deposit_pct: n }); }} /> %</>)}
+    {row('hold', v.hold, 'Hold free units', q.est_date ? 'Held for the quoted days, no staff. The office confirms.' : 'Needs a start day on the quote.', c => onSave({ ...v, hold: c, job: v.job || c }))}
+    {row('deposit_pct', !!v.deposit_pct, 'Draft a deposit invoice', q.no_deposit || 'A draft you read and send. It comes off the final invoice.', c => onSave({ ...v, deposit_pct: c ? pct : 0 }), <> <input className="input sm mono" style={{ width: 58, display: 'inline-block' }} type="number" min={1} max={100} value={pct} aria-label="Deposit percent" disabled={!can1('deposit_pct')} onChange={e => setPct(Number(e.target.value))} onBlur={() => { const n = Math.min(100, Math.max(1, Math.round(pct) || 25)); setPct(n); if (v.deposit_pct && n !== v.deposit_pct) onSave({ ...v, deposit_pct: n }); }} /> %</>)}
     {admin && !same && <button className="qo-link" style={{ alignSelf: 'start' }} onClick={async () => { try { await api('/api/ops/settings', { method: 'PATCH', json: { quoteSign: v } }); toast('New quotes start with these.'); onSave(null); } catch (e: any) { toastErr(e.message); } }}>Start every new quote this way</button>}
   </div></div>;
 }
@@ -99,7 +103,7 @@ function AfterSigned({ q, meta, busy, act }: { q: any; meta: any; busy: string; 
     {steps.map(s => <div key={s.step} className={`cf ${s.ok ? 'ok' : 'warn'}`}><i /><span>{s.text} {s.url && <Link to={s.url}>{s.step === 'deposit' ? 'Open the invoice' : 'Open the job'}</Link>}</span></div>)}
     {!q.job_id && can(meta, 'jobs.write') && <button className="btn primary" onClick={() => act('job')} disabled={!!busy}>{busy === 'job' ? 'Making…' : 'Make the job'}</button>}
     {q.job_id && !held && q.est_date && can(meta, 'book') && <button className="btn ghost" onClick={() => act('hold')} disabled={!!busy}>{busy === 'hold' ? 'Holding…' : 'Hold free units'}</button>}
-    {!q.deposit && q.customer_id && can(meta, 'billing') && <div className="row wrap" style={{ gap: 6 }}><button className="btn ghost" onClick={() => act('deposit', { pct })} disabled={!!busy}>{busy === 'deposit' ? 'Drafting…' : 'Draft a deposit invoice'}</button><input className="input sm mono" style={{ width: 62 }} type="number" min={1} max={100} value={pct} onChange={e => setPct(Number(e.target.value))} aria-label="Deposit percent" /><span className="small">%</span></div>}
+    {!q.deposit && !q.no_deposit && q.customer_id && can(meta, 'billing') && <div className="row wrap" style={{ gap: 6 }}><button className="btn ghost" onClick={() => act('deposit', { pct })} disabled={!!busy}>{busy === 'deposit' ? 'Drafting…' : 'Draft a deposit invoice'}</button><input className="input sm mono" style={{ width: 62 }} type="number" min={1} max={100} value={pct} onChange={e => setPct(Number(e.target.value))} aria-label="Deposit percent" /><span className="small">%</span></div>}
     {by && <div className="tiny mute mono" style={{ overflowWrap: 'anywhere' }}>Record {q.signed.hash}</div>}
   </div></div>;
 }
@@ -131,12 +135,13 @@ export function QuotePage({ id }: { id: string }) {
       if (kind === 'hold') { const r: any = await api(`/api/ops/quotes/${id}/hold`, { method: 'POST' }); (r.ok ? toast : toastErr)(r.text); }
       if (kind === 'deposit') { const r: any = await api(`/api/ops/quotes/${id}/deposit`, { method: 'POST', json: body }); toast(`Draft ${r.number} made. Read it, then send it.`); }
       if (kind === 'status') { await api(`/api/ops/quotes/${id}/status`, { method: 'POST', json: body }); setYes(null); }
+      if (kind === 'tax') { await write({ tax: 'current' }); toast('Saved'); }
       if (kind === 'save') toast('Saved');
       await load();
     } catch (e: any) { toastErr(e.message); } finally { setBusy(''); }
   }
   const offer = () => { const one = { ...cur, id: '' }; put(['Good', 'Better', 'Best'].map((name, i) => ({ ...one, name, best: i === 1, lines: one.lines.map((l: any) => ({ ...l })), needs: one.needs.map((n: any) => ({ ...n })) }))); setAt(0); };
-  const total = withGst(sub), best = opts.find(o => o.best) ?? opts[0];
+  const total = withTax(sub, q.tax), best = opts.find(o => o.best) ?? opts[0];
   return (
     <>
       <div className="ent-head">
@@ -153,9 +158,10 @@ export function QuotePage({ id }: { id: string }) {
           {q.status === 'draft' && !q.job_id && can(meta, 'admin') && <button className="btn ghost sm" onClick={async () => { if (!confirm(`Remove ${q.number}? This is for a record added by mistake. One with history stays, and you will be told why.`)) return; try { await api(`/api/ops/quotes/${q.id}`, { method: 'DELETE' }); toast(`${q.number} removed.`); go('/quotes'); } catch (e: any) { toastErr(e.message); } }}>Remove</button>}
         </div>
       </div>
+      {edit && <TaxAsk onSaved={load} />}
       {yes && <form className="sheet" style={{ marginBottom: 14 }} onSubmit={e => { e.preventDefault(); act('status', yes.no ? { status: 'declined', reason: yes.reason } : { status: 'accepted', name: yes.name, option: yes.option }); }}><div className="sheet-b row wrap" style={{ gap: 8 }}>
         {yes.no ? <input className="input" autoFocus style={{ flex: '1 1 240px' }} placeholder="Why did they decline?" aria-label="Why did they decline?" value={yes.reason} onChange={e => setYes({ ...yes, reason: e.target.value })} />
-          : <><input className="input" autoFocus style={{ flex: '1 1 200px' }} placeholder="Who accepted it?" aria-label="Who accepted it?" value={yes.name} onChange={e => setYes({ ...yes, name: e.target.value })} />{multi && <select className="input" style={{ flex: '0 1 200px' }} aria-label="Which option" value={yes.option} onChange={e => setYes({ ...yes, option: e.target.value })}>{opts.map(o => <option key={o.id} value={o.id}>{o.name} · {$(withGst(sumOf(o.lines)))}</option>)}</select>}</>}
+          : <><input className="input" autoFocus style={{ flex: '1 1 200px' }} placeholder="Who accepted it?" aria-label="Who accepted it?" value={yes.name} onChange={e => setYes({ ...yes, name: e.target.value })} />{multi && <select className="input" style={{ flex: '0 1 200px' }} aria-label="Which option" value={yes.option} onChange={e => setYes({ ...yes, option: e.target.value })}>{opts.map(o => <option key={o.id} value={o.id}>{o.name} · {$(withTax(sumOf(o.lines), q.tax))}</option>)}</select>}</>}
         <button className="btn primary" disabled={!!busy || dirty || !(yes.no ? yes.reason : yes.name).trim()}>{yes.no ? 'Record the no' : 'Record the yes'}</button><button type="button" className="btn ghost" onClick={() => setYes(null)}>Cancel</button>
         {dirty && <span className="tiny mute" style={{ width: '100%' }}>Save or undo your changes first, so it records what the customer saw.</span>}
       </div></form>}
@@ -175,7 +181,7 @@ export function QuotePage({ id }: { id: string }) {
             </div>
           </div>
           <div className="sheet">
-            <div className="sheet-h" style={{ flexWrap: 'wrap' }}><h2>{multi ? 'Options' : 'Price'}</h2>{multi ? <div className="seg" role="tablist" aria-label="Options">{opts.map((o, i) => <button key={i} role="tab" aria-selected={i === at} className={i === at ? 'on' : ''} onClick={() => setAt(i)}>{o.name || `Option ${i + 1}`}{o.id && o.id === q.chosen ? ' (signed)' : ''}<span className="cnt">{$0(withGst(sumOf(o.lines)))}</span></button>)}</div> : edit && <button className="btn ghost sm" onClick={offer}>Offer options</button>}</div>
+            <div className="sheet-h" style={{ flexWrap: 'wrap' }}><h2>{multi ? 'Options' : 'Price'}</h2>{multi ? <div className="seg" role="tablist" aria-label="Options">{opts.map((o, i) => <button key={i} role="tab" aria-selected={i === at} className={i === at ? 'on' : ''} onClick={() => setAt(i)}>{o.name || `Option ${i + 1}`}{o.id && o.id === q.chosen ? ' (signed)' : ''}<span className="cnt">{$0(withTax(sumOf(o.lines), q.tax))}</span></button>)}</div> : edit && <button className="btn ghost sm" onClick={offer}>Offer options</button>}</div>
             <div className="sheet-b stack" style={{ gap: 10 }}>
               {multi && <>
                 <div className="row wrap" style={{ gap: 8 }}><input className="input sm" style={{ flex: '0 1 170px' }} aria-label="Option name" value={cur.name} maxLength={300} disabled={!edit} onChange={e => set({ name: e.target.value })} /><input className="input sm" style={{ flex: '1 1 240px' }} aria-label="What the customer gets" placeholder="One line on what they get" value={cur.blurb} maxLength={1000} disabled={!edit} onChange={e => set({ blurb: e.target.value })} /></div>
@@ -203,8 +209,9 @@ export function QuotePage({ id }: { id: string }) {
               <button className="btn ghost sm" onClick={() => set({ lines: [...cur.lines, { price_item_id: null, code: '', label: '', kind: 'fee', uom: 'each', qty: 1, rate: 0, book_rate: null }] })}>Add another line</button>
               <span className="sp" />{dirty && <><button className="btn ghost sm" onClick={() => { unsaved.current = false; load(); }}>Undo</button><button className="btn sm" onClick={() => act('save')} disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save changes'}</button></>}
             </div>}
-            <div className="sign-sum" style={{ margin: '0 16px 16px' }}><div><span>Subtotal</span><span /><b>{$(sub)}</b></div><div><span>GST 5%</span><span /><b>{$(total - sub)}</b></div><div className="grand"><span>Total</span><span /><b>{$(total)}</b></div></div>
-            {cost && <div className="sheet-b small" style={{ borderTop: '1px solid var(--rule-2)' }}>{dirty ? <span className="mute">Save to work out the cost again.</span> : cost.missing.length ? <span className="mute">To see the cost and margin here, add {cost.missing.join(' and ')}.</span> : <><b>About {$0(cost.left)} left, {cost.pct}%</b> <span className="mute">after crew {$0(cost.labour)} and units {$0(cost.equipment)}. Fuel, materials and disposal are not counted. Only the owner and office see this.</span></>}</div>}
+            <div className="sign-sum" style={{ margin: '0 16px 16px' }}><div><span>Subtotal</span><span /><b>{$(sub)}</b></div><TaxRow tax={q.tax} gap amount={$(total - sub)} /><div className="grand"><span>Total</span><span /><b>{$(total)}</b></div><NotIn tax={q.tax} /></div>
+            {edit && q.tax_now && <div className="sheet-b" style={{ borderTop: '1px solid var(--rule-2)' }}><TaxMoved was={q.tax} now={q.tax_now} onUse={() => act('tax')} /></div>}
+            {cost && <div className="sheet-b small" style={{ borderTop: '1px solid var(--rule-2)' }}>{dirty ? <span className="mute">Save to work out the cost again.</span> : cost.missing.length ? <span className="mute">To see the cost and margin here, add {cost.missing.join(' and ')}.</span> : <><b>About {$0(cost.left)} left, {cost.pct}%</b> <span className="mute">after staff {$0(cost.labour)} and units {$0(cost.equipment)}. Fuel, materials and disposal are not counted. Only the owner and office see this.</span></>}</div>}
           </div>
         </div>
         <div className="stack" style={{ gap: 14, minWidth: 0 }}>

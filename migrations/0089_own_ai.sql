@@ -1,5 +1,4 @@
--- People use OSMOSIS from inside the AI they already have (Claude, ChatGPT and others), signed in as themselves (Rylee,
--- 2026-12-23). worker/src/ops/own-ai.ts holds the rules, worker/src/mcp.ts the sign-in and the server those AIs talk to.
+-- People use OSMOSIS from inside the AI they already have (Claude, ChatGPT and others), signed in as themselves. worker/src/ops/own-ai.ts holds the rules, worker/src/mcp.ts the sign-in and the server those AIs talk to.
 -- Control plane only (main database, public schema), like outside_tools. Apply with scripts/pg-migrate.sh, not -all.
 -- Keys are kept only as SHA-256 hashes. Safe to run again.
 

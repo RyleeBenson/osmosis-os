@@ -1,22 +1,23 @@
-// CRM: the pipeline board, who to call (ranked from AER activity near the yards), logged sales touches,
+// CRM: the pipeline board, who to call (ranked from AER activity near the locations), logged sales touches,
 // and the AI-written weekly sales report.
+import { sym } from '../../../worker/src/ops/currency';
 import { EditedMark } from '../history';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, fmtInt } from '../api';
 import { Link, toast, Skeleton, toastErr } from '../ui';
-import { useMeta, can, dayLabel, ow } from '../ops';
+import { useMeta, can, dayLabel } from '../ops';
 import { ActivityPanel } from './Accounts';
 
 const STAGE: Record<string, { label: string; tone: string }> = {
   prospect: { label: 'Prospect', tone: '' }, contacted: { label: 'Contacted', tone: 'blue' }, meeting: { label: 'Meeting', tone: 'blue' },
   quoted: { label: 'Quoted', tone: 'amber' }, won: { label: 'Won', tone: 'green' }, lost: { label: 'Lost', tone: 'red' },
 };
-const money = (n: number | null) => n ? `$${n >= 1000 ? `${Math.round(n / 1000)}k` : fmtInt(n)}` : '—';
+const money = (n: number | null) => n ? n >= 1000 ? `${sym()}${Math.round(n / 1000)}k` : `${sym()}${fmtInt(n)}` : '—';
 const pretty = (op: string) => op.toLowerCase().replace(/\b([a-z])/g, s => s.toUpperCase()).replace(/\s+(Inc|Ltd|Corp|Ulc|Limited)\.?$/i, '').trim();
 
 export default function Crm() {
   const { meta } = useMeta();
-  const [tab, setTab] = useState<'pipeline' | 'prospects' | 'activity' | 'report'>((new URLSearchParams(location.search).get('tab') as any) || 'pipeline');
+  const [tab, setTab] = useState<'pipeline' | 'activity' | 'report'>((new URLSearchParams(location.search).get('tab') as any) || 'pipeline');
   const [d, setD] = useState<any>(null);
   const [sel, setSel] = useState<any>(null);
   const load = () => api('/api/ops/crm').then(setD).catch(e => toastErr(e.message));
@@ -27,7 +28,7 @@ export default function Crm() {
     <>
       <div className="head">
         <div><h1>Sales pipeline</h1></div>
-        <div className="seg">{(['pipeline', 'prospects', 'activity', 'report'] as const).map(k => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); history.replaceState(null, '', `/sales/pipeline?tab=${k}`); }}>{{ pipeline: 'Pipeline', prospects: 'Who to call', activity: 'Activity', report: 'Weekly report' }[k]}</button>)}</div>
+        <div className="seg">{(['pipeline', 'activity', 'report'] as const).map(k => <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); history.replaceState(null, '', `/sales/pipeline?tab=${k}`); }}>{{ pipeline: 'Pipeline', activity: 'Activity', report: 'Weekly report' }[k]}</button>)}</div>
       </div>
       {d && <div className="kpis">
         <div className="kpi"><b>{money(d.stats.openValue)}</b><span>open pipeline · {d.stats.open} deals</span></div>
@@ -36,7 +37,6 @@ export default function Crm() {
         <div className="kpi"><b>{d.stats.touchesWeek}</b><span>sales touches · 7 days</span></div>
       </div>}
       {tab === 'pipeline' && (!d ? <Skeleton rows={8} /> : <Pipeline d={d} onOpen={setSel} reload={load} />)}
-      {tab === 'prospects' && <Prospects onAdded={() => { load(); toast('Added to the pipeline.'); }} />}
       {tab === 'activity' && (!d ? <Skeleton rows={8} /> : <Activity d={d} reload={load} />)}
       {tab === 'report' && <Report />}
       {sel && <OppPanel opp={sel} onClose={() => setSel(null)} onSaved={() => { setSel(null); load(); }} />}
@@ -72,36 +72,6 @@ function Pipeline({ d, onOpen, reload }: { d: any; onOpen: (o: any) => void; rel
   );
 }
 
-function Prospects({ onAdded }: { onAdded: () => void }) {
-  const [p, setP] = useState<any>(null);
-  const [q, setQ] = useState('');
-  const load = () => api('/api/ops/crm/prospects').then(setP);
-  useEffect(() => { load(); }, []);
-  async function add(x: any) {
-    try { await api('/api/ops/crm/opportunities', { method: 'POST', json: { operator_key: x.operator, source: 'aer', next_step: 'First call', notes: `AER activity: ${x.why}. ${x.wells.join('; ')}` } }); onAdded(); load(); } catch (e: any) { toastErr(e.message); }
-  }
-  if (!p) return <Skeleton rows={10} />;
-  const list = p.list.filter((x: any) => !q || x.operator.toLowerCase().includes(q.toLowerCase()));
-  return (
-    <div className="sheet scroll-x">
-      <div className="sheet-h"><h2>Most active operators within {p.radius} km of {p.yards.map((y: string) => y.replace(/ yard$/, '')).join(', ')}</h2><input className="input" style={{ maxWidth: 200 }} placeholder="Search…" value={q} onChange={e => setQ(e.target.value)} /></div>
-      <table className="log">
-        <thead><tr><th>Operator</th><th>Why now</th><th className="n">Score</th><th>Latest</th><th>Status</th><th /></tr></thead>
-        <tbody>{list.map((x: any) => (
-          <tr key={x.operator}>
-            <td><b>{pretty(x.operator)}</b><div className="tiny"><Link to={`/operators/${encodeURIComponent(x.operator)}`} className="mute">AER detail</Link></div></td>
-            <td className="small">{x.why}{x.wells[0] && <div className="tiny mute">{x.wells[0]}</div>}</td>
-            <td className="n"><b>{x.score}</b></td>
-            <td className="small">{x.latest || '—'}</td>
-            <td>{x.customer ? <Link to={`/customers/${x.customer.id}`}><span className="pill green">Customer</span></Link> : x.opportunity ? <span className={`pill ${STAGE[x.opportunity.stage]?.tone}`}>{STAGE[x.opportunity.stage]?.label}</span> : <span className="pill amber">Not contacted</span>}{x.lastTouch && <div className="tiny mute">last touch {x.lastTouch.slice(0, 10)}</div>}</td>
-            <td className="n">{!x.customer && !x.opportunity && <button className="btn sm" onClick={() => add(x)}>Add</button>}</td>
-          </tr>))}</tbody>
-      </table>
-      <div className="sheet-b tiny mute">Score = new licences ×3 + wells spudded ×4 + rigs working ×5 + installed facilities nearby. Source: AER ST1 and ST49 daily files (last 45 days) and the Petrinex facility list.</div>
-    </div>
-  );
-}
-
 function Activity({ d, reload }: { d: any; reload: () => void }) {
   const [openAct, setOpenAct] = useState('');
   const [f, setF] = useState({ opportunity_id: '', kind: 'call', summary: '', outcome: '', next_step: '', next_date: '' });
@@ -117,7 +87,7 @@ function Activity({ d, reload }: { d: any; reload: () => void }) {
             <div className="field"><label>Deal</label><select className="select" value={f.opportunity_id} onChange={e => setF({ ...f, opportunity_id: e.target.value })}><option value="">Choose…</option>{d.opportunities.filter((o: any) => o.stage !== 'lost').map((o: any) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
             <div className="field"><label>Type</label><select className="select" value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })}>{['call', 'email', 'meeting', 'visit', 'quote', 'note'].map(k => <option key={k} value={k}>{k[0].toUpperCase() + k.slice(1)}</option>)}</select></div>
           </div>
-          <div className="field"><label>What happened</label><textarea className="input" style={{ minHeight: 70 }} value={f.summary} onChange={e => setF({ ...f, summary: e.target.value })} placeholder={ow('e.g. Met the production foreman at the Pembina battery; they need hydrovac in January', 'e.g. Met the plant manager; they want their scales checked in January')} /></div>
+          <div className="field"><label>What happened</label><textarea className="input" style={{ minHeight: 70 }} value={f.summary} onChange={e => setF({ ...f, summary: e.target.value })} placeholder="e.g. Met the plant manager; they want their scales checked in January" /></div>
           <div className="field"><label>Outcome</label><input className="input" value={f.outcome} onChange={e => setF({ ...f, outcome: e.target.value })} placeholder="e.g. Wants rates by Friday" /></div>
           <div className="two"><div className="field"><label>Next step</label><input className="input" value={f.next_step} onChange={e => setF({ ...f, next_step: e.target.value })} /></div><div className="field"><label>By</label><input className="input" type="date" value={f.next_date} onChange={e => setF({ ...f, next_date: e.target.value })} /></div></div>
           <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={save} disabled={!f.summary}>Log it</button>
@@ -177,11 +147,10 @@ function OppPanel({ opp, onClose, onSaved }: { opp: any; onClose: () => void; on
       <div className="panel">
         <div className="panel-h"><div><div className="eyebrow">{STAGE[opp.stage]?.label} · {opp.source === 'aer' ? 'found from AER activity' : opp.source}</div><div className="row wrap" style={{ gap: 8 }}><h2>{opp.name}</h2><EditedMark tbl="opportunities" id={opp.id} bump={opp.updated_at} current={opp} /></div>{opp.customer_id && <Link to={`/customers/${opp.customer_id}`} className="small">Open customer</Link>}</div><button className="x" onClick={onClose}>×</button></div>
         <div className="panel-b">
-          <div className="two"><div className="field"><label>Name</label><input className="input" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></div><div className="field"><label>Est. value ($)</label><input className="input" type="number" value={f.value} onChange={e => setF({ ...f, value: e.target.value })} /></div></div>
+          <div className="two"><div className="field"><label>Name</label><input className="input" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></div><div className="field"><label>Est. value ({sym().trim()})</label><input className="input" type="number" value={f.value} onChange={e => setF({ ...f, value: e.target.value })} /></div></div>
           <div className="field"><label>Owner</label><input className="input" value={f.owner} onChange={e => setF({ ...f, owner: e.target.value })} /></div>
           <div className="two"><div className="field"><label>Next step</label><input className="input" value={f.next_step} onChange={e => setF({ ...f, next_step: e.target.value })} /></div><div className="field"><label>By</label><input className="input" type="date" value={f.next_date} onChange={e => setF({ ...f, next_date: e.target.value })} /></div></div>
           <div className="field"><label>Notes</label><textarea className="input" value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} /></div>
-          {opp.operator_key && <Link to={`/operators/${encodeURIComponent(opp.operator_key)}`} className="small">See their AER licences, spuds and facilities</Link>}
         </div>
         <div className="panel-f"><span className="sp" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save}>Save</button></div>
       </div>

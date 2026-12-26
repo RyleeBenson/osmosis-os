@@ -1,17 +1,16 @@
 // Rentals: what the company rents or sells, the requests from its booking page, what's out and what's due back.
 // Every request waits for a person here. Confirming is the moment something is promised; nothing is charged in Ops.
+import { price } from '../../../worker/src/ops/currency';
 import { EditedMark } from '../history';
-import { placeTo } from '../place';
-const LSD_RE = /^\d{1,2}-\d{1,2}-\d{1,3}-\d{1,2}\s?W\d$/i;
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { RecordFiles } from '../attach';
 import { toast, Skeleton, Link, toastErr } from '../ui';
-import { useMeta, can, addDays, isCrew, ow, vw } from '../ops';
+import { useMeta, can, addDays, isCrew, vw } from '../ops';
 import { linkify, type TextLink } from '../ask';
 
-export const cad = (n: number | null | undefined) => n == null ? '' : `$${Number(n).toLocaleString('en-CA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+export const cad = (n: number | null | undefined) => n == null ? '' : price(n);
 const ST: Record<string, string> = { requested: 'amber', confirmed: 'blue', out: '', returned: 'green', sold: 'green', declined: 'red', cancelled: '' };
 const fmtDay = (d: string) => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
 export const prices = (i: any) => [i.price_day != null && `${cad(i.price_day)}/day`, i.price_week != null && `${cad(i.price_week)}/week`, i.price_month != null && `${cad(i.price_month)}/month`, i.price_once != null && `${cad(i.price_once)} one-time`].filter(Boolean).join(' · ');
@@ -58,7 +57,7 @@ export default function Rentals() {
   return (
     <>
       <div className="head">
-        <div><h1>Rentals</h1><p>{field ? 'What is out on rent and when it comes back.' : `${ow('Trucks, trailers, tanks and tools you rent out', 'Everything you rent out')}, and supplies you sell. Customers ask on your booking page; a person confirms before anything is promised. No payment is taken here yet.`}</p></div>
+        <div><h1>Rentals</h1><p>{field ? 'What is out on rent and when it comes back.' : `${'Everything you rent out'}, and supplies you sell. Customers ask on your booking page; a person confirms before anything is promised. No payment is taken here yet.`}</p></div>
         {confirmer && <div className="row"><button className="btn sm" onClick={() => setNewReq(true)}>Take a request</button></div>}
       </div>
       <div className="kpis">
@@ -89,7 +88,7 @@ export default function Rentals() {
               </div>
               <div className="small" style={{ marginTop: 4 }}>
                 {r.kind === 'buy' ? `${r.handoff === 'delivery' ? 'Deliver' : 'Pick up'} ${fmtDay(r.start_date)}` : <>{fmtDay(r.start_date)} to <b className={r.overdue ? 'err' : ''}>{fmtDay(r.end_date)}</b></>}
-                {r.handoff === 'delivery' && r.place ? <> · deliver to {LSD_RE.test(r.place.trim()) ? <Link to={placeTo('lsd', r.place.trim(), r.place.trim())}>{r.place}</Link> : r.place}</> : r.kind === 'rent' ? ` · ${r.handoff === 'delivery' ? 'delivery' : `pickup at the ${vw().yard}`}` : ''}
+                {r.handoff === 'delivery' && r.place ? <> · deliver to {r.place}</> : r.kind === 'rent' ? ` · ${r.handoff === 'delivery' ? 'delivery' : `pickup at the ${vw().yard}`}` : ''}
                 {!field && r.estimate != null && <span className="mute"> · estimate {cad(r.estimate)} ({r.price_note})</span>}
               </div>
               {!field && (r.contact_name || r.contact_phone || r.contact_email) && <div className="tiny mute" style={{ marginTop: 4 }}>
@@ -116,7 +115,7 @@ export default function Rentals() {
 
       {tab === 'items' && <div className="sheet">
         <div className="sheet-h"><h2>{field ? 'Items' : 'Items and prices'}</h2><span style={{ flex: 1 }} />{writer && <button className="btn sm" onClick={() => setAdding(true)}>Add an item</button>}</div>
-        {d.items.length === 0 ? <div className="empty small">Nothing listed yet. {writer ? `Add ${ow('a truck, trailer, tank, tool', 'something you rent out')} or a stock item and set its prices.` : ''}</div> : <div className="scroll-x"><table className="log">
+        {d.items.length === 0 ? <div className="empty small">Nothing listed yet. {writer ? `Add ${'something you rent out'} or a stock item and set its prices.` : ''}</div> : <div className="scroll-x"><table className="log">
           <thead><tr><th>Item</th><th>Offered</th>{!field && <th>Prices</th>}<th>Today</th>{writer && <th />}</tr></thead>
           <tbody>{d.items.map((i: any) => <tr key={i.id} style={i.active ? undefined : { opacity: .55 }}>
             <td><b>{i.name}</b><div className="tiny mute">{[i.category, i.kind === 'unit' ? 'fleet unit' : i.kind === 'item' ? `stock ${i.item_sku ?? ''}` : i.asset_code ? `tag ${i.asset_code}` : 'equipment', i.qty > 1 ? `${i.qty} in the fleet` : ''].filter(Boolean).join(' · ')}</div></td>
@@ -174,7 +173,7 @@ function ItemDialog({ item, onClose, onDone }: { item: any; onClose: () => void;
     <div className="stack">
       <div className="row"><EditedMark tbl="rental_items" id={item.id} bump={item.updated_at} current={item} onRestore={onDone} /></div>
       <div className="field"><label>Name customers see</label><input className="input" value={f.name ?? ''} onChange={set('name')} /></div>
-      <div className="two"><div className="field"><label>Category</label><input className="input" value={f.category ?? ''} onChange={set('category')} placeholder={ow('Trucks, Tanks, Tools…', 'Tents, Cameras, Tools…')} /></div>
+      <div className="two"><div className="field"><label>Category</label><input className="input" value={f.category ?? ''} onChange={set('category')} placeholder="Tents, Cameras, Tools…" /></div>
         <div className="field"><label>How many {fixed ? '(one unit)' : ''}</label><input className="input" inputMode="numeric" disabled={fixed} value={f.qty ?? 1} onChange={set('qty')} /></div></div>
       <div className="field"><label>Description on the booking page</label><textarea className="input" rows={2} value={f.description ?? ''} onChange={set('description')} /></div>
       <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={!!f.rent} onChange={set('rent')} />Offer for rent</label>
@@ -203,8 +202,8 @@ function AddDialog({ onClose, onDone }: { onClose: () => void; onDone: () => voi
   return <Modal title="Add an item to rent or sell" onClose={onClose} foot={<><span style={{ flex: 1 }} /><button className="btn ghost" onClick={onClose}>Close</button><button className="btn" disabled={src === 'hand' ? !name.trim() : !pick} onClick={add}>Add</button></>}>
     <div className="stack">
       <div className="seg" role="tablist">{([['unit', 'Fleet unit'], ['asset', 'Tagged equipment'], ['item', 'Stock item'], ['hand', 'Type it in']] as const).map(([k, l]) => <button key={k} className={src === k ? 'on' : ''} onClick={() => { setSrc(k); setPick(''); }}>{l}</button>)}</div>
-      {src === 'hand' ? <div className="field"><label>Name</label><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder={`e.g. ${ow('Indirect-fired heater, 500k BTU', 'Folding table, 6 ft')}`} /></div>
-        : !o ? <p className="small mute">Loading…</p> : <div className="field"><label>{src === 'unit' ? ow('Truck, trailer or tank', 'Vehicle or unit') : src === 'asset' ? 'Labelled equipment' : 'Stock item'}</label>
+      {src === 'hand' ? <div className="field"><label>Name</label><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder={`e.g. ${'Folding table, 6 ft'}`} /></div>
+        : !o ? <p className="small mute">Loading…</p> : <div className="field"><label>{src === 'unit' ? 'Vehicle or unit' : src === 'asset' ? 'Labelled equipment' : 'Stock item'}</label>
           <select className="select" value={pick} onChange={e => setPick(e.target.value)}><option value="">Pick one</option>{list.map(([id, label, listed]: any) => <option key={id} value={id} disabled={listed && src !== 'item'}>{label}{listed ? ' · already listed' : ''}</option>)}</select></div>}
       <p className="tiny mute" style={{ margin: 0 }}>Units and labelled equipment keep the status they have in Fleet and Equipment: one that is down is never offered as available.</p>
     </div>
@@ -236,7 +235,7 @@ function RequestDialog({ items, customers, today, onClose, onDone }: { items: an
       <div className="field"><label>Customer</label><select className="select" value={f.customer_id} onChange={set('customer_id')}><option value="">Someone new (type below)</option>{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
       <div className="two"><div className="field"><label>Contact name</label><input className="input" value={f.contact_name} onChange={set('contact_name')} /></div><div className="field"><label>Phone</label><input className="input" type="tel" value={f.contact_phone} onChange={set('contact_phone')} /></div></div>
       <div className="seg"><button className={f.handoff === 'pickup' ? 'on' : ''} onClick={() => setF({ ...f, handoff: 'pickup' })}>Pickup at the {vw().yard}</button><button className={f.handoff === 'delivery' ? 'on' : ''} onClick={() => setF({ ...f, handoff: 'delivery' })}>Deliver</button></div>
-      {f.handoff === 'delivery' && <div className="field"><label>Deliver to ({ow('site, LSD or address', 'site or address')})</label><input className="input" value={f.place} onChange={set('place')} /></div>}
+      {f.handoff === 'delivery' && <div className="field"><label>Deliver to ({'site or address'})</label><input className="input" value={f.place} onChange={set('place')} /></div>}
       <div className="field"><label>Note</label><input className="input" value={f.message} onChange={set('message')} /></div>
     </div>
   </Modal>;
@@ -254,10 +253,10 @@ function PageSettings({ page, reload }: { page: any; reload: () => void }) {
     <div className="sheet-b stack">
       <p className="small" style={{ margin: 0 }}>Customers see what you list here with your prices and whether it is free on their dates, and send a request. Every request waits for a person on the Bookings tab. Nothing is charged online yet.</p>
       <div className="field"><label>Address</label>
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><input className="input" style={{ maxWidth: 240 }} value={slug} onChange={e => setSlug(e.target.value.toLowerCase())} aria-label="Booking page address" /><span className="small mute">.book.serviceroad.ca</span>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><span className="small mute">/book/</span><input className="input" style={{ maxWidth: 240 }} value={slug} onChange={e => setSlug(e.target.value.toLowerCase())} aria-label="Booking page address" />
           <button className="btn ghost sm" disabled={busy || slug === page.slug} onClick={() => save({ slug })}>Change</button></div>
       </div>
-      {page.slug && <p className="small" style={{ margin: 0 }}>Works now at <a href={page.url} target="_blank" rel="noreferrer">{page.url.replace(/^https?:\/\//, '')}</a>. <span className="mute">{page.hostname} is not connected yet.</span></p>}
+      {page.slug && <p className="small" style={{ margin: 0 }}>It is at <a href={page.url} target="_blank" rel="noreferrer">{page.url.replace(/^https?:\/\//, '')}</a>.</p>}
       <div className="row" style={{ gap: 8 }}>{page.on ? <button className="btn ghost sm" disabled={busy} onClick={() => save({ on: false })}>Turn the page off</button> : <button className="btn sm" disabled={busy} onClick={() => save({ on: true })}>Turn the page on</button>}</div>
     </div>
   </div>;
@@ -266,7 +265,7 @@ function PageSettings({ page, reload }: { page: any; reload: () => void }) {
 /** Home and the board: rentals due back, overdue and waiting. */
 export function RentalsCard({ r, links }: { r: any; links?: TextLink[] }) {
   if (!r || (!r.waiting && !r.overdue.length && !r.dueToday.length && !r.out)) return null;
-  // Each line opens that rental, not the list (review finding 2).
+  // Each line opens that rental, not the list.
   const line = (x: any) => <li key={x.number}><Link to={`/rentals?open=${encodeURIComponent(x.number)}`}><span className="mono tiny">{x.number}</span> {x.item}</Link> · {linkify(x.who, links, x.number)}{x.kind === 'buy' ? ' (to buy)' : ` · ${fmtDay(x.from)} to ${fmtDay(x.to)}`}</li>;
   return <div className="sheet">
     <div className="sheet-h"><h2>Rentals</h2><span style={{ flex: 1 }} /><Link to="/rentals" className="btn ghost sm">Open</Link></div>

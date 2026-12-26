@@ -8,7 +8,7 @@ export type Seat = 'crew' | 'staff' | 'lead';
 export const SEATS: Seat[] = ['crew', 'staff', 'lead'];
 export const SEAT_LABEL: Record<Seat, string> = { crew: 'Starter', staff: 'Pro', lead: 'Max' };
 export const BUILD_MODEL = 'sr-opus' as const;
-export const TEAMS: [string, string][] = [['dispatch', 'Dispatch'], ['sales', 'Sales'], ['hr', 'HR'], ['operations', 'Operations'], ['marketing', 'Marketing']];
+export const TEAMS: [string, string][] = [['dispatch', 'Scheduling'], ['sales', 'Sales'], ['hr', 'HR'], ['operations', 'Operations'], ['marketing', 'Marketing']];
 export const teamLabel = (k: string) => TEAMS.find(x => x[0] === k)?.[1] ?? k;
 export interface Caps { crew: number | null; staff: number | null; lead: number | null; builds: number | null }
 export interface SeatSettings { on: boolean; caps?: Partial<Caps> }

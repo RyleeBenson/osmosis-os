@@ -1,5 +1,4 @@
-// What goes with a question to Ask besides words (Rylee, 2026-12-16: "open up the requests and especially allowing photos,
-// video, audio"). Pictures and PDFs go to the AI as they are. A video arrives as pictures taken through it, and its sound
+// What goes with a question to Ask besides words. Pictures and PDFs go to the AI as they are. A video arrives as pictures taken through it, and its sound
 // as words (ops/listen.ts). Excel, Word, CSV and text files are read here. Nothing is stored: it is read for the one answer.
 import { readXlsx, readDocx, toCsv } from './xlsx';
 import { shortened } from './asktext';

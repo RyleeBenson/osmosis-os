@@ -1,5 +1,4 @@
-// modelpick.tsx: which AI model does the work, beside the typing box (Rylee, 2026-12-23: anyone can switch between the models up
-// to their plan, and everyone starts on their plan's). A pick is for this chat or this build. "Start on it every time" keeps it
+// modelpick.tsx: which AI model does the work, beside the typing box. A pick is for this chat or this build. "Start on it every time" keeps it
 // for that kind of work, on the server, so it follows the person to their phone. The server checks every pick against the plan
 // (worker/src/ops/seats.ts modelFor). Setup has none: it picks its own.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';

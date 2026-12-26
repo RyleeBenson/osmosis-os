@@ -1,4 +1,4 @@
-// Pages for people outside the company (Rylee, 2026-12-16): a public page anyone can open, or a private link for one
+// Pages for people outside the company: a public page anyone can open, or a private link for one
 // person about one job or record. What a page may be made of is in pagespec.ts.
 //
 // The rules, all enforced here:
@@ -8,8 +8,10 @@
 //   be good for one answer.
 // - A form makes a new record in one list, or asks for a change to the linked record that a person here accepts.
 // - Checks before a form (insurance not expired) run here against the record, not in the visitor's browser.
+import { currencySays, cur } from './currency';
+import { moneyIs } from './currency-scope';
 import { Hono } from 'hono';
-import { PLAIN, NO_TRADE } from './words';
+import { PLAIN, ownWords } from './words';
 import type { Env, User } from '../env';
 import { need, isClosed, type Tenant } from './tenant';
 import { recordFor, visibleCategories, titleOf, noGuest, callTool, readFields, readValues } from './custom';
@@ -296,7 +298,7 @@ pages.post('/draft', async c => {
   const t = need(c, 'pages'); need(c, 'custom.build'); noGuest(c);
   const b = await c.req.json<any>(), ask = askText(b.ask); if (ask.length < 4) throw fail('Say what the page is for and who it is for.');
   const ctx = await seenCtx(c), was = b.page_id ? (await pageFor(c, String(b.page_id))).draft : null;
-  const system = `You design one page that ${t.company.name} gives to people outside the company: customers, clients, suppliers, contractors, auditors. Use only these blocks. Nothing else can be drawn and nothing runs as code.
+  const system = `You design one page that ${t.company.name} gives to people outside the company: customers, clients, suppliers, contractors, auditors.${currencySays()} Use only these blocks. Nothing else can be drawn and nothing runs as code.
 ${pagePrompt()}
 
 This company's lists (use the id exactly; keys are field names):
@@ -304,8 +306,8 @@ ${[...ctx.cats].map(([id, v]) => `- ${id} "${v.name}": ${v.fields.map(f => `${f.
 If the page needs a list that is not here, add it to new_lists with ref new:1 and fields {key, label, type, options?, required?, formula?, shows?}. Reuse a list that fits before making one. A field of type calc is worked out by ${PRODUCT} and is for the company only (a margin on a bid): it can be in a new list, but never on the page. ${CALC_HELP}.
 Access: "public" only when anyone should be able to open it (a quote request, a booking, a review). Anything about one customer, contractor or job is "private": each person gets their own link about one job or one record, so set about.
 Show outsiders the least that does the job. Never show costs, targets, margins, notes meant for staff, other customers or other bidders' answers, and say nothing on the page about them. A form must ask for every required field of its list unless fill sets it. Never ask for passwords, card, bank or government numbers.
-When someone must qualify first (insurance, WCB, licence), make the page private about their record and put gates on the form.
-${PLAIN} ${NO_TRADE} Never promise a booking, price or time: a person at the company confirms.`;
+When someone must qualify first (insurance, workers' compensation, licence), make the page private about their record and put gates on the form.
+${PLAIN} ${ownWords(t.settings)} Never promise a booking, price or time: a person at the company confirms.`;
   const held = await holdBuild(c, b.model); let cost = 0, err = '', out: any = null;
   for (let i = 0; i < 2 && !out; i++) {
     const q = `${ask}${was ? `\n\nChange this page and give the whole page back: ${JSON.stringify(was)}` : ''}${i ? `\n\nYour last page was refused: ${err}. Fix that and call the page tool again.` : ''}`;
@@ -326,7 +328,7 @@ interface Open { co: any; db: D1Database; p: any; def: PageDef; ctx: PageCtx; li
 const GONE = 'This link is not open. It may have run out or been cancelled. Ask the person who sent it for a new one.';
 
 export async function company(env: Env, col: 'id' | 'slug', v: string) {
-  const co = await env.DB.prepare(`SELECT id, name, timezone, db_binding, settings FROM companies WHERE ${col === 'id' ? 'id' : 'COALESCE(slug, id)'}=?`).bind(v).first<any>();
+  const co = await env.DB.prepare(`SELECT id, name, timezone, db_binding, settings FROM companies WHERE ${col === 'id' ? 'id' : 'COALESCE(slug, id)'}=?`).bind(v).first<any>(); if (co) moneyIs(co.settings);
   const db = co && !isClosed(co.settings) ? companyDb(env, co.db_binding) : undefined; return co && db ? { co, db } : null;
 }
 async function finish(co: any, db: D1Database, p: any, link: any | null): Promise<Open> {
@@ -369,7 +371,7 @@ export function checkBytes(a: AttachIn) {
   if (!ok) throw fail('One of those files is not a photo or a PDF.');
 }
 
-const show = async (c: any, o: Open) => c.json({ company: o.co.name, done: used(o) || undefined, page: used(o) ? { heading: o.def.heading, intro: '', blocks: [] } : await fillPage(o.db, o.def, o.ctx, o.linked, o.today) }, 200, { 'cache-control': 'no-store', 'x-robots-tag': o.link ? 'noindex, nofollow' : 'all' });
+const show = async (c: any, o: Open) => c.json({ company: o.co.name, currency: cur(), done: used(o) || undefined, page: used(o) ? { heading: o.def.heading, intro: '', blocks: [] } : await fillPage(o.db, o.def, o.ctx, o.linked, o.today) }, 200, { 'cache-control': 'no-store', 'x-robots-tag': o.link ? 'noindex, nofollow' : 'all' });
 outsidePage.get('/link/:token', async c => { await slow(c, 'open', 240); return show(c, await openPrivate(c.env, c.req.param('token'))); });
 outsidePage.get('/pub/:co/:slug', async c => { await slow(c, 'open', 240); return show(c, await openPublic(c.env, c.req.param('co'), c.req.param('slug'))); });
 
@@ -428,8 +430,8 @@ outsidePage.post('/link/:token', async c => send(c, await openPrivate(c.env, c.r
 outsidePage.post('/pub/:co/:slug', async c => send(c, await openPublic(c.env, c.req.param('co'), c.req.param('slug'))));
 
 /** The demo's one example: a draft, so nothing on the demo is open to the outside. Run by the nightly roll. */
-export async function ensureSamplePage(db: D1Database, companyId: string, coName = 'Northbound') {
-  const now = nowIso(), draft = { access: 'private', about: 'job', heading: `Your job with ${coName.split(' ')[0]}`, intro: 'This page shows where your job stands. It stays up to date as the crew moves along.', blocks: [
+export async function ensureSamplePage(db: D1Database, companyId: string, coName: string) {
+  const now = nowIso(), draft = { access: 'private', about: 'job', heading: `Your job with ${coName}`, intro: 'This page shows where your job stands. It stays up to date as the team moves along.', blocks: [
     { id: 'job', type: 'facts', heading: 'Your job', fields: ['number', 'work', 'status', 'date', 'site'] },
     { id: 'help', type: 'text', heading: 'Need to change something?', text: 'Call the office and give them the job number above.' }] };
   await db.prepare(`INSERT INTO outside_pages (id,company_id,slug,name,draft,asked,created_by,created_by_name,created_at,updated_at) VALUES ('op-sample-job',?,'job-status','Job status for a customer',?,'Give a customer a link to see how their job is going','sample','Sample',?,?) ON CONFLICT DO NOTHING`).bind(companyId, JSON.stringify(draft), now, now).run();

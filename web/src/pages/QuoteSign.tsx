@@ -1,17 +1,21 @@
 // What the customer sees: the options to switch between, the price of each, and signing. Used by the link in the email
 // (no sign-in) and by the customer portal, so both show and agree to the same thing (2026-12-16).
+import { cash } from '../../../worker/src/ops/currency';
 import { useEffect, useRef, useState } from 'react';
-import { dayLabel } from '../ops';
+import { dayLabel, setMoney } from '../ops';
+import { NotIn, TaxRow } from '../tax';
+import { includingTax, type Tax } from '../../../worker/src/ops/tax';
 import { toastErr } from '../ui';
 import { SignaturePad } from './Tickets';
 import { PRODUCT } from '../../../worker/src/brand';
 
 /** 'PO 4471', never 'PO PO-4471'. */
 export const poText = (s: string) => /^(po|afe)\b/i.test(s) ? s : `PO ${s}`;
-export const $ = (n: number) => `$${(n ?? 0).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const $ = (n: number) => cash(n ?? 0);
 export const lengthOf = (o: { days?: number; hours?: number }) => [o.days && o.days > 1 ? `${o.days} days` : '', o.hours ? `${o.hours} h a day` : ''].filter(Boolean).join(', ');
 export interface Sign { name: string; po: string; data: string; option: string; seal: string; agree: boolean }
 /** The option on screen first: the one signed, or the one suggested. */
+const sp = (s: string) => s && ` ${s}`, withIt = (t: Tax) => t.rate ? `with ${t.name}` : t.rate == null ? 'before tax' : '';
 export const firstOption = (q: any): string => q.chosen || (q.options.find((o: any) => o.best) ?? q.options[0])?.id || '';
 const partOf = (q: any, id: string) => q.options.find((o: any) => o.id === id) ?? q;
 
@@ -24,7 +28,7 @@ export function OptionPick({ q, value, onPick }: { q: any; value: string; onPick
     <div className="qo" role="radiogroup" aria-label="Options">
       {q.options.map((o: any, i: number) => <button key={o.id} ref={el => { refs.current[o.id] = el; }} type="button" role="radio" aria-checked={o.id === value} tabIndex={o.id === value ? 0 : -1} disabled={!onPick && o.id !== value} className={o.id === value ? 'on' : ''} onClick={() => onPick?.(o.id)} onKeyDown={e => move(e, i)}>
         <span className="qo-top"><b>{o.name}</b>{q.chosen === o.id ? <i>Signed</i> : o.best && !q.chosen && <i>Suggested</i>}</span>
-        <span className="qo-price">{$(o.total)}</span><span className="tiny mute">with GST{lengthOf(o) && ` · ${lengthOf(o)}`}</span>
+        <span className="qo-price">{$(o.total)}</span><span className="tiny mute">{[withIt(q.tax), lengthOf(o)].filter(Boolean).join(' · ')}</span>
         {o.blurb && <span className="qo-blurb">{o.blurb}</span>}
       </button>)}
     </div>
@@ -32,7 +36,7 @@ export function OptionPick({ q, value, onPick }: { q: any; value: string; onPick
 }
 export function Priced({ q, option }: { q: any; option: string }) {
   const p = partOf(q, option);
-  return <div className="sign-sum" aria-live="polite">{p.lines.map((l: any, i: number) => <div key={`${option}-${i}`}><span>{l.label}</span><span className="mute">{l.qty} {l.uom} × {$(l.rate)}</span><b>{$(l.amount)}</b></div>)}<div><span>GST 5%</span><span /><b>{$(p.gst)}</b></div><div className="grand"><span>Total</span><span /><b>{$(p.total)}</b></div></div>;
+  return <div className="sign-sum" aria-live="polite">{p.lines.map((l: any, i: number) => <div key={`${option}-${i}`}><span>{l.label}</span><span className="mute">{l.qty} {l.uom} × {$(l.rate)}</span><b>{$(l.amount)}</b></div>)}<TaxRow tax={q.tax} gap amount={$(p.gst)} /><div className="grand"><span>Total</span><span /><b>{$(p.total)}</b></div><NotIn tax={q.tax} /></div>;
 }
 
 /** Name, PO, a tick and the button. The typed name is the signature; drawing one is there for whoever wants it. */
@@ -51,7 +55,7 @@ export function SignForm({ q, company, option, busy, start = '', onSign, onDecli
       <label className="field"><span className="flabel">PO number (optional)</span><input className="input" value={po} onChange={e => setPo(e.target.value)} /></label></div>
     {draw ? <SignaturePad onChange={setData} /> : <button type="button" className="qo-link" style={{ alignSelf: 'start' }} onClick={() => setDraw(true)}>Draw a signature too</button>}
     {q.deposit_pct > 0 && <p className="small" style={{ margin: 0 }}>{company} asks for a {q.deposit_pct}% deposit, {$(dep)}. They'll send an invoice for it after you sign, and it comes off the final invoice.</p>}
-    <label className="qo-agree"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} /><span>I accept {p.name ? <>the <b>{p.name}</b> option on </> : ''}this quote for {q.customer}: <b>{$(p.total)}</b> including GST. My typed name is my signature.</span></label>
+    <label className="qo-agree"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} /><span>I accept {p.name ? <>the <b>{p.name}</b> option on </> : ''}this quote for {q.customer}: <b>{$(p.total)}</b>{sp(includingTax(q.tax))}. My typed name is my signature.</span></label>
     <div className="row wrap">{onDecline && <button type="button" className="btn ghost" onClick={() => setNo(true)}>Decline</button>}<span className="sp" /><button className="btn primary" disabled={busy || !name.trim() || !agree}>{busy ? 'Signing…' : `Sign ${p.name ? `${p.name}, ` : ''}${$(p.total)}`}</button></div>
   </form>;
 }
@@ -62,7 +66,7 @@ export function Signed({ q, company }: { q: any; company: string }) {
   const o = q.options.find((x: any) => x.id === q.chosen);
   return <div className="sheet qo-signed"><div className="sheet-b stack" style={{ gap: 8 }}>
     <b style={{ fontSize: 16 }}>Signed by {q.accepted_name}</b>
-    <div className="small">{o ? <>The {o.name} option, </> : ''}{$(q.total)} including GST. {when(q.accepted_at)}{q.po ? ` · ${poText(q.po)}` : ''}</div>
+    <div className="small">{o ? <>The {o.name} option, </> : ''}{$(q.total)}{sp(includingTax(q.tax))}. {when(q.accepted_at)}{q.po ? ` · ${poText(q.po)}` : ''}</div>
     {q.signature && <img src={q.signature} alt={`Signature of ${q.accepted_name}`} style={{ maxWidth: 240, maxHeight: 90, background: '#fff', borderRadius: 6 }} />}
     <div className="small">{company} has been told and will be in touch to confirm the day{q.deposit_pct > 0 ? ` and send the ${q.deposit_pct}% deposit invoice` : ''}.</div>
     <div className="row wrap noprint" style={{ gap: 10 }}><button className="btn ghost sm" onClick={() => print()}>Print or save a copy</button><span className="tiny mute">This link stays open as your copy.</span></div>
@@ -91,7 +95,7 @@ function useLook(url: string, on: boolean, option: string) {
 export function QuoteAccept({ token }: { token: string }) {
   const base = `/api/quote/${encodeURIComponent(token)}`;
   const [d, setD] = useState<any>(null), [err, setErr] = useState(''), [option, setOption] = useState(''), [busy, setBusy] = useState(false), [no, setNo] = useState(false), [fresh, setFresh] = useState(false);
-  const load = () => fetch(base).then(async r => { const j: any = await r.json(); if (!r.ok) throw new Error(j.error); setD(j); setOption(o => j.quote.options.some((x: any) => x.id === o) && !j.quote.chosen ? o : firstOption(j.quote)); });
+  const load = () => fetch(base).then(async r => { const j: any = await r.json(); if (!r.ok) throw new Error(j.error); setMoney(j.currency); setD(j); setOption(o => j.quote.options.some((x: any) => x.id === o) && !j.quote.chosen ? o : firstOption(j.quote)); });
   useEffect(() => { load().catch(e => setErr(e.message)); }, []);
   useLook(`${base}/look`, d?.quote.status === 'sent' && !no, option);
   async function answer(body: any) {

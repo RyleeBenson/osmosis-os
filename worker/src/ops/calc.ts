@@ -1,5 +1,4 @@
-// Calculators (Mac app review finding 12c; accepted without a Service Road review since 2026-12-16, Rylee: "we shouldn't
-// ever have to review a calculator request"). The owner describes a calculator in plain words, the AI drafts it as inputs
+// Calculators. The owner describes a calculator in plain words, the AI drafts it as inputs
 // and formulas, the server checks it by itself, and the owner tries it and adds it. Nobody at Service Road is asked. A
 // calculator is a description (see calcEval.ts), so it cannot read company data: prices it needs are copied in when drafted. Every one a company makes is shown as
 // Experimental and says Service Road has not checked it. Rows live in the control database, one company each.
@@ -13,8 +12,8 @@ import { holdBuild } from './seats';
 import { isGuest } from '../guest';
 import { paced } from '../limits';
 import { checkSpec, runCalc, type CalcSpec } from './calcEval';
-import { sampleKind } from './sample-service';
 import { localToday } from './sample';
+import { companyTax } from './companytax';
 import { PRODUCT } from '../brand.ts';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
@@ -37,16 +36,6 @@ export function autoCheck(raw: unknown): CalcSpec {
 
 /** Two sample calculators for the demo company, already checked, so the screen is never empty. Plain arithmetic only. */
 const SAMPLES: { id: string; title: string; description: string; spec: CalcSpec }[] = [
-  { id: 'tank', title: 'Tank volume from a strap', description: 'Fluid in an upright round tank from its diameter and the fluid height, and how many truck loads that is.',
-    spec: { inputs: [{ key: 'diameter', label: 'Tank diameter', unit: 'm', kind: 'number', default: 3.66, min: 0.5, max: 30 }, { key: 'height', label: 'Fluid height', unit: 'm', kind: 'number', default: 2.4, min: 0, max: 20 }, { key: 'truck', label: 'Truck tank size', unit: 'm³', kind: 'choice', default: 13, options: [{ label: 'Vac truck, 13 m³', value: 13 }, { label: 'Tri-axle, 16 m³', value: 16 }, { label: 'Semi vac, 30 m³', value: 30 }] }],
-      outputs: [{ key: 'volume', label: 'Fluid volume', unit: 'm³', formula: 'pi * (diameter / 2) ^ 2 * height', decimals: 1 }, { label: 'Fluid volume', unit: 'bbl', formula: 'volume * 6.2898', decimals: 0 }, { label: 'Truck loads, rounded up', unit: '', formula: 'ceil(volume / truck)', decimals: 0 }],
-      notes: 'For an upright round tank with a flat bottom. 1 m³ is 6.2898 barrels. Loads are rounded up to whole loads.' } },
-  { id: 'tally', title: 'Pipe tally', description: 'Total length of a string from the joint count and the average joint length, and how far short or over it is.',
-    spec: { inputs: [{ key: 'joints', label: 'Joints', unit: 'jts', kind: 'number', default: 120, min: 0, max: 2000 }, { key: 'avg', label: 'Average joint length', unit: 'm', kind: 'number', default: 9.6, min: 1, max: 15 }, { key: 'target', label: 'Depth needed', unit: 'm', kind: 'number', default: 1150, min: 0, max: 10000 }],
-      outputs: [{ key: 'total', label: 'String length', unit: 'm', formula: 'joints * avg', decimals: 1 }, { label: 'Over (or short if negative)', unit: 'm', formula: 'total - target', decimals: 1 }, { label: 'Joints needed for the depth', unit: 'jts', formula: 'ceil(target / avg)', decimals: 0 }],
-      notes: 'Uses the average joint length. Tally each joint when the exact length matters.' } },
-];
-const SVC_SAMPLES: typeof SAMPLES = [
   { id: 'tolerance', title: 'Scale reading within tolerance', description: 'How far a scale reads off a test weight, as a percent, and whether it passes the tolerance you give.',
     spec: { inputs: [{ key: 'test', label: 'Test weight on the scale', unit: 'kg', kind: 'number', default: 10000, min: 1, max: 100000 }, { key: 'shown', label: 'Scale shows', unit: 'kg', kind: 'number', default: 10020, min: 0, max: 100000 }, { key: 'tol', label: 'Tolerance', unit: '%', kind: 'choice', default: 0.1, options: [{ label: '0.1% (trade)', value: 0.1 }, { label: '0.25%', value: 0.25 }, { label: '0.5% (process)', value: 0.5 }] }],
       outputs: [{ key: 'off', label: 'Off by', unit: 'kg', formula: 'shown - test', decimals: 1 }, { key: 'pct', label: 'Off by', unit: '%', formula: 'abs(off) / test * 100', decimals: 3 }, { label: 'Room left before it fails', unit: '%', formula: 'tol - pct', decimals: 3 }],
@@ -59,7 +48,7 @@ const SVC_SAMPLES: typeof SAMPLES = [
 async function seedSampleCalculators(env: Env, t: Tenant) {
   if (await env.DB.prepare('SELECT 1 FROM calculators WHERE company_id=? AND sample=1 LIMIT 1').bind(t.company.id).first()) return;
   const now = nowIso();
-  await env.DB.batch((sampleKind(t.settings) === 'service' ? SVC_SAMPLES : SAMPLES).map(s => env.DB.prepare(`INSERT OR IGNORE INTO calculators (id,company_id,title,description,request,spec,status,review_note,requested_by,requested_by_id,reviewed_by,reviewed_at,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,'approved','','Sample','','Service Road',?,1,?,?)`)
+  await env.DB.batch((SAMPLES).map(s => env.DB.prepare(`INSERT OR IGNORE INTO calculators (id,company_id,title,description,request,spec,status,review_note,requested_by,requested_by_id,reviewed_by,reviewed_at,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,'approved','','Sample','','',?,1,?,?)`)
     .bind(`calc-${t.company.id}-${s.id}`.slice(0, 60), t.company.id, s.title, s.description, 'Sample calculator', JSON.stringify(checkSpec(s.spec)), now, now, now)));
 }
 
@@ -104,12 +93,12 @@ calc.post('/draft', async c => {
   if (request.length < 12) throw fail('Describe what it should work out, with the rule and the numbers.');
   await paced(c.env, `calc:draft:${u.id}`, 200, 'calculators drafted by one person');
   const held = await holdBuild(c, (b as any).model);   // counted with the month's builds
-  const meter = newMeter();
+  const meter = newMeter(), tax = await companyTax(t);
   const system = `You draft small calculators for ${companyContext(t.company.name, t.settings)}. A calculator is a list of inputs and a list of results, each result a formula over the inputs.
 Formulas may use: numbers, the input keys, + - * / ^, brackets, comparisons (< > <= >= == !=), and min, max, abs, sqrt, ceil, floor, round(x, places), if(test, then, else), and pi. A result with a key can be used by later results. Nothing else exists: no text, no lookups, no company data, no dates.
 Rules:
 - Use ONLY the rule and the numbers the owner wrote, the prices on file given with the request, plus standard unit conversions and plain geometry. Never invent an engineering constant, a rating, a chart value or a safety factor.
-- Build it whenever you can. A number the owner did not give (a price, a rate, a percent, a size, a distance) is an input the person types in, not a reason to stop. Everyday arithmetic everyone agrees on (cost plus markup, hours times rate, GST at 5%, distance over speed) needs no rule from the owner. When the ask leaves an ordinary choice open (rounding, units, the order of things), pick the usual one and say so in notes.
+- Build it whenever you can. A number the owner did not give (a price, a rate, a percent, a size, a distance) is an input the person types in, not a reason to stop. Everyday arithmetic everyone agrees on (cost plus markup, hours times rate, ${tax.rate ? `${tax.name} at ${tax.rate}%` : 'a tax at a given rate'}, distance over speed) needs no rule from the owner. When the ask leaves an ordinary choice open (rounding, units, the order of things), pick the usual one and say so in notes.
 - Only when the result rests on a rule, rating, chart or safety limit the owner did not give, and it can't be typed in as a number, build nothing: return empty inputs and outputs, and ask for exactly that in questions, at most 3, each one short and answerable in a sentence.
 - A small fixed table can be a choice input (each choice carries its number) or nested if(). To pick an item that has several prices, number the choices 1, 2, 3 and look each price up with nested if() on that number.
 - When the owner points at their own prices, rates or rental list, use the ones on file, exactly as they are, and never ask for them. Take only the ones the request is about. Say in notes that they were copied from the company's records on ${localToday(t.company.timezone)}, so a later price change needs a new calculator.
@@ -178,7 +167,7 @@ calc.patch('/:id', async c => {
 });
 calc.delete('/:id', async c => {
   const t = need(c, 'admin');
-  // Edits keep history (Rylee, 2026-12-07): calculators live in the control database; the copy goes to this company's history.
+  // Edits keep history: calculators live in the control database; the copy goes to this company's history.
   const row = await c.env.DB.prepare('SELECT * FROM calculators WHERE id=? AND company_id=?').bind(c.req.param('id'), t.company.id).first<any>();
   if (row) await keepCopy(t.db, 'calculators', row, 'remove', t.actor, 'Removed');
   const r = await c.env.DB.prepare('DELETE FROM calculators WHERE id=? AND company_id=?').bind(c.req.param('id'), t.company.id).run();

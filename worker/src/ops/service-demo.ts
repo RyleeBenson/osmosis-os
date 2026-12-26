@@ -1,7 +1,8 @@
-// The public demo company since 2026-12-18 (Rylee: nothing oilfield on public surfaces, the demo included): the made-up
-// Fairmeasure Instruments, an instrument calibration, repair, sales and rental company in Edmonton and Calgary.
-// demo.serviceroad.ca/try opens it (settings.guestDemo; demo.ts guestCompany). Northbound stays as it is, off /try.
+// The public demo company: the made-up Fairmeasure Instruments, an instrument calibration, repair, sales and rental company with two shops.
+// /try opens it (settings.guestDemo; demo.ts guestCompany).
 // Run once on the server: `node dist/jobs.mjs service-demo` (SERVICE_DEMO_RELOAD=1 reloads its sample).
+import { ZONE_DEFAULT } from '../zones';
+import { moneyIs } from './currency-scope';
 import type { Env } from '../env';
 import { companyDb } from '../db/companies';
 import { DEFAULT_SETTINGS, type Tenant } from './tenant';
@@ -14,16 +15,16 @@ export const SERVICE_DEMO_OWNER = 'demo-fm-owner';
 const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 
 const PROFILE = {
-  about: `${SVC_NAME} calibrates, repairs, sells and rents scales and measuring instruments for plants, labs, farms and municipalities, from shops in Edmonton and Calgary.`,
+  about: `${SVC_NAME} calibrates, repairs, sells and rents scales and measuring instruments for plants, labs, farms and municipalities, from shops in Hamilton and Ottawa.`,
   services: 'On-site calibration in service vans, truck scale testing with boom trucks and certified test weights, lab calibration, load cell and gauge repair, instrument sales and rentals.',
-  areas: 'Edmonton shop and lab (Edmonton, Leduc, Camrose, Vegreville, Boyle); Calgary shop (Calgary, Airdrie).',
+  areas: 'Hamilton shop and lab (Hamilton, Burlington, Brantford, Woodstock, Thorold); Ottawa shop (Ottawa, Kanata).',
   terms: 'Cert = calibration certificate. As found / as left = the reading before and after adjustment. Scale truck = boom truck with test weights. Corner test = weights on each corner of a scale deck.',
   customers: 'Willow Creek = Willow Creek Dairy. Larkspur = Larkspur Medical Labs. The landfill = Ridgeview Regional Landfill. The mill = Tamarack Paper Mill.',
   tone: 'Plain and exact. Numbers with units. No hype.',
 };
-const DETAILS = { legalName: `${SVC_NAME} Ltd.`, address: '11820 156 St NW, Edmonton, AB', phone: '780-555-0100', email: 'office@fairmeasure.example', terms: 'Net 30', website: 'fairmeasure.example' };
+const DETAILS = { legalName: `${SVC_NAME} Ltd.`, address: '1180 Nebo Road, Hamilton, ON', phone: '905-555-0100', email: 'office@fairmeasure.example', terms: 'Net 30', website: 'fairmeasure.example' };
 
-/** Makes the company if it isn't there, with Northbound's demo settings as the base, then loads its sample.
+/** Makes the company if it isn't there, with the older demo company's settings as the base, then loads its sample.
  *  Safe to run again: an existing company is left alone unless reload is set. */
 export async function ensureServiceDemo(env: Env, reload = false) {
   if (!env.provisionSchema) throw new Error('Making a company needs the Azure server (Postgres).');
@@ -31,31 +32,32 @@ export async function ensureServiceDemo(env: Env, reload = false) {
   const at = new Date().toISOString();
   let made = false;
   if (!co) {
-    // Northbound's settings carry the demo's switches (AI seats, experimental views, menu, quote signing); its own words do not come over.
+    // The older demo company's settings carry the demo's switches (AI seats, experimental views, menu, quote signing); its own words do not come over.
     const nb = await env.DB.prepare(`SELECT settings FROM companies WHERE id='demo'`).first<any>();
     let base: any = {}; try { base = JSON.parse(nb?.settings || '{}'); } catch { /* none */ }
     for (const k of ['demoAnchor', 'booking', 'profile', 'brand', 'details', 'logo', 'industry', 'guestDemo', 'pay', 'wizard', 'setupHidden']) delete base[k];
     if (base.experimentalViews?.on) base.experimentalViews = { ...base.experimentalViews, by: 'Casey Morin' };
-    const settings = { ...base, presentation: true, guestDemo: true, industry: 'service', menu: { hidden: ['/roads'], order: [] }, profile: PROFILE, details: DETAILS, setupHidden: true, teamLock: true };
+    const settings = { ...base, presentation: true, guestDemo: true, industry: 'service', menu: { hidden: [], order: [] }, profile: PROFILE, details: DETAILS, setupHidden: true };
     const schema = `co_${hex(6)}`;
     await env.provisionSchema(schema);
     await env.DB.batch([
-      env.DB.prepare('INSERT INTO companies (id,name,db_binding,timezone,settings,created_at,slug) VALUES (?,?,?,?,?,?,?)').bind(SERVICE_DEMO_ID, SVC_NAME, `schema:${schema}`, 'America/Edmonton', JSON.stringify(settings), at, 'fairmeasure'),
+      env.DB.prepare('INSERT INTO companies (id,name,db_binding,timezone,settings,created_at,slug) VALUES (?,?,?,?,?,?,?)').bind(SERVICE_DEMO_ID, SVC_NAME, `schema:${schema}`, 'America/Toronto', JSON.stringify(settings), at, 'fairmeasure'),
       env.DB.prepare(`INSERT INTO users (id,email,name,company,phone,role,created_at,is_test) VALUES (?,?,?,?,?,?,?,1) ON CONFLICT (id) DO NOTHING`).bind(SERVICE_DEMO_OWNER, 'owner@fairmeasure.serviceroad.invalid', 'Casey Morin', SVC_NAME, '', 'owner', at),
       env.DB.prepare('INSERT INTO memberships (user_id,company_id,role,created_at) VALUES (?,?,?,?)').bind(SERVICE_DEMO_OWNER, SERVICE_DEMO_ID, 'owner', at),
     ]);
-    co = { id: SERVICE_DEMO_ID, name: SVC_NAME, db_binding: `schema:${schema}`, timezone: 'America/Edmonton', settings: JSON.stringify(settings) };
+    co = { id: SERVICE_DEMO_ID, name: SVC_NAME, db_binding: `schema:${schema}`, timezone: 'America/Toronto', settings: JSON.stringify(settings) };
     made = true;
   }
   if (!made && !reload) return { id: co.id, made: false, loaded: false };
   const db = companyDb(env, co.db_binding);
   if (!db) throw new Error('No database for the demo company.');
   const t = { company: { id: co.id, name: co.name, timezone: co.timezone }, role: 'owner', personId: null, customerId: null, viewing: null, db, settings: { ...DEFAULT_SETTINGS, ...JSON.parse(co.settings) }, actor: 'Casey Morin' } as unknown as Tenant;
+  moneyIs(t.settings);
   const { loadFullSample } = await import('./routes');   // late: routes pulls in the whole app
   const r = await loadFullSample(t, env);
   // The roll starts counting from today.
   const s = JSON.parse((await env.DB.prepare('SELECT settings FROM companies WHERE id=?').bind(co.id).first<any>())?.settings || '{}');
-  await env.DB.prepare('UPDATE companies SET settings=? WHERE id=?').bind(JSON.stringify({ ...s, demoAnchor: localToday(co.timezone || 'America/Edmonton') }), co.id).run();
+  await env.DB.prepare('UPDATE companies SET settings=? WHERE id=?').bind(JSON.stringify({ ...s, demoAnchor: localToday(co.timezone || ZONE_DEFAULT) }), co.id).run();
   const lists = await seedOwnLists(env, co.id);
   return { id: co.id, made, loaded: true, sample: r, lists };
 }
@@ -92,9 +94,9 @@ const LISTS = [
       { label: 'Job wanted', type: 'choice', options: ['Calibration technician', 'Scale technician', 'Apprentice technician', 'Delivery driver'] }, { label: 'Tickets held', type: 'longtext' },
       { label: 'Stage', type: 'choice', options: ['New', 'Called', 'Interview booked', 'Hired', 'Not a fit'] }, { label: 'Notes', type: 'longtext' }],
     records: [
-      { name: 'Riley Desjarlais', phone: '780-555-0142', email: 'riley.d@sample.example', job_wanted: 'Scale technician', tickets_held: 'Boom Truck Operator, First Aid', stage: 'Interview booked', notes: 'Three years on truck scales in Saskatchewan.' },
-      { name: 'Tanner Ouellette', phone: '780-555-0177', email: 'tanner.o@sample.example', job_wanted: 'Apprentice technician', tickets_held: 'First Aid', stage: 'Called' },
-      { name: 'Megan Sandquist', phone: '587-555-0109', email: 'megan.s@sample.example', job_wanted: 'Calibration technician', tickets_held: 'Electrical Safety, WHMIS', stage: 'New' },
+      { name: 'Riley Desjarlais', phone: '905-555-0142', email: 'riley.d@sample.example', job_wanted: 'Scale technician', tickets_held: 'Boom Truck Operator, First Aid', stage: 'Interview booked', notes: 'Three years on truck scales in Saskatchewan.' },
+      { name: 'Tanner Ouellette', phone: '905-555-0177', email: 'tanner.o@sample.example', job_wanted: 'Apprentice technician', tickets_held: 'First Aid', stage: 'Called' },
+      { name: 'Megan Sandquist', phone: '905-555-0109', email: 'megan.s@sample.example', job_wanted: 'Calibration technician', tickets_held: 'Electrical Safety, WHMIS', stage: 'New' },
     ] },
 ];
 async function seedOwnLists(env: Env, companyId: string) {
@@ -102,13 +104,13 @@ async function seedOwnLists(env: Env, companyId: string) {
   const token = hex(32), hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))].map(b => b.toString(16).padStart(2, '0')).join('');
   await env.DB.prepare('INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,?)').bind(hash, SERVICE_DEMO_OWNER, Date.now() + 15 * 60_000).run();
   const call = async (path: string, method = 'GET', json?: unknown) => {
-    const r = await app.fetch(new Request(`https://demo.serviceroad.ca${path}`, { method, headers: { cookie: `sh_session=${token}`, 'x-company': companyId, 'content-type': 'application/json' }, body: json ? JSON.stringify(json) : undefined }), env as any, { waitUntil() {}, passThroughOnException() {} } as any);
+    const r = await app.fetch(new Request(`http://localhost${path}`, { method, headers: { cookie: `sh_session=${token}`, 'x-company': companyId, 'content-type': 'application/json' }, body: json ? JSON.stringify(json) : undefined }), env as any, { waitUntil() {}, passThroughOnException() {} } as any);
     const b: any = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${b.error ?? ''}`);
     return b;
   };
   const done: string[] = [];
-  const today = localToday('America/Edmonton');
+  const today = localToday('America/Toronto');
   try {
     const have = (await call('/api/ops/custom')).categories as any[];
     const made: Record<string, { id: string; slug: string }> = {};

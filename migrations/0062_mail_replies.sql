@@ -1,4 +1,4 @@
--- Optional email replies (Rylee, 2026-12-15): a person answers an email from the Inbox and presses Send. Off unless the
+-- Optional email replies: a person answers an email from the Inbox and presses Send. Off unless the
 -- owner turns it on for that mailbox (0063). Company tables: apply with scripts/pg-migrate-all.sh on the main database
 -- and scripts/pg-migrate.sh on the demo one, before the deploy. Older images ignore these columns and the table.
 -- What a reply needs to land in the right conversation. Empty on mail that came in before replies were turned on.

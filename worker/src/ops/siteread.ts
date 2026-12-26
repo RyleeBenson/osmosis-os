@@ -14,7 +14,7 @@ import dns from 'node:dns';
 import net from 'node:net';
 import { gunzipSync, inflateSync, brotliDecompressSync } from 'node:zlib';
 
-export const AGENT = 'ServiceRoadOps-Setup/1.0 (+https://serviceroad.ca)';
+export const AGENT = 'OSMOSIS-Setup/1.0 (+https://github.com/RyleeBenson/osmosis-os)';
 const ROBOT = 'serviceroadops-setup';
 // 80 pages: a rental or product catalogue has a page per item. The time limit is what really stops a read, so one request never runs past the server's own.
 export const LIMITS = { pages: 80, pdfs: 4, page: 2_000_000, pdf: 6_000_000, image: 220_000, ms: 70_000, one: 12_000, hops: 5, text: 14_000, all: 400_000 };
@@ -241,7 +241,7 @@ const reason = (e: any) => e?.plain ? String(e.message) : e?.code === 'ENOTFOUND
  *  or a long one in between. A single repeated line is content ("per day" under every item, the headings of each price table),
  *  and so is any line with a price or table cells. Adds this page's lines to `seen`. */
 export function unrepeated(page: string[], seen: Set<string>): string[] {
-  const old = page.map(l => seen.has(l.toLowerCase()) && !/[$€£]\s?\d| \| |^\|/.test(l)), out: string[] = [];
+  const old = page.map(l => seen.has(l.toLowerCase()) && !/\p{Sc}\s?\d| \| |^\|/u.test(l)), out: string[] = [];
   for (let i = 0; i < page.length;) {
     let j = i; while (j < page.length && old[j]) j++;
     if (j > i && i > 0 && j < page.length && j - i < 6) out.push(...page.slice(i, j));

@@ -1,4 +1,4 @@
--- Outside tools an owner links to Ask (MCP, Rylee, 2026-12-17: owners connect them themselves). Control plane only (main
+-- Outside tools an owner links to Ask. Control plane only (main
 -- database, public schema), like mail_accounts. Apply with scripts/pg-migrate.sh, not -all. Safe to run again.
 CREATE TABLE IF NOT EXISTS outside_tools (
   id TEXT PRIMARY KEY,

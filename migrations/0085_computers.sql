@@ -1,4 +1,4 @@
--- Ops on a person's own computer (Rylee, 2026-12-20: the owner decides how far, up to everything). worker/src/ops/computer.ts.
+-- Ops on a person's own computer. worker/src/ops/computer.ts.
 -- Control plane only (main database, public schema), like outside_tools. Apply with scripts/pg-migrate.sh, not -all.
 -- Safe to run again.
 

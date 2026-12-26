@@ -1,14 +1,16 @@
 // What a quote offers and what signing one sets off (2026-12-16).
 // Options: a quote can offer two to four ways to do the work (good, better, best). The customer switches between them and
 // signs one. Until then the quote counts as the suggested option; after, as the one signed.
-// After signing: whoever prepared the quote can have Ops make the job, hold the trucks and draft the deposit invoice. That
+// After signing: whoever prepared the quote can have Ops make the job, hold the vehicles and draft the deposit invoice. That
 // choice is theirs, made before the quote goes out, and each part needs the same permission as doing it by hand. Nothing here
-// puts a person on a job or sends an invoice: a hold has no crew and the deposit is a draft.
+// puts a person on a job or sends an invoice: a hold has no staff and the deposit is a draft.
+import { roundRate, roundTo, sym, cur, HOME } from './currency';
 import { sha256 } from '../auth';
 import { can, type Tenant } from './tenant';
 import { localToday } from './sample';
 import { logEvent } from './timeline';
-import { priceList, GST } from './tickets';
+import { priceList } from './tickets';
+import { depositOk, isGst5, taxOf, taxOn, whyNoDeposit, type Tax } from './tax';
 import { addDays } from './finance';
 import { checkNeeds, companyTypes, startType, type UnitNeed } from './unitneeds';
 import { checkBooking } from './rules';
@@ -20,7 +22,7 @@ const nowIso = () => new Date().toISOString();
 const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 const str = typed;
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
-export const money = (n: number) => Math.round(n * 100) / 100;
+export const money = (n: number) => roundTo(n);
 const within = (v: unknown, lo: number, hi: number, d: number) => Math.min(hi, Math.max(lo, num(v) || d));
 export const hoursOf = (v: unknown) => within(v, 1, 24, 8);
 export const daysOf = (v: unknown) => Math.floor(within(v, 1, 60, 1));
@@ -36,8 +38,8 @@ export const cleanLines = (lines: unknown): Line[] => (Array.isArray(lines) ? li
   return { price_item_id: l?.price_item_id ?? null, code: str(l?.code, 30), label: str(l?.label, 120) || 'Item', kind: str(l?.kind, 20) || 'equipment', uom: str(l?.uom, 10) || 'hr', qty, rate, book_rate: l?.book_rate == null ? null : num(l.book_rate), amount: money(qty * rate) };
 });
 const dayName = (d: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(`${d}T12:00:00Z`));
-/** The total is always the subtotal and the GST as they print, so a page never adds up a cent out. */
-export const totalsOf = (lines: { qty: number; rate: number }[]) => { const subtotal = money(lines.reduce((n, l) => n + l.qty * l.rate, 0)), gst = money(subtotal * GST); return { subtotal, gst, total: money(subtotal + gst) }; };
+/** The total is always the subtotal and the tax as they print, so a page never adds up a cent out. */
+export const totalsOf = (lines: { qty: number; rate: number }[], tax: Tax) => { const subtotal = money(lines.reduce((n, l) => n + l.qty * l.rate, 0)), gst = taxOn(subtotal, tax); return { subtotal, gst, total: money(subtotal + gst) }; };
 
 /** None, or two to four. Exactly one is suggested. */
 export async function cleanOptions(db: D1Database, raw: unknown, had: QuoteOption[] = []): Promise<QuoteOption[]> {
@@ -73,12 +75,14 @@ export function checkOnSign(t: Tenant, want: OnSign, had: OnSign) {
 export async function sealOf(view: any) {
   const line = (l: any) => [l.label, l.qty, l.uom, l.rate, l.amount];
   const terms = { number: view.number, title: view.title, scope: view.scope, customer: view.customer, site: view.site ?? '', lsd: view.lsd ?? '', start: view.est_date, valid_until: view.valid_until, deposit_pct: view.deposit_pct ?? 0,
-    options: view.options.length ? view.options.map((o: any) => ({ id: o.id, name: o.name, blurb: o.blurb, days: o.days, hours: o.hours, lines: o.lines.map(line), subtotal: o.subtotal, gst: o.gst, total: o.total })) : [{ id: '', lines: view.lines.map(line), subtotal: view.subtotal, gst: view.gst, total: view.total }] };
+    options: view.options.length ? view.options.map((o: any) => ({ id: o.id, name: o.name, blurb: o.blurb, days: o.days, hours: o.hours, lines: o.lines.map(line), subtotal: o.subtotal, gst: o.gst, total: o.total })) : [{ id: '', lines: view.lines.map(line), subtotal: view.subtotal, gst: view.gst, total: view.total }],
+    // Only for other taxes, so every quote signed or opened before owners could set theirs keeps the fingerprint it had.
+    ...(view.tax && !isGst5(view.tax) ? { tax: [view.tax.name, view.tax.rate] } : {}), ...(cur() === HOME ? {} : { currency: cur() }) };
   return { terms, hash: await sha256(JSON.stringify(terms)) };
 }
 
 /** The job from an accepted quote. A prospect becomes a customer, and quoted rates that differ from the price book become that
- *  customer's, so the field tickets price the way the quote did. Asking twice gives the same job. */
+ *  customer's, so the work orders price the way the quote did. Asking twice gives the same job. */
 export async function makeJob(t: Tenant, q: any): Promise<{ job_id: string; number: string; already: boolean; rates: string[] }> {
   const db = t.db, today = localToday(t.company.timezone), jid = `j-${crypto.randomUUID().slice(0, 8)}`;
   // Claimed first, so two people pressing at once can't make two jobs.
@@ -109,7 +113,7 @@ export async function makeJob(t: Tenant, q: any): Promise<{ job_id: string; numb
       if (cur && Math.abs(cur.rate - l.rate) < 0.005) continue;
       st.push(db.prepare(`DELETE FROM price_items WHERE customer_id=? AND code=?`).bind(customer, l.code));
       st.push(db.prepare('INSERT INTO price_items (id,customer_id,code,label,kind,unit_type,uom,rate,active,sample,created_at) VALUES (?,?,?,?,?,?,?,?,1,0,?)').bind(nid('pi'), customer, l.code, `${l.label} (quote ${q.number})`, l.kind, cur?.unit_type ?? '', l.uom, l.rate, nowIso()));
-      changed.push(`${l.code} $${l.rate}`);
+      changed.push(`${l.code} ${sym()}${l.rate}`);
     }
     if (st.length) await db.batch(st);
     const needs = await checkNeeds(db, q.needs.length ? q.needs : [{ type: startType(await companyTypes(db)), qty: 1 }], 10, q.needs), dated = q.est_date && q.est_date >= today;
@@ -129,7 +133,7 @@ export async function makeJob(t: Tenant, q: any): Promise<{ job_id: string; numb
   } catch (e) { await db.prepare('UPDATE quotes SET job_id=NULL WHERE id=? AND job_id=?').bind(q.id, jid).run(); throw e; }
 }
 
-/** Puts the units the customer signed for on the board for those days, with no crew. Only units that are free and fit to go: the
+/** Puts the units the customer signed for on the board for those days, with no staff. Only units that are free and fit to go: the
  *  same rules as booking by hand. What can't be held is said, not forced. */
 export async function holdUnits(t: Tenant, q: any, jobId: string): Promise<{ ok: boolean; text: string }> {
   const db = t.db, today = localToday(t.company.timezone);
@@ -152,21 +156,22 @@ export async function holdUnits(t: Tenant, q: any, jobId: string): Promise<{ ok:
     const take = free.sort((a, b) => a.warns - b.warns).slice(0, need.qty);
     for (const u of take) {
       held.push(u.unit_no); links.push(['unit', u.id]);
-      for (let n = 0; n < q.days; n++) st.push(db.prepare(`INSERT INTO bookings (id,unit_id,job_id,kind,start_at,end_at,note,created_by,created_at) VALUES (?,?,?,'job',?,?,?,?,?)`).bind(nid('bk'), u.id, jobId, start(n), end(n), `Held when quote ${q.number} was signed. Check the day and add the crew.`, t.actor, nowIso()));
+      for (let n = 0; n < q.days; n++) st.push(db.prepare(`INSERT INTO bookings (id,unit_id,job_id,kind,start_at,end_at,note,created_by,created_at) VALUES (?,?,?,'job',?,?,?,?,?)`).bind(nid('bk'), u.id, jobId, start(n), end(n), `Held when quote ${q.number} was signed. Check the day and add the team.`, t.actor, nowIso()));
     }
     if (take.length < need.qty) short.push(`${need.qty - take.length}× ${label}`);
   }
   if (st.length) await db.batch(st);
-  // The job stays "requested": a unit is held, but nobody here has confirmed the day or put a crew on it.
+  // The job stays "requested": a unit is held, but nobody here has confirmed the day or put a team on it.
   const when = q.days > 1 ? `${dayName(q.est_date)} to ${dayName(addDays(q.est_date, q.days - 1))}` : dayName(q.est_date);
-  if (held.length) await logEvent(db, { kind: 'booked', actor: t.actor, title: `${held.join(', ')} held on ${job.number}, no crew yet`, body: `${when} · quote ${q.number} signed`, links: [...links, ['job', jobId], ['customer', job.customer_id]] });
+  if (held.length) await logEvent(db, { kind: 'booked', actor: t.actor, title: `${held.join(', ')} held on ${job.number}, no staff yet`, body: `${when} · quote ${q.number} signed`, links: [...links, ['job', jobId], ['customer', job.customer_id]] });
   const none = short.length ? `Not held: ${short.join(', ')}, nothing free ${when}.` : '';
-  return held.length ? { ok: !short.length, text: [`${held.join(', ')} held ${when}. No crew yet: dispatch picks the people.`, none].filter(Boolean).join(' ') } : { ok: false, text: none || `${job.number} doesn't ask for any units.` };
+  return held.length ? { ok: !short.length, text: [`${held.join(', ')} held ${when}. No staff yet: the office picks the people.`, none].filter(Boolean).join(' ') } : { ok: false, text: none || `${job.number} doesn't ask for any units.` };
 }
 
 export async function deposit(t: Tenant, q: any, pct: number) {
   if (!q.customer_id) throw new Error('This is still a prospect. Make the job first: that adds the customer to invoice.');
-  return draftDeposit(t, q, pct, q.subtotal);
+  const tax = taxOf(q); if (!depositOk(tax)) throw new Error(whyNoDeposit(tax));
+  return draftDeposit(t, q, pct, q.subtotal, tax);
 }
 
 /** Runs what the quote asked for, one part at a time. A part that fails never undoes the signature: it is written down with the reason. */
@@ -199,10 +204,10 @@ async function costBasis(t: Tenant) {
   const wages = [...rates].filter(([id]) => people.has(id)).map(([, r]) => hourlyCost(r, pay)).filter((x): x is number => !!x), wage = wages.length ? wages.reduce((a, b) => a + b, 0) / wages.length : 0, burden = num((t.settings as any).labourBurden);
   return { types, units, wage, burden, people: wages.length };
 }
-/** What a unit and its crew cost us, for Ask: the figures costOf works from. */
+/** What a unit and its staff cost us, for Ask: the figures costOf works from. */
 export async function costList(t: Tenant) {
   const { types, units, wage, burden, people } = await costBasis(t);
-  return { average_wage_per_hour: wage ? money(wage) : null, people_with_pay: people, burden_percent: burden, not_counted: 'fuel, materials, disposal', units: [...types.values()].map(x => ({ type: x.label, crew: x.powered ? Number(x.crew_size) || 1 : 0, unit_cost_per_day: units.has(x.code) ? money(units.get(x.code)!) : null })) };
+  return { average_wage_per_hour: wage ? roundRate(wage) : null, people_with_pay: people, burden_percent: burden, not_counted: 'fuel, materials, disposal', units: [...types.values()].map(x => ({ type: x.label, crew: x.powered ? Number(x.crew_size) || 1 : 0, unit_cost_per_day: units.has(x.code) ? money(units.get(x.code)!) : null })) };
 }
 export async function costOf(t: Tenant, picks: { id: string; needs: UnitNeed[]; hours: number; days: number; subtotal: number }[]) {
   const { types, units, wage, burden } = await costBasis(t);

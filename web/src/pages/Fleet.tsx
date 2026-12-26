@@ -1,11 +1,12 @@
 // Fleet: a week of availability at a glance, the unit list, and each unit's page.
+import { cash0, sym } from '../../../worker/src/ops/currency';
 import { EditedMark } from '../history';
 import { placeTo } from '../place';
 import { useEffect, useState } from 'react';
 import { Pretrip } from '../pretrip';
 import { api, fmtInt } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, addDays, dayLabel, typeLabel, plural, daysFrom, hm, UNIT_STATUS, isCrew } from '../ops';
+import { useMeta, can, addDays, dayLabel, plural, daysFrom, hm, UNIT_STATUS, isCrew, vw, cap } from '../ops';
 import { Timeline, KV, Expiry, SampleTag } from '../entity';
 import { Comments } from './Team';
 import { PhotoButton, Documents, Avatar } from '../docs';
@@ -79,7 +80,7 @@ export default function Fleet() {
           <button className={`fchip ${!type ? 'on' : ''}`} onClick={() => setType('')}>All types</button>
           {types.filter(t => present.has(t.code)).map(t => <button key={t.code} className={`fchip ${type === t.code ? 'on' : ''}`} onClick={() => setType(type === t.code ? '' : t.code)}>{t.label}</button>)}
           <span className="sp" />
-          {meta.yards.length > 1 && <select className="select sm" style={{ width: 'auto' }} value={yard} onChange={e => setYard(e.target.value)}><option value="">All yards</option>{meta.yards.map(y => <option key={y.id} value={y.id}>{y.name}</option>)}</select>}
+          {meta.yards.length > 1 && <select className="select sm" style={{ width: 'auto' }} value={yard} onChange={e => setYard(e.target.value)}><option value="">All locations</option>{meta.yards.map(y => <option key={y.id} value={y.id}>{y.name}</option>)}</select>}
           <select className="select sm" style={{ width: 'auto' }} value={freeOn} onChange={e => setFreeOn(e.target.value)}><option value="">Any availability</option>{(a?.dates ?? []).map(d => <option key={d} value={d}>Free on {dayLabel(d, { weekday: 'short', day: 'numeric' })}</option>)}</select>
         </div>
         <div className="wk">
@@ -111,7 +112,7 @@ export default function Fleet() {
         <div className="sheet scroll-x">
           {!list ? <Skeleton rows={10} /> : (
             <table className="log">
-              <thead><tr><th>Unit</th><th>Type</th><th>Make / model</th><th>Yard</th><th>Status</th><th>CVIP</th><th>Next service</th><th className="n">Odometer</th></tr></thead>
+              <thead><tr><th>Unit</th><th>Type</th><th>Make / model</th><th>Location</th><th>Status</th><th>inspection</th><th>Next service</th><th className="n">Odometer</th></tr></thead>
               <tbody>{list.map(u => (
                 <tr key={u.id} className="click" onClick={() => go(`/fleet/${u.id}`)}>
                   <td><div className="name-av"><Avatar fileId={u.photo_file_id} name={u.unit_no} thing size={32} /><NameLink to={`/fleet/${u.id}`}><b className="mono">{u.unit_no}</b></NameLink></div></td><td>{u.type_label ?? u.type}</td><td>{u.make} {u.model} <span className="mute">{u.year}</span></td><td>{u.yard?.replace(/ yard$/, '') ?? '—'}</td>
@@ -158,7 +159,7 @@ export function UnitPage({ id }: { id: string }) {
   const st = UNIT_STATUS[u.status] ?? { label: u.status, tone: '' };
   const serviceDays = u.service_due_date ? daysFrom(meta.today, u.service_due_date) : null;
   const write = can(meta, 'fleet.write'), book = can(meta, 'book');
-  // Jobs still booked on a truck that is down: each needs a replacement (the board flags them too).
+  // Jobs still booked on a vehicle that is down: each needs a replacement (the board flags them too).
   const stranded = ['pending', 'repair_on_site', 'out_of_service', 'in_shop'].includes(u.status) ? (d.upcoming ?? []).filter((x: any) => x.kind === 'job' && x.number && x.end_at > `${meta.today}T00:00` && !['complete', 'ticketed', 'invoiced', 'cancelled'].includes(x.job_status)) : [];
   async function setStatus(status: string) {
     const note = status === 'active' ? '' : prompt(status === 'in_shop' ? 'What is it in for? (shown on the board)' : 'Why is it out of service?') ?? null;
@@ -195,9 +196,9 @@ export function UnitPage({ id }: { id: string }) {
           <div style={{ flex: 1, minWidth: 0 }}>
           <div className="crumb"><Link to="/fleet">Fleet</Link> / {u.type_label}</div>
           <div className="row wrap"><h1 className="mono" style={{ fontFamily: 'var(--serif)' }}>{u.unit_no}</h1><EditedMark tbl="units" id={u.id} bump={u.updated_at ?? String(JSON.stringify(u).length)} current={u} /><span className={`pill ${st.tone}`}>{st.label}</span>{serviceDays != null && serviceDays <= 0 && <span className="pill amber">Service overdue</span>}<SampleTag on={u.sample} /></div>
-          <div className="mute" style={{ marginTop: 4 }}>{[u.year, u.make, u.model].filter(Boolean).join(' ')}{u.capacity ? ` · ${u.capacity}` : ''} · {u.yard ?? 'no yard'}</div>
+          <div className="mute" style={{ marginTop: 4 }}>{[u.year, u.make, u.model].filter(Boolean).join(' ')}{u.capacity ? ` · ${u.capacity}` : ''} · {u.yard ?? 'no location'}</div>
           {u.status_note && <div className="note" style={{ marginTop: 10, maxWidth: 560 }}>{u.status_note}</div>}
-          {stranded.length > 0 && <div className="cf block" style={{ marginTop: 8, maxWidth: 560 }}><i>!</i><span>Still booked on {stranded.length > 1 ? `${stranded.length} jobs` : 'a job'} that {stranded.length > 1 ? 'need' : 'needs'} a replacement truck: {stranded.slice(0, 6).map((x: any, i: number) => <span key={x.id}>{i > 0 && ' · '}<Link to={`/board?d=${x.start_at.slice(0, 10)}`}><b>{x.number}</b> {dayLabel(x.start_at.slice(0, 10), { weekday: 'short' })} {hm(x.start_at)}</Link></span>)}{stranded.length > 6 ? ` · and ${stranded.length - 6} more` : ''}</span></div>}
+          {stranded.length > 0 && <div className="cf block" style={{ marginTop: 8, maxWidth: 560 }}><i>!</i><span>Still booked on {stranded.length > 1 ? `${stranded.length} jobs` : 'a job'} that {stranded.length > 1 ? 'need' : 'needs'} a replacement vehicle: {stranded.slice(0, 6).map((x: any, i: number) => <span key={x.id}>{i > 0 && ' · '}<Link to={`/board?d=${x.start_at.slice(0, 10)}`}><b>{x.number}</b> {dayLabel(x.start_at.slice(0, 10), { weekday: 'short' })} {hm(x.start_at)}</Link></span>)}{stranded.length > 6 ? ` · and ${stranded.length - 6} more` : ''}</span></div>}
           </div>
         </div>
         <div className="row wrap noprint">
@@ -222,7 +223,7 @@ export function UnitPage({ id }: { id: string }) {
               <table className="log"><tbody>{d.upcoming.map((b: any) => (
                 <tr key={b.id} className={b.job_id ? 'click' : ''} onClick={() => b.job_id && go(`/jobs/${b.job_id}`)}>
                   <td style={{ width: 150 }}><b>{dayLabel(b.start_at.slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' })}</b><div className="tiny mute">{hm(b.start_at)}–{hm(b.end_at)}</div></td>
-                  <td>{b.kind === 'job' ? <>{b.number} · {b.customer}<div className="tiny mute">{b.title}{b.crew ? ` · ${b.crew}` : ' · no crew yet'}</div></> : <><span className="pill amber">{b.kind === 'maintenance' ? 'Shop' : 'Reserved'}</span> {b.note}</>}</td>
+                  <td>{b.kind === 'job' ? <>{b.number} · {b.customer}<div className="tiny mute">{b.title}{b.crew ? ` · ${b.crew}` : ' · no staff yet'}</div></> : <><span className="pill amber">{b.kind === 'maintenance' ? 'Shop' : 'Reserved'}</span> {b.note}</>}</td>
                 </tr>))}</tbody></table>
             )}
           </div>
@@ -239,15 +240,15 @@ export function UnitPage({ id }: { id: string }) {
           <div className="sheet">
             <div className="sheet-h"><h2>Details</h2></div>
             <KV rows={[
-              ['Type', u.type_label], ['Driver needs', u.powered ? `Class ${u.licence_class}${u.need_air ? ' + air brake' : ''}` : 'Towed / no driver'],
-              ['Tickets', JSON.parse(u.need_tickets || '[]').join(', ') || null], ['Yard', u.yard ? (u.yard_id ? <Link to={placeTo('yard', u.yard_id)}>{u.yard}</Link> : u.yard) : null], ['VIN', u.vin ? <span className="mono">{u.vin}</span> : null], ['Plate', u.plate],
-              ['Registration', <Expiry date={u.reg_expiry} today={meta.today} />], ['CVIP', <Expiry date={u.cvip_expiry} today={meta.today} />],
+              ['Type', u.type_label], ['Driver needs', u.powered ? `${u.licence_class ? `Class ${u.licence_class}` : 'Any licence'}${u.need_air ? ' + air brake' : ''}` : 'Towed / no driver'],
+              [cap(vw().certs), JSON.parse(u.need_tickets || '[]').join(', ') || null], [cap(vw().yard), u.yard ? (u.yard_id ? <Link to={placeTo('yard', u.yard_id)}>{u.yard}</Link> : u.yard) : null], ['VIN', u.vin ? <span className="mono">{u.vin}</span> : null], ['Plate', u.plate],
+              ['Registration', <Expiry date={u.reg_expiry} today={meta.today} />], [cap(vw().inspection), <Expiry date={u.cvip_expiry} today={meta.today} />],
               ['Odometer', u.odometer_km ? `${fmtInt(u.odometer_km)} km` : null], ['Engine hours', u.engine_hours ? fmtInt(u.engine_hours) : null],
               ['Service every', [u.service_interval_days && `${u.service_interval_days} days`, u.service_interval_km && `${fmtInt(u.service_interval_km)} km`, u.service_interval_hours && `${u.service_interval_hours} engine h`].filter(Boolean).join(' or ') || null],
               ['Next by km', u.service_interval_km && u.last_service_km != null && u.odometer_km != null ? <KmLeft left={u.last_service_km + u.service_interval_km - u.odometer_km} unit="km" /> : null],
               ['Next by hours', u.service_interval_hours && u.last_service_hours != null && u.engine_hours != null ? <KmLeft left={u.last_service_hours + u.service_interval_hours - u.engine_hours} unit="h" /> : null],
               ['Last service', u.last_service_date ? `${u.last_service_date}${u.last_service_km ? ` · ${fmtInt(u.last_service_km)} km` : ''}` : null],
-              ['Day rate', u.day_rate ? `$${fmtInt(u.day_rate)}` : null], ['Location', <span className="mute">Last job site · telematics not connected</span>],
+              ['Day rate', u.day_rate ? cash0(u.day_rate) : null], ['Location', <span className="mute">Last job site · telematics not connected</span>],
             ]} />
           </div>
         </div>
@@ -279,13 +280,13 @@ export function UnitForm({ unit, onClose, onSaved }: { unit?: any; onClose: () =
           <div className="field"><label htmlFor="uf-type">Type</label><select id="uf-type" className="select" value={f.type} onChange={set('type')}>{!meta?.types.length && <option value="">Add a unit type in Settings first</option>}{meta?.types.map(t => <option key={t.code} value={t.code}>{t.label}</option>)}</select></div></div>
         <div className="two">{F('make', 'Make')}{F('model', 'Model')}</div>
         <div className="two">{F('year', 'Year', 'number')}
-          <div className="field"><label htmlFor="uf-yard">Yard</label><select id="uf-yard" className="select" value={f.yard_id ?? ''} onChange={set('yard_id')}><option value="">—</option>{meta?.yards.map(y => <option key={y.id} value={y.id}>{y.name}</option>)}</select></div></div>
+          <div className="field"><label htmlFor="uf-yard">Location</label><select id="uf-yard" className="select" value={f.yard_id ?? ''} onChange={set('yard_id')}><option value="">—</option>{meta?.yards.map(y => <option key={y.id} value={y.id}>{y.name}</option>)}</select></div></div>
         <div className="two">{F('vin', 'VIN')}{F('plate', 'Plate')}</div>
-        <div className="two">{F('reg_expiry', 'Registration expiry', 'date')}{F('cvip_expiry', 'CVIP expiry', 'date')}</div>
+        <div className="two">{F('reg_expiry', 'Registration expiry', 'date')}{F('cvip_expiry', 'inspection expiry', 'date')}</div>
         <div className="two">{F('odometer_km', 'Odometer (km)', 'number')}{F('engine_hours', 'Engine hours', 'number')}</div>
         <div className="two">{F('service_interval_days', 'Service every (days)', 'number')}{F('service_due_date', 'Next service due', 'date')}</div>
         <div className="two">{F('service_interval_km', 'or every (km)', 'number', '25000')}{F('service_interval_hours', 'or every (engine hours)', 'number', '500')}</div>
-        <div className="two">{F('capacity', 'Capacity', 'text', '16 m³')}{F('day_rate', 'Day rate ($)', 'number')}</div>
+        <div className="two">{F('capacity', 'Capacity', 'text', '16 m³')}{F('day_rate', `Day rate (${sym().trim()})`, 'number')}</div>
         <div className="two">{F('gvw_kg', 'Registered gross weight (kg)', 'number', '26000')}
           <div className="field"><label htmlFor="uf-pretrip">Pre-trip</label><select id="uf-pretrip" className="select" value={f.pretrip ?? ''} onChange={set('pretrip')}><option value="">Same as its type</option><option value="yes">Always needed</option><option value="no">Not needed</option></select></div></div>
       </div>
@@ -304,7 +305,7 @@ function Inspections({ unitId }: { unitId: string }) {
   const { meta } = useMeta(); const canRemove = meta?.role === 'owner' || meta?.role === 'office';
   const load = () => api(`/api/ops/units/${unitId}/inspections`).then(r => setRows(r.inspections)).catch(() => setRows([]));
   useEffect(() => { load(); }, [unitId]);
-  async function del(r: any) { if (!confirm('Remove this inspection? This is for one entered by mistake. A copy and its photos are kept in its history, and the truck\'s status stays as it is.')) return; try { await api(`/api/ops/inspections/${r.id}`, { method: 'DELETE' }); toast('Inspection removed.'); load(); } catch (e: any) { toastErr(e.message); } }
+  async function del(r: any) { if (!confirm('Remove this inspection? This is for one entered by mistake. A copy and its photos are kept in its history, and the vehicle\'s status stays as it is.')) return; try { await api(`/api/ops/inspections/${r.id}`, { method: 'DELETE' }); toast('Inspection removed.'); load(); } catch (e: any) { toastErr(e.message); } }
   const [ed, setEd] = useState<any>(null);
   async function save() { try { await api(`/api/ops/inspections/${ed.id}`, { method: 'PATCH', json: { items: ed.items, notes: ed.notes, odometer_km: ed.odometer_km ?? '' } }); toast('Saved. The earlier version is kept.'); setEd(null); load(); } catch (e: any) { toastErr(e.message); } }
   if (!rows || !rows.length) return null;
@@ -332,7 +333,7 @@ function Inspections({ unitId }: { unitId: string }) {
 }
 
 const ROUTES: [string, string, string][] = [
-  ['on_site', 'Repair on site', 'A mechanic goes out. The truck stays where it is until the fix is signed off.'],
+  ['on_site', 'Repair on site', 'A mechanic goes out. The vehicle stays where it is until the fix is signed off.'],
   ['our_shop', 'Our shop', 'Tow or drive it back. Its jobs go to Find a replacement.'],
   ['outside_shop', 'Outside shop', 'Dealer or specialist. Record the shop, PO and when it is due back.'],
   ['parked', 'Park it out of service', 'Not being worked on yet (waiting on parts or a decision). Can’t be booked.'],
@@ -340,7 +341,7 @@ const ROUTES: [string, string, string][] = [
 ];
 const STATUS_TEXT: Record<string, string> = { active: 'Active', pending: 'Reported broken', repair_on_site: 'Repair on site', in_shop: 'In shop', out_of_service: 'Out of service', retired: 'Retired' };
 
-/** A broken truck: a person picks what happens to it, then signs it back into service after a passed pre-trip. */
+/** A broken vehicle: a person picks what happens to it, then signs it back into service after a passed pre-trip. */
 function RepairPanel({ u, d, write, onDone }: { u: any; d: any; write: boolean; onDone: () => void }) {
   const [route, setRoute] = useState('');
   const [f, setF] = useState<Record<string, string>>({});
@@ -377,7 +378,7 @@ function RepairPanel({ u, d, write, onDone }: { u: any; d: any; write: boolean; 
             {d.cleared ? <div className="cf ok"><i>✓</i><span>Passed {d.cleared.author ? `${d.cleared.author}’s ` : ''}inspection {new Date(d.cleared.at).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.</span></div>
               : <div className="row wrap"><span className="mute">Needs a passed pre-trip after the repair.</span><button className="btn ghost sm" onClick={() => setPretrip(true)}>Run pre-trip</button></div>}
             <textarea className="input" rows={2} placeholder="What was done to fix it" value={f.work_done ?? ''} onChange={set('work_done')} />
-            <div className="row wrap"><input className="input" style={{ flex: 1 }} inputMode="decimal" placeholder="Parts $ (optional)" value={f.parts_cost ?? ''} onChange={set('parts_cost')} /><input className="input" style={{ flex: 1 }} inputMode="decimal" placeholder="Labour $ (optional)" value={f.labour_cost ?? ''} onChange={set('labour_cost')} /></div>
+            <div className="row wrap"><input className="input" style={{ flex: 1 }} inputMode="decimal" placeholder={`Parts ${sym().trim()} (optional)`} value={f.parts_cost ?? ''} onChange={set('parts_cost')} /><input className="input" style={{ flex: 1 }} inputMode="decimal" placeholder={`Labour ${sym().trim()} (optional)`} value={f.labour_cost ?? ''} onChange={set('labour_cost')} /></div>
             <div className="row"><button className="btn sm" disabled={busy || !d.cleared || !(f.work_done ?? '').trim()} onClick={back}>Back in service</button></div>
           </>}
         </>}

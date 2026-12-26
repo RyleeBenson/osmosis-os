@@ -3,12 +3,14 @@
 // below; nothing in a spec is run as code. Data comes from the viewer's own API calls, so a block on something the
 // viewer's role cannot open shows a plain "not open to you" line instead of data. The one write (a row button) asks the
 // person to confirm, then calls the regular record endpoint, which checks again and keeps the earlier version.
+import { price } from '../../worker/src/ops/currency';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from './api';
-import { useMeta, can, isCrew } from './ops';
+import { useMeta, can, coTax } from './ops';
+import { isGst5 } from '../../worker/src/ops/tax';
 import { Link, useRoute, toast, toastErr } from './ui';
 import { Modal } from './pages/Projects';
-import { makeMap, maplibregl, type Base } from './map';
+import { homeView, makeMap, maplibregl, type Base } from './map';
 import { mathOf, sayFormula, workOut } from '../../worker/src/ops/workedout';
 import { checkSpec, withCalcs, daysUntilDate, CORE_SOURCES, coreRows, corePath, placeOf, sourceOpen, DATE_RANGES, RANGE_LABEL, passes, dateWindow, type DateRange, type FilterItem, type Field, type ViewSpec, type ViewElement } from '../../worker/src/ops/viewspec';
 
@@ -19,13 +21,13 @@ type Range = { within?: DateRange; from?: string; to?: string; custom?: boolean 
 type Filters = Record<string, { q: string; picks: Record<string, string>; range?: Range | null }>;
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-const money = (n: number) => n.toLocaleString('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: n % 1 ? 2 : 0 });
+const money = (n: number) => `${n < 0 ? '-' : ''}${price(Math.abs(n))}`;
 const nice = (s: string) => s ? s.replace(/_/g, ' ').replace(/^./, m => m.toUpperCase()) : '';
 
 /** All the fields a source has, with the two every category record carries. */
 function fieldsFor(src: string, sources: Sources): Field[] | null {
   if (sources[src]) return sources[src].fields;
-  if (src.startsWith('core:')) return CORE_SOURCES[src.slice(5)]?.fields ?? null;
+  if (src.startsWith('core:')) { const f = CORE_SOURCES[src.slice(5)]?.fields ?? null, t = coTax(); return f && !isGst5(t) ? f.map(x => x.key === 'gst' ? { ...x, label: t.rate ? t.name : 'Tax' } : x) : f; }
   return null;
 }
 
@@ -323,7 +325,7 @@ export function pinLayers(p: any, rows: Rows, alsoRows: Rows, blocked: (s: strin
     .map((l, i) => { const key = l.src.slice(5), placed = l.rows.filter(r => placeOf(key, r));
       return { ...l, i, placed, missing: l.rows.length - placed.length, name: CORE_SOURCES[key]?.label.replace(/ \(.*\)$/, '') ?? l.src, blocked: blocked(l.src) }; });
 }
-/** Put the pins of each layer on a map. Records at the same spot (jobs at one site, trucks in one yard) share one pin with
+/** Put the pins of each layer on a map. Records at the same spot (jobs at one site, vehicles in one location) share one pin with
  * a count; it lists them. Pins open the record. Returns the markers (to take off later) and the area they cover. */
 export function placePins(m: maplibregl.Map, layers: PinLayer[], go: (to: string) => void, sources: Sources) {
   const markers: maplibregl.Marker[] = [], b = new maplibregl.LngLatBounds();
@@ -360,7 +362,7 @@ function MapBlock({ p, rows, ctx }: { p: any; rows: Rows; ctx: Ctx }) {
   const key = layers.map(l => l.placed.map(r => r.id).join(',')).join('|');
   useEffect(() => {
     if (!el.current) return;
-    if (!map.current) map.current = makeMap(el.current, (p.base as Base) ?? 'satellite');
+    if (!map.current) map.current = makeMap(el.current, (p.base as Base) ?? 'satellite', ...homeView());
     const m = map.current; pins.current.forEach(x => x.remove());
     const { markers, bounds: b } = placePins(m, layers, go, ctx.sources); pins.current = markers;
     const fit = () => { if (!b.isEmpty()) m.fitBounds(b, { padding: 48, maxZoom: 12, duration: 0 }); };
@@ -370,7 +372,7 @@ function MapBlock({ p, rows, ctx }: { p: any; rows: Rows; ctx: Ctx }) {
   const total = layers.reduce((n, l) => n + l.placed.length, 0);
   return <div className="vr-card vr-mapcard">{p.title && <div className="vr-card-h"><b>{p.title}</b></div>}
     <div className="vr-mapwrap"><div ref={el} className="vr-map" role="region" aria-label={`Map: ${layers.map(l => `${l.placed.length} ${l.name.toLowerCase()}`).join(', ')}`} />
-      {!total && <div className="vr-map-empty small">{layers.some(l => l.rows.length) ? 'None of these have a place on the map yet. Add a site with a location, or set the yard.' : 'Nothing matches yet.'}</div>}</div>
+      {!total && <div className="vr-map-empty small">{layers.some(l => l.rows.length) ? 'None of these have a place on the map yet. Add a site with a location, or set the location.' : 'Nothing matches yet.'}</div>}</div>
     <div className="vr-legend tiny">{layers.map(l => <span key={l.i}><i style={{ background: LAYER[l.i] }} />{layerLine(l)}</span>)}</div>
   </div>;
 }

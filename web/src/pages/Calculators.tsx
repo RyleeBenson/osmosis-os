@@ -1,5 +1,5 @@
-// Calculators (Mac app review finding 12c). The owner describes a calculator, the AI drafts it, the owner tries it and
-// adds it; no Service Road review since 2026-12-16. Every one a company makes is marked Experimental. A calculator is
+// Calculators. The owner describes a calculator, the AI drafts it, the owner tries it and
+// adds it. Every one a company makes is marked Experimental. A calculator is
 // inputs and formulas, worked out here on the screen; it never reads company data (worker/src/ops/calc.ts, calcEval.ts).
 import { useEffect, useMemo, useState } from 'react';
 import { AskBox, overLimit } from '../askbox';
@@ -37,7 +37,7 @@ function Run({ k, trying = false }: { k: Pick<Calc, 'id' | 'spec'> & Partial<Cal
         {outOfRange.length > 0 && <div className="tiny calc-warn" role="status">{outOfRange.map(i => `${i.label} is outside ${i.min ?? 'any'} to ${i.max ?? 'any'}${i.unit ? ` ${i.unit}` : ''}`).join('. ')}. Check the number.</div>}
       </div>
       {!trying && k.spec.notes && <div className="tiny mute calc-notes">{k.spec.notes}</div>}
-      <div className="tiny mute calc-notes">{trying ? 'Not added yet. ' : k.sample ? 'Sample calculator. ' : k.reviewed_by ? `Checked by ${k.reviewed_by}${k.reviewed_at ? ` on ${nice(k.reviewed_at)}` : ''}. ` : `Drafted by AI, added by ${k.requested_by || 'the owner'}${k.reviewed_at ? ` on ${nice(k.reviewed_at)}` : ''}. Service Road has not checked it. `}It only does the arithmetic. Check the result before you rely on it.</div>
+      <div className="tiny mute calc-notes">{trying ? 'Not added yet. ' : k.sample ? 'Sample calculator. ' : k.reviewed_by ? `Checked by ${k.reviewed_by}${k.reviewed_at ? ` on ${nice(k.reviewed_at)}` : ''}. ` : `Drafted by AI, added by ${k.requested_by || 'the owner'}${k.reviewed_at ? ` on ${nice(k.reviewed_at)}` : ''}. Nobody else has checked it. `}It only does the arithmetic. Check the result before you rely on it.</div>
     </div>);
 }
 
@@ -90,13 +90,13 @@ export function Calculators() {
   async function turn(k: Calc, off: boolean) { try { await api(`/api/ops/calculators/${k.id}`, { method: 'PATCH', json: { off } }); load(); } catch (e: any) { toastErr(e.message); } }
   return (
     <div className="calc">
-      <div className="head"><div><div className="eyebrow">Tools</div><h1 style={{ marginTop: 6 }}>Calculators</h1><p>Small calculators for the numbers your crews work out by hand. {d?.can_ask ? 'Describe one in your own words, the AI drafts it, and you add it once you have tried it.' : 'Your owner can add a new one.'}</p></div>{d?.can_ask && <button className="btn" onClick={() => setAsk({ request: '', answers: [], busy: false, draft: null })}>Make a calculator</button>}</div>
+      <div className="head"><div><div className="eyebrow">Tools</div><h1 style={{ marginTop: 6 }}>Calculators</h1><p>Small calculators for the numbers your teams work out by hand. {d?.can_ask ? 'Describe one in your own words, the AI drafts it, and you add it once you have tried it.' : 'Your owner can add a new one.'}</p></div>{d?.can_ask && <button className="btn" onClick={() => setAsk({ request: '', answers: [], busy: false, draft: null })}>Make a calculator</button>}</div>
 
       {ask && <div className="sheet calc-ask">
         <div className="sheet-h"><h2>Make a calculator</h2><button className="x" aria-label="Close" onClick={() => setAsk(null)}>×</button></div>
         <div className="sheet-b stack" style={{ gap: 10 }}>
           <label className="small" htmlFor="calc-req">What should it work out? Give the rule and the numbers, the way you would explain it to a new hand.</label>
-          <AskBox id="calc-req" rows={4} placeholder="Example: Work out how many loads to empty a tank. Tank is round, I give diameter and fluid height in metres. Our trucks hold 13 or 16 cubes." value={ask.request} onText={v => setAsk({ ...ask, request: v })} />
+          <AskBox id="calc-req" rows={4} placeholder="Example: Work out how many loads to empty a tank. Tank is round, I give diameter and fluid height in metres. Our vehicles hold 13 or 16 cubes." value={ask.request} onText={v => setAsk({ ...ask, request: v })} />
           <div className="row wrap" style={{ gap: 8 }}><button className="btn sm" disabled={ask.busy || ask.request.trim().length < 12 || overLimit(ask.request)} onClick={() => draft()}>{ask.busy ? 'Drafting…' : ask.draft ? 'Draft it again' : 'Draft it'}</button><ModelPicker m={mp} disabled={ask.busy} /><span className="tiny mute">Anything it assumes is written under the draft. It can use the prices you have on file.</span></div>
           {ask.draft && <div className="calc-draft">
             <CalcDraft draft={ask.draft} busy={ask.busy} saving={saving} onAnswer={list => draft([...ask.answers, ...list])} onAdd={add} />

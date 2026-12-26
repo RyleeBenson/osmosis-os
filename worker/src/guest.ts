@@ -9,7 +9,6 @@ import { sha256 } from './auth';
 import { companyDb } from './db/companies';
 import { clientIp } from './clientip';
 import { guestCompany } from './ops/guestco';
-import { PRODUCT } from './brand.ts';
 
 type Ctx = Context<{ Bindings: Env; Variables: any }>;
 export const GUEST_ROLES = ['owner', 'dispatcher', 'office', 'sales', 'field', 'customer'] as const;
@@ -35,9 +34,6 @@ export function allow(key: string, max: number, windowMs: number) {
   if (hits.size > 5000) for (const [k, v] of hits) if (!v.some(t => now - t < windowMs)) hits.delete(k);
   return true;
 }
-/** The demo lives at demo.serviceroad.ca. The app's own addresses (app.serviceroad.ca, and solutions.serviceroad.ca from before 2026-12-17) send /try there instead of starting a guest session under its name. */
-export const DEMO_TRY_URL = 'https://demo.serviceroad.ca/try';
-export const isClientHost = (c: Ctx) => [c.req.header('host'), c.req.header('x-forwarded-host')].some(h => /^(solutions|app)\.serviceroad\.ca/.test((h || '').split(',')[0].trim()));
 /** The trusted caller address (worker/src/clientip.ts): never a header the client wrote. */
 export const ipOf = (c: Ctx) => clientIp(c) || 'local';
 
@@ -61,7 +57,6 @@ export async function startGuest(c: Ctx) {
   const { role } = await c.req.json<{ role: string }>().catch(() => ({ role: '' }));
   if (!GUEST_ROLES.includes(role as GuestRole)) return c.json({ error: 'Pick a role to look around as.' }, 400);
   if (process.env.SAMPLE_COMPANY === 'off') return c.json({ error: 'The sample company is switched off on this server.' }, 404);
-  if (isClientHost(c)) return c.json({ error: `The demo is at ${DEMO_TRY_URL}` }, 404);
   // Per network, so a room sharing one office or trade-show connection can all try it; the AI has its own, lower limit.
   if (!await hasRoom(c.env, `try:${ipOf(c)}`, 120, 3600_000)) return c.json({ error: 'Too many demo sessions from this network. Try again in an hour.' }, 429);
   const env = c.env;

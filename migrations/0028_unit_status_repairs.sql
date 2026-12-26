@@ -1,4 +1,4 @@
--- Truck down, end to end (docs/TRUCK-DOWN-PLAN.md): every status move of a unit is a history row (who, when, why,
+-- Truck down, end to end: every status move of a unit is a history row (who, when, why,
 -- from what to what), and taking a truck down for repair opens a repair record that stays after it is closed.
 -- New unit statuses (no schema change, units.status is text): pending (reported broken, being looked at) and
 -- repair_on_site (a mechanic is fixing it where it stopped). Nothing here is ever deleted.

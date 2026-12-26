@@ -21,7 +21,7 @@ export function safeUrl(raw: string | URL, test = ''): URL {
 export function safeFetch(o: { ms: number; max: number; test?: string; /** Set once a request has left, so a caller knows whether a failure could have gone through. */ sent?: () => void }) {
   return async (raw: string | URL, init: RequestInit & { /** A long body passed along as it is read (a video), instead of `body`. */ stream?: { size: number; from: AsyncIterable<Uint8Array> } } = {}): Promise<Response> => {
     const u = safeUrl(raw, o.test), headers = new Headers(init.headers as any);
-    headers.delete('host'); headers.set('accept-encoding', 'gzip, deflate, br'); if (!headers.has('user-agent')) headers.set('user-agent', 'ServiceRoadOps/1.0 (+https://serviceroad.ca)');
+    headers.delete('host'); headers.set('accept-encoding', 'gzip, deflate, br'); if (!headers.has('user-agent')) headers.set('user-agent', 'OSMOSIS/1.0 (+https://github.com/RyleeBenson/osmosis-os)');
     const body = init.body == null ? undefined : typeof init.body === 'string' ? Buffer.from(init.body) : init.body instanceof URLSearchParams ? Buffer.from(init.body.toString()) : Buffer.from(await new Response(init.body as any).arrayBuffer());
     if (init.body instanceof URLSearchParams && !headers.has('content-type')) headers.set('content-type', 'application/x-www-form-urlencoded');
     if (body) headers.set('content-length', String(body.length)); else if (init.stream) headers.set('content-length', String(init.stream.size));

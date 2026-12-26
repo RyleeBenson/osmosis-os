@@ -17,9 +17,9 @@ export const connect = new Hono<Ctx>();
 
 export interface Provider { id: string; name: string; kind: 'email' | 'cards' | 'accounting' | 'telematics' | 'field'; how: 'oauth' | 'file' | 'api_key' | 'forward'; blurb: string; unlocks: string; setup: string[]; demo: boolean; live: boolean }
 export const REGISTRY: Provider[] = [
-  { id: 'm365', name: 'Microsoft 365 / Outlook', kind: 'email', how: 'oauth', demo: true, live: false, blurb: 'Company mailboxes (dispatch@, office@, people) read by the AI.', unlocks: 'Requests, complaints, invoices and safety reports sorted and filed against customers and jobs; inbox numbers in the morning brief.', setup: [`An admin at your company approves "${SIGN_IN_NAME}" once in Microsoft Entra (read-only mail access to the mailboxes they choose).`, 'We register the app with Microsoft; publisher verification takes a few weeks, so start early.'] },
-  { id: 'google', name: 'Google Workspace / Gmail', kind: 'email', how: 'oauth', demo: true, live: false, blurb: 'Same as Microsoft 365, for Gmail-based companies.', unlocks: 'Same inbox sorting and filing.', setup: ['A Workspace admin approves read-only Gmail access for chosen mailboxes.', 'Google app verification for Gmail scopes takes a few weeks.'] },
-  { id: 'forward', name: 'Forwarding address', kind: 'email', how: 'forward', demo: true, live: false, blurb: 'Forward a mailbox (or individual emails) to a private address. Works with any email system.', unlocks: 'Inbox sorting without any admin approval. Good for a quick start.', setup: ['Set an auto-forward rule on dispatch@ or office@ to the private address shown here.'] },
+  { id: 'm365', name: 'Microsoft 365 / Outlook', kind: 'email', how: 'oauth', demo: true, live: false, blurb: 'Company mailboxes (info@, office@, people) read by the AI.', unlocks: 'Requests, complaints, invoices and safety reports sorted and filed against customers and jobs; inbox numbers in the morning brief.', setup: [`An admin at your company approves "${SIGN_IN_NAME}" once in Microsoft Entra (read-only mail access to the mailboxes they choose).`, 'Whoever runs this server registers its own app with Microsoft first (MS_CLIENT_ID and MS_CLIENT_SECRET).'] },
+  { id: 'google', name: 'Google Workspace / Gmail', kind: 'email', how: 'oauth', demo: true, live: false, blurb: 'Same as Microsoft 365, for Gmail-based companies.', unlocks: 'Same inbox sorting and filing.', setup: ['A Workspace admin approves read-only Gmail access for chosen mailboxes.', 'Whoever runs this server registers its own app with Google first (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).'] },
+  { id: 'forward', name: 'Forwarding address', kind: 'email', how: 'forward', demo: true, live: false, blurb: 'Forward a mailbox (or individual emails) to a private address. Works with any email system.', unlocks: 'Inbox sorting without any admin approval. Good for a quick start.', setup: ['Set an auto-forward rule on info@ or office@ to the private address shown here.'] },
   { id: 'wex', name: 'WEX fleet cards', kind: 'cards', how: 'file', demo: true, live: true, blurb: 'Fuel and fleet card transactions.', unlocks: 'Every charge matched to the employee, truck and job; fuel cost per truck and job; anomalies flagged.', setup: ['Export transactions as CSV from the WEX portal (Reports → Transaction detail) and upload it here. API sync once WEX grants access.'] },
   { id: 'corpay', name: 'Corpay / Fleetcor', kind: 'cards', how: 'file', demo: true, live: true, blurb: 'Fuel cards (incl. Fuelman, Comdata).', unlocks: 'Same matching and checks.', setup: ['Export transaction detail as CSV and upload.'] },
   { id: 'petropass', name: 'Petro-Pass / SuperPass', kind: 'cards', how: 'file', demo: true, live: true, blurb: 'Petro-Canada commercial fuel cards.', unlocks: 'Same matching and checks.', setup: ['Download the transaction CSV from the Petro-Pass portal and upload.'] },
@@ -93,7 +93,7 @@ connect.post('/:provider/demo', async c => {
 connect.post('/:provider/upload', async c => {
   const t = need(c, 'connect');
   const p = REGISTRY.find(x => x.id === c.req.param('provider'));
-  if (!p || p.kind !== 'cards') throw new Error('Upload works for card statements here; FieldCap uploads are in Settings.');
+  if (!p || p.kind !== 'cards') throw new Error('Upload works for card statements here; work order files go under Finance.');
   const text = await c.req.text();
   if (text.length > 3_000_000) throw new Error('File too big (3 MB max).');
   const { rows, map, skipped } = parseCardCsv(text, p.id);
@@ -107,7 +107,7 @@ connect.post('/:provider/request', async c => {
   const t = need(c, 'connect');
   const p = REGISTRY.find(x => x.id === c.req.param('provider'));
   if (!p) throw new Error('Unknown connection');
-  await setStatus(t, p.id, 'off', `Requested by ${t.actor} on ${localToday(t.company.timezone)}: Service Road will send the approval link.`);
+  await setStatus(t, p.id, 'off', `Requested by ${t.actor} on ${localToday(t.company.timezone)}: whoever runs this server will send the approval link.`);
   return c.json({ ok: true });
 });
 

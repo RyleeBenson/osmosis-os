@@ -1,4 +1,4 @@
-// The company's own AI key (Rylee, 2026-12-23): an owner adds an OpenAI or Anthropic key and OSMO runs on their account, at
+// The company's own AI key: an owner adds an OpenAI or Anthropic key and OSMO runs on their account, at
 // their cost. Which AI answers is decided in ../company-ai.ts; this is the owner's side of it.
 //  - The key is encrypted before it is kept (connectors/mailbox.ts seal, the same as mailbox and tool sign-ins). It is never
 //    sent back to a screen, written to a log or put in an export: only its maker and last four characters are.

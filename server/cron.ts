@@ -4,7 +4,6 @@
 import worker from '../worker/src/index';
 
 export const JOBS: { cron: string; name: string; staleMin: number }[] = [
-  { cron: '30 12 * * *', name: 'aer-ingest', staleMin: 26 * 60 },
   { cron: '15 13 * * *', name: 'morning-brief', staleMin: 26 * 60 },
   { cron: '0 2 * * *', name: 'crew-sheets', staleMin: 26 * 60 },
   { cron: '0 14 * * 1', name: 'monday-reports', staleMin: 8 * 24 * 60 },

@@ -1,7 +1,8 @@
-// Calculators (Mac app review finding 12c). A calculator is a description, never code: a few inputs and a few
+// Calculators. A calculator is a description, never code: a few inputs and a few
 // formulas. This file reads the formulas. It knows numbers, + - * / ^, brackets, comparisons and a short list of
 // functions. It cannot reach company data, the network or the page, so a calculator carries no data risk.
 // Used by the server (to check a calculator before it is saved) and by the screen (to work out the answer).
+import { cur, HOME, plainName } from './currency.ts';
 import { oneLine } from '../asktext.ts';
 
 export type CalcInput = { key: string; label: string; unit?: string; kind: 'number' | 'choice'; default?: number; min?: number; max?: number; options?: { label: string; value: number }[] };
@@ -40,8 +41,9 @@ function tokens(src: string): Tok[] {
 export type Kind = 'lit' | 'num' | 'money' | 'pct' | 'ratio' | 'date';
 type Val = { n: number; k: Kind };
 const SAY: Record<Kind, string> = { lit: 'a number', num: 'a plain number', money: 'dollars', pct: 'a percent', ratio: 'a share of 1', date: 'a date' };
+const said = (k: Kind) => k === 'money' && cur() !== HOME ? plainName() : SAY[k];
 export class MixError extends Error {}
-const mix = (a: Kind, b: Kind) => new MixError(`This mixes ${SAY[a]} with ${SAY[b]}, so the answer would be wrong.`);
+const mix = (a: Kind, b: Kind) => new MixError(`This mixes ${said(a)} with ${said(b)}, so the answer would be wrong.`);
 /** Two figures brought to one kind, for adding, comparing and choosing between. */
 function level(a: Val, b: Val): [number, number, Kind] {
   if (a.k === b.k) return [a.n, b.n, a.k]; if (a.k === 'lit') return [a.n, b.n, b.k]; if (b.k === 'lit') return [a.n, b.n, a.k];

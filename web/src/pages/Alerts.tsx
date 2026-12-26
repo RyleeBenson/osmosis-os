@@ -8,7 +8,7 @@ import { AGENT } from '../../../worker/src/brand';
 
 const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const when = (iso: string) => { const d = new Date(iso), t = d.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? `Today, ${t}` : `${d.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' })}, ${t}`; };
-const SAY = { crew: ['Text me at 6 every morning with my jobs for the day', 'Remind me at 5 to send in my timesheet'], desk: ['Text me at 6 on weekdays with today’s jobs and what still needs a crew', 'Tell me when a truck goes down', 'If someone hasn’t started their day 30 minutes after their job, text them'] };
+const SAY = { crew: ['Text me at 6 every morning with my jobs for the day', 'Remind me at 5 to send in my timesheet'], desk: ['Text me at 6 on weekdays with today’s jobs and what still needs a team', 'Tell me when a vehicle goes down', 'If someone hasn’t started their day 30 minutes after their job, text them'] };
 
 export default function Alerts() {
   const { meta } = useMeta(); const { go } = useRoute();
@@ -92,8 +92,8 @@ function Form({ d, a, onClose, onDone }: { d: any; a: any; onClose: () => void; 
             <input className="input mono" type="time" aria-label="Time" value={at} onChange={x => setAt(x.target.value)} />
           </div>
           <label className="field"><span className="small">It should</span><select className="input" value={what} onChange={x => setWhat(x.target.value)}><option value="question">Answer a question, fresh each time</option><option value="words">Say the words I write</option></select></label>
-          {what === 'question' ? <label className="field"><span className="small">Question</span><textarea className="input" rows={2} maxLength={100000} value={question} placeholder="What jobs are on today, and which still need a crew?" onChange={x => setQuestion(x.target.value)} /></label>
-            : <label className="field"><span className="small">Words</span><textarea className="input" rows={2} maxLength={100000} value={words} placeholder="Fuel up before you leave the yard." onChange={x => setWords(x.target.value)} /></label>}
+          {what === 'question' ? <label className="field"><span className="small">Question</span><textarea className="input" rows={2} maxLength={100000} value={question} placeholder="What jobs are on today, and which still need a team?" onChange={x => setQuestion(x.target.value)} /></label>
+            : <label className="field"><span className="small">Words</span><textarea className="input" rows={2} maxLength={100000} value={words} placeholder="Fuel up before you leave the location." onChange={x => setWords(x.target.value)} /></label>}
         </> : <>
           <label className="field"><span className="small">When</span><select className="input" value={ev} onChange={x => { setEv(x.target.value); setOnly(''); setWait(0); setAbout(false); }}>{d.events.map((x: any) => <option key={x.key} value={x.key}>{x.label}</option>)}</select></label>
           {e?.ref && <label className="field"><span className="small">Only this {e.ref === 'job' ? 'job' : 'unit'} (leave blank for all)</span><input className="input" value={only} placeholder={e.ref === 'job' ? 'J-24202' : 'V-104'} onChange={x => setOnly(x.target.value)} /></label>}
@@ -102,13 +102,13 @@ function Form({ d, a, onClose, onDone }: { d: any; a: any; onClose: () => void; 
           <label className="field"><span className="small">Add your own words (optional)</span><input className="input" maxLength={100000} value={words} onChange={x => setWords(x.target.value)} /></label>
         </>}
         {d.others && <fieldset className="al-who"><legend className="small">Who gets it</legend>
-          {kind === 'event' && e?.person && <label><input type="checkbox" checked={about} onChange={x => { setAbout(x.target.checked); if (x.target.checked && !a.id && to.length === 1 && to[0] === `u:${d.me}`) setTo([]); }} />The crew member it’s about</label>}
+          {kind === 'event' && e?.person && <label><input type="checkbox" checked={about} onChange={x => { setAbout(x.target.checked); if (x.target.checked && !a.id && to.length === 1 && to[0] === `u:${d.me}`) setTo([]); }} />The team member it’s about</label>}
           <label><input type="checkbox" checked={to.includes(`u:${d.me}`)} onChange={() => flip(`u:${d.me}`)} />You</label>
           {d.roles.map((r: any) => <label key={r.key}><input type="checkbox" checked={to.includes(`r:${r.key}`)} onChange={() => flip(`r:${r.key}`)} />{r.label[0].toUpperCase() + r.label.slice(1)}</label>)}
           {to.filter(x => x.startsWith('u:') && x !== `u:${d.me}`).map(x => <label key={x}><input type="checkbox" checked onChange={() => flip(x)} />{d.people.find((p: any) => `u:${p.id}` === x)?.name ?? 'Someone who left'}</label>)}
           <select className="input sm" aria-label="Add a person" value="" onChange={x => x.target.value && flip(x.target.value)}><option value="">Add a person…</option>{d.people.filter((p: any) => p.id !== d.me && !to.includes(`u:${p.id}`)).map((p: any) => <option key={p.id} value={`u:${p.id}`}>{p.name}</option>)}</select>
         </fieldset>}
-        <label className="row small" style={{ gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={text} onChange={x => setText(x.target.checked)} /><span>Text it too<span className="tiny mute" style={{ display: 'block' }}>{d.sandbox ? 'A practice workspace never sends texts. It still shows here.' : !d.phone && to.includes(`u:${d.me}`) ? 'There’s no cell number on file for you yet. Dispatch can add it to your People record.' : 'Goes to the cell number on file. The app copy always arrives.'}</span></span></label>
+        <label className="row small" style={{ gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={text} onChange={x => setText(x.target.checked)} /><span>Text it too<span className="tiny mute" style={{ display: 'block' }}>{d.sandbox ? 'A practice workspace never sends texts. It still shows here.' : !d.phone && to.includes(`u:${d.me}`) ? 'There’s no cell number on file for you yet. The office can add it to your People record.' : 'Goes to the cell number on file. The app copy always arrives.'}</span></span></label>
         {err && <div className="cf block" role="alert"><i>!</i>{err}</div>}
         <div className="row" style={{ gap: 8 }}><button className="btn primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : a.id ? 'Save' : 'Turn it on'}</button><button className="btn ghost" onClick={onClose}>Cancel</button><span className="tiny mute">Goes out within about five minutes of the time.</span></div>
       </div>

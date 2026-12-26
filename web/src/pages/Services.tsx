@@ -17,7 +17,7 @@ export function ServiceCards({ found, asked, readOnly, go }: { found: Found; /**
   return <div className="prop" aria-label="Services that could do it">
     <div className="prop-h"><span className="eyebrow">{found.services.length > 1 ? 'Services that could do it' : 'A service that could do it'}</span></div>
     <div className="svc-list">{found.services.map((s, i) => <One key={s.name} s={s} on={pick === i} pick={() => setPick(pick === i ? -1 : i)} asked={asked} readOnly={readOnly} go={go} />)}</div>
-    <p className="tiny mute" style={{ margin: 0 }}>Service Road doesn’t run or resell these. You sign up with them, under their terms, and anything they charge goes to you.</p>
+    <p className="tiny mute" style={{ margin: 0 }}>{PRODUCT} doesn’t run or resell these. You sign up with them, under their terms, and anything they charge goes to you.</p>
   </div>;
 }
 function One({ s, on, pick, asked, readOnly, go }: { asked: string; s: Service; on: boolean; pick: () => void; readOnly: string; go: (to: string) => void }) {
@@ -25,7 +25,7 @@ function One({ s, on, pick, asked, readOnly, go }: { asked: string; s: Service; 
   // A service signed in to with the owner's own app: they add Ops's return address to that app, so it is shown to copy.
   const [back, setBack] = useState(''), [waiting, setWaiting] = useState<ReturnType<typeof signInWindow> | null>(null);
   useEffect(() => { if (on && signs && !back) api<{ back: string }>('/api/ops/outside').then(d => setBack(d.back)).catch(() => null); }, [on, signs]);
-  // Where the secret goes, with what they typed in place of each blank: "northbound-parts.myshopify.com".
+  // Where the secret goes, with what they typed in place of each blank: "fairmeasure-parts.myshopify.com".
   const to = (s.host || at(base)).replace(/\{(\w+)\}/g, (_m, n) => (filled[n] ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^admin\.shopify\.com\/store\//, '').replace(/[./].*$/, '') || 'your-store'), ready = s.blanks.every(b => (filled[b.name] ?? '').trim()) && (!needsId || cid.trim());
   async function link() {
     setBusy(true); setErr('');

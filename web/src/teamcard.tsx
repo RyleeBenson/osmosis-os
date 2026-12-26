@@ -9,14 +9,14 @@ import { PRODUCT } from '../../worker/src/brand';
 
 /** Each role, what it is called, and what it opens in plain words. The server enforces it (worker/src/ops/tenant.ts). */
 export const ROLE_INFO: [string, string, string][] = [
-  ['field', 'Field', 'Their own day, tickets, time and photos'],
-  ['dispatcher', 'Dispatcher', 'The board, trucks, crews and bookings'],
+  ['field', 'Field', 'Their own day, work orders, time and photos'],
+  ['dispatcher', 'Scheduler', 'The board, vehicles, teams and bookings'],
   ['office', 'Office', 'Jobs, customers, people and invoices'],
   ['sales', 'Sales', 'Customers, quotes and follow-ups'],
-  ['supervisor', 'Supervisor', 'Their crew’s day, tickets and time'],
+  ['supervisor', 'Supervisor', 'Their staff’s day, work orders and time'],
   ['manager', 'Manager', 'Large projects and their controls'],
   ['owner', 'Owner', 'Everything, with settings and billing'],
-  ['customer', 'Customer', 'Only their own jobs, sites and tickets. No charge'],
+  ['customer', 'Customer', 'Only their own jobs, sites and work orders. No charge'],
 ];
 const roleName = (r: string) => ROLE_INFO.find(([k]) => k === r)?.[1] ?? r;
 type Row = { name: string; email: string; role: string; seat: string };
@@ -112,7 +112,7 @@ export function TeamCard() {
             <select className="select sm" aria-label={`Role for ${m.name || m.email}`} value={pick(m).role} onChange={e => change(m, { role: e.target.value })}>{ROLE_INFO.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
             {tiers && pick(m).role !== 'customer' && <select className="select sm" aria-label={`AI tier for ${m.name || m.email}`} value={pick(m).seat} onChange={e => change(m, { seat: e.target.value })}>{TIERS.map(([k, l]) => <option key={k} value={k}>{l} AI{price(k)}</option>)}</select>}
             {m.role === 'customer' ? <select className="select sm" aria-label={`Customer for ${m.name || m.email}`} value={m.customer_id ?? ''} onChange={e => patch(m.id, { customer_id: e.target.value || null })}><option value="">Which customer?</option>{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-              : <select className="select sm" aria-label={`People record for ${m.name || m.email}`} value={m.person_id ?? ''} onChange={e => patch(m.id, { person_id: e.target.value || null })}><option value="">No crew record</option>{people.map(p => <option key={p.id} value={p.id}>Is {p.name}</option>)}</select>}
+              : <select className="select sm" aria-label={`People record for ${m.name || m.email}`} value={m.person_id ?? ''} onChange={e => patch(m.id, { person_id: e.target.value || null })}><option value="">No staff record</option>{people.map(p => <option key={p.id} value={p.id}>Is {p.name}</option>)}</select>}
             <button className="btn ghost sm" onClick={() => { setDraft(null); setSure(sure === m.id ? '' : m.id); }}>Take off</button></div>}
           {draft?.id === m.id && <Confirm m={m} to={pick(m)} tiers={tiers} save={b => act(() => api(`/api/ops/members/${m.id}`, { method: 'PATCH', json: b }).then(r => { if (r.billing_late) toastErr('Saved. Stripe did not answer, so the bill catches up tonight.'); }), 'Saved.')} cancel={() => setDraft(null)} />}
           {sure === m.id && <div className="note-box small tm-sure" role="group" aria-label="Take off the team"><span>Take {m.name || m.email} off {meta!.company.name}? They can't open it from this moment. Everything they did stays. {bill?.on && m.role !== 'customer' && <Cost changes={[{ id: m.id, role: 'customer' }]} />}</span><div className="row" style={{ gap: 8 }}><button className="btn sm" onClick={() => act(() => api(`/api/ops/members/${m.id}`, { method: 'DELETE' }), `${m.name || m.email} is off the team.`)}>Take off the team</button><button className="btn ghost sm" onClick={() => setSure('')}>Keep</button></div></div>}

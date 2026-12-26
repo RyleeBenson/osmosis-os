@@ -1,9 +1,9 @@
-// Ask scorecard: real owner questions against the local Northbound data, graded against right answers that are
+// Ask scorecard: real owner questions against the local sample data, graded against right answers that are
 // worked out from the app's own API at run time (so the key stays right as the demo dates roll forward).
 // Each run asks the live model once per question, so it spends a little AI money. Keep runs few.
 //   BASE=http://localhost:8795 DATABASE_URL=postgres://srops@127.0.0.1:54330/solutions node scripts/ask-scorecard.mjs [label] [--only id,id]
 // Local only: it mints test-user sessions straight into the database and refuses any non-local database.
-// Writes demo/out/ask-scorecard-<label>.json (every answer). Record the result in docs/ASK-SCORECARD.md by hand.
+// Writes demo/out/ask-scorecard-<label>.json (every answer).
 import fs from 'node:fs';
 import pg from 'pg';
 import { createHash, randomBytes } from 'node:crypto';
@@ -18,7 +18,7 @@ const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',
 
 const db = new pg.Client({ connectionString: DB }); await db.connect();
 const mint = async id => { const t = randomBytes(32).toString('hex'); await db.query('INSERT INTO sessions (token_hash,user_id,expires_at) VALUES ($1,$2,$3)', [createHash('sha256').update(t).digest('hex'), id, Date.now() + 3 * 3600_000]); return t; };
-// WHO=ownerId,dispatcherId,fieldId asks as other people (a throwaway company: demo/models-serve.mjs).
+// WHO=ownerId,dispatcherId,fieldId asks as other people.
 const who = (process.env.WHO ?? 'demo-owner,test-demo-dispatcher,test-demo-field').split(',');
 const S = { owner: await mint(who[0]), dispatcher: await mint(who[1]), field: await mint(who[2]) };
 await db.end();

@@ -1,4 +1,4 @@
--- Ad drafts (2026-12-15, Piece 3 of docs/PLAN-ai-setup-2026-12-14.md). The AI drafts the ad copy and a picture brief for
+-- Ad drafts. The AI drafts the ad copy and a picture brief for
 -- the company's own ads; people publish them, Ops never does. Every claim in a draft must come from what the company can
 -- stand behind: its records (units, yards, kind of work), the owner's own profile words, or a claim the owner approved
 -- with its proof (ad_claims). Anything else is listed as needing proof, and the server refuses "Approved to use" until

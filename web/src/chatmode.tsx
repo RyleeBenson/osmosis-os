@@ -1,4 +1,4 @@
-// chatmode.tsx: the chat's three choices beside the typing box, the same wherever someone talks to OSMO or builds with him (Rylee, 2026-12-22):
+// chatmode.tsx: the chat's three choices beside the typing box, the same wherever someone talks to OSMO or builds with him:
 //   Plan          looks things up and lays out a plan; nothing is prepared or changed until it is approved
 //   Ask first     every change waits for Confirm
 //   Auto-approve  steps in linked tools the owner turned auto-approve on for go without Confirm, with Stop; new tools are built

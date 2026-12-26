@@ -1,4 +1,4 @@
--- Master tickets (large-project companies, private SSI demo 2026-12-07). One per project, day and shift. It rolls up
+-- Master tickets (large-project companies). One per project, day and shift. It rolls up
 -- what was actually on the project that shift (people from timesheets, units from field tickets, rentals, extras from
 -- ticket lines and lines the supervisor adds) and checks it against the plan (people and units assigned, project
 -- needs). Missing items are flagged. Approval chain: the supervisor checks, dispatch reviews, the office approves rates.

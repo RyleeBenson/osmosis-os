@@ -1,5 +1,4 @@
-// A widget, dashboard or calculator asked for in Ask, built right in the conversation (Rylee, 2026-12-16: an owner asked Ask for
-// a dashboard five times and only got talk). Ask hands over the request; this card drafts it with the person's own sign-in, draws
+// A widget, dashboard or calculator asked for in Ask, built right in the conversation. Ask hands over the request; this card drafts it with the person's own sign-in, draws
 // it with their own records, and keeps it when they press Save. The draft lives outside the card, so closing Ask in the middle
 // neither loses it nor builds it twice.
 import { useEffect, useState } from 'react';

@@ -1,4 +1,4 @@
-// The platform's own audit trail (audit 2026-12-11, section 5): sign-in codes, sign-ins and sign-outs, membership and
+// The platform's own audit trail: sign-in codes, sign-ins and sign-outs, membership and
 // company changes. It lives in the control-plane database next to users and sessions, chained and append-only by
 // migration 0056 (platform_audit_chain, platform_audit_guard). Email addresses are kept as a short hash, never in clear.
 import type { Env } from './env';

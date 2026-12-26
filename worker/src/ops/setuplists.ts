@@ -1,8 +1,9 @@
-// Lists the owner uploads to the setup assistant (2026-12-15). A crew, fleet or customer list already has columns, so its
+// Lists the owner uploads to the setup assistant (2026-12-15). A team, fleet or customer list already has columns, so its
 // rows come from the file itself. The model used to retell each file into notes that later replies rewrote, and one short
-// reply ("five people, all Whitecourt") lost every name and ticket. Here the file's values are read by column, kept apart
+// reply ("five people, all at the main shop") lost every name and work order. Here the file's values are read by column, kept apart
 // from the conversation notes, and the model may only add to them or change what the owner asked to change.
 import { autoMap, customerRows, headerAt, parseDate, typeFromText, yes } from './importer';
+import { bare as noSigns } from './currency.ts';
 import type { Sheet } from '../xlsx';
 
 export type ListPart = 'people' | 'units' | 'customers';
@@ -13,7 +14,7 @@ const clean = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const key = (v: unknown) => clean(v).toLowerCase();
 const bare = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export const blank = (v: unknown) => v == null || (Array.isArray(v) ? !v.length : clean(v) === '');
-const numeric = (s: string) => { const n = Number(s.replace(/[$,\s]/g, '')); return s.trim() && Number.isFinite(n) ? n : null; };
+const numeric = (s: string) => { const n = Number(noSigns(s)); return s.trim() && Number.isFinite(n) ? n : null; };
 
 /** Columns that never come across, whatever else is in the list: pay, banking, identity, health and who to call. */
 const PRIVATE = /\bsin\b|\bssn\b|social ins|social sec|bank|transit|\baccount\b|birth|\bdob\b|health|medical|emergency|next of kin|\bwage|salary|\bpay\b|payroll|\brate\b|home address|street|password|\bpin\b/i;
@@ -38,7 +39,7 @@ function partOf(headers: string[]): ListPart | null {
 
 const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
 const DAY = new RegExp(`\\d{4}-\\d{1,2}-\\d{1,2}|\\d{1,2}[/.]\\d{1,2}[/.]\\d{2,4}|${MONTH}\\.? \\d{1,2},? \\d{4}|\\d{1,2} ${MONTH}\\.? \\d{4}`, 'i');
-/** "WHMIS exp 2027-12-22; First Aid (Dec 3, 2027)" as tickets, each named as the file names it. `odd` holds dates with no day. */
+/** "WHMIS exp 2027-12-22; First Aid (Dec 3, 2027)" as work orders, each named as the file names it. `odd` holds dates with no day. */
 export function ticketList(text: string, odd: string[] = []) {
   const parts = /[;|\n]/.test(text) ? text.split(/[;|\n]+/) : text.split(new RegExp(`,(?! ?\\d{4}\\b)`));
   const out: { name: string; expires: string | null }[] = [];
@@ -85,7 +86,7 @@ function unitRows(headers: string[], body: string[][], equipment: string[]): Row
     // A column Ops has no box for here (odometer, status) is kept in the unit's notes, under the file's own heading.
     const more = safe.map((h, i) => h && !used.has(i) && clean(r[i]) ? `${h}: ${clean(r[i])}` : '').filter(Boolean);
     out.push({ unit_no: get(r, 'unit_no') || null, type: get(r, 'type') || null, make: get(r, 'make') || null, model: get(r, 'model') || null, year: numeric(get(r, 'year')), plate: get(r, 'plate') || null, vin: get(r, 'vin') || null, yard: get(r, 'yard') || null, capacity: get(r, 'capacity') || null,
-      reg_expiry: dReg, cvip_expiry: dCvip, notes: [get(r, 'notes'), reg && !dReg ? `Registration: ${reg}` : '', cvip && !dCvip ? `CVIP: ${cvip}` : '', ...more].filter(Boolean).join('; ') || null });
+      reg_expiry: dReg, cvip_expiry: dCvip, notes: [get(r, 'notes'), reg && !dReg ? `Registration: ${reg}` : '', cvip && !dCvip ? `inspection: ${cvip}` : '', ...more].filter(Boolean).join('; ') || null });
   }
   return out;
 }
@@ -111,7 +112,7 @@ function bookingLines(headers: string[], body: string[][]): { lines: string[]; c
   return { lines: rows.map(r => headers.map((x, i) => x && !PRIVATE.test(x) && clean(r[i]) ? `${clean(x)}: ${clean(r[i])}` : '').filter(Boolean).join(' | ')), customers: [...new Set(rows.map(r => clean(r[who])).filter(Boolean))] };
 }
 
-/** The crew, fleet and customer lists in an uploaded file, row by row as the file has them, the bookings and who they are for,
+/** The team, fleet and customer lists in an uploaded file, row by row as the file has them, the bookings and who they are for,
  *  and whether that is all it holds. */
 export function listsIn(sheets: Sheet[]): { lists: FileList[]; bookings: string[]; bookedBy: string[]; whole: boolean } {
   const lists: FileList[] = [], bookings: string[] = [], bookedBy: string[] = []; let whole = true;
@@ -162,7 +163,7 @@ export function mergeRows(part: ListPart, file: Row[], model: Row[], said: strin
   for (const m of model) {
     const { leave_out, ...rec } = m ?? {}, k = key(rec[id]);
     if (!k) continue; // The list names everyone; a nameless row is the model counting heads.
-    if (/\.(csv|tsv|txt|xlsx?|xlsm|pdf|docx?|png|jpe?g|heic|webp)\b/.test(k) || (part === 'people' && /\b(list|spreadsheet|file|roster)\b/.test(k))) continue; // The file the list came from is not a person or a truck, however the model words it ("Crew list (crew.csv)").
+    if (/\.(csv|tsv|txt|xlsx?|xlsm|pdf|docx?|png|jpe?g|heic|webp)\b/.test(k) || (part === 'people' && /\b(list|spreadsheet|file|roster)\b/.test(k))) continue; // The file the list came from is not a person or a vehicle, however the model words it ("Staff list (staff.csv)").
     let hit = rows.find(r => key(r[id]) === k || bare(r[id]) === bare(k));
     if (!hit && part === 'people' && !k.includes(' ')) {
       const near = rows.filter(r => key(r.name).split(' ').includes(k));
@@ -213,12 +214,12 @@ export function vehicleKind(r: { make?: unknown; model?: unknown; notes?: unknow
   if (/truck|kenworth|peterbilt|freightliner|western star|international|mack|volvo vn/.test(v)) return 'Truck';
   return '';
 }
-/** The yard a written place means, by name or by the one yard whose name or address has it. */
+/** The location a written place means, by name or by the one location whose name or address has it. */
 export function matchYard(raw: unknown, yards: { name: string; address?: string | null }[]): string | null {
   const q = key(raw); if (!q) return null;
   const eq = yards.find(y => key(y.name) === q); if (eq) return eq.name;
   if (q.length < 3) return null;
-  // The yard called that comes before a yard that is only in that town.
+  // The location called that comes before a location that is only in that town.
   const named = yards.filter(y => key(y.name).includes(q) || q.includes(key(y.name)));
   if (named.length) return named.length === 1 ? named[0].name : null;
   const there = yards.filter(y => key(y.address).includes(q));

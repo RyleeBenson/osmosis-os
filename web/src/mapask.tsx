@@ -1,4 +1,4 @@
-// The AI drawing on the site map (2026-12-15). The owner asks in plain words ("show this week's jobs and idle trucks"),
+// The AI drawing on the site map (2026-12-15). The owner asks in plain words ("show this week's jobs and idle vehicles"),
 // Ask answers from the records with draw_on_map, and the layer it drew is checked here again (the same MapBlock rules a
 // view uses) before anything is drawn. The rows are read with the viewer's own sign-in, so the map never shows more than
 // the role can open. The layer is temporary: Clear takes it off and nothing is stored.
@@ -41,7 +41,7 @@ export function MapAsk({ onDrawn, busy, setBusy }: { onDrawn: (d: Drawn) => void
       const r = await api('/api/ask', { method: 'POST', json: { question, on: 'sitemap' } });
       const headline = String(r.card?.headline ?? r.answer ?? '').replace(/\s*\[(?:E\d+|profile)(?:,\s*(?:E\d+|profile))*\]/g, '').replace(/\*\*/g, '').trim();
       const d = r.map ? readDrawn(JSON.stringify({ spec: r.map, headline, question })) : null;
-      if (d) { onDrawn(d); setQ(''); } else setSaid(headline || 'Ask about where jobs or trucks are, and the answer is drawn on the map.');
+      if (d) { onDrawn(d); setQ(''); } else setSaid(headline || 'Ask about where jobs or vehicles are, and the answer is drawn on the map.');
     } catch (er: any) { toastErr(er.message); }
     finally { setBusy(false); }
   }
@@ -51,7 +51,7 @@ export function MapAsk({ onDrawn, busy, setBusy }: { onDrawn: (d: Drawn) => void
       <input id="sm-ask-q" className="input" value={q} onChange={e => setQ(e.target.value)} placeholder={example} disabled={busy} />
       <button className="btn" disabled={busy}>{busy ? <span className="spinner light" /> : 'Show'}</button>
     </div>
-    {busy ? <div className="tiny mute" role="status">Reading jobs and trucks…</div> : said ? <div className="small sm-ask-said" role="status">{said}</div> : <div className="tiny mute">Jobs at their site and trucks at their yard. Pins open the record. Nothing is saved.</div>}
+    {busy ? <div className="tiny mute" role="status">Reading jobs and vehicles…</div> : said ? <div className="small sm-ask-said" role="status">{said}</div> : <div className="tiny mute">Jobs at their site and vehicles at their location. Pins open the record. Nothing is saved.</div>}
   </form>;
 }
 
@@ -96,6 +96,6 @@ export function DrawnLayer({ map, drawn, onClear }: { map: maplibregl.Map | null
     </div>
     {drawn.headline && <div className="small sm-drawn-h">{drawn.headline}</div>}
     {!ready ? <div className="tiny mute">Loading…</div> : <div className="vr-legend tiny">{layers.map(l => <span key={l.i}><i style={{ background: LAYER[l.i] }} />{layerLine(l)}</span>)}</div>}
-    {ready && !total && <div className="tiny mute">{layers.some(l => l.rows.length) ? 'None of these have a place yet. Give the job a site with a location, or set the truck\'s yard.' : 'Nothing matches right now.'}</div>}
+    {ready && !total && <div className="tiny mute">{layers.some(l => l.rows.length) ? 'None of these have a place yet. Give the job a site with a location, or set the vehicle\'s location.' : 'Nothing matches right now.'}</div>}
   </div>;
 }

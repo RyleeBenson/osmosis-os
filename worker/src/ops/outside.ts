@@ -1,4 +1,4 @@
-// Outside tools an owner links to Ask themselves (Rylee, 2026-12-17): any service that offers an MCP address (Model Context
+// Outside tools an owner links to Ask themselves: any service that offers an MCP address (Model Context
 // Protocol, revision 2026-07-28 and the older ones, through the official client library).
 //
 // Who decides what:
@@ -49,15 +49,14 @@ export const OUTSIDE_VERSION = 'outside-2026-12-17-apps';
 const ROLES = ['dispatcher', 'office', 'sales', 'manager', 'supervisor', 'field'];
 const LIMIT = { links: 12, tools: 250, args: 12_000, look: 4_000, back: 20_000, data: 1_000_000, hour: 1000, parts: 40 };
 
-/** Services that publish an MCP address themselves, as each one answered live Ops on 2026-12-17. No mark: it opened its own
+/** Services that publish an MCP address themselves. No mark: it opened its own
  *  sign-in page for Ops. `app`: it doesn't take new apps on the spot, so the owner makes one in their own account and pastes its
  *  ID. `key`: it takes a key from the owner's own account. Square and Xero only let in apps on their own list, and Ops isn't on
  *  it, so they aren't offered here. `check`: it connects with any key at all and only looks at the key on a lookup, so one
  *  harmless lookup is made when the key is pasted, and the answer is thrown away. */
 /** how: what the owner does to get the key, shown under the box. GitHub: GitHub's own MCP server with every toolset (`/x/all`,
  *  github/github-mcp-server docs/remote-server.md, read 2026-12-20). Look only uses its read-only address (`/x/all/readonly`);
- *  Look and change and Full access use the whole server, and what Ops may then do is set per level below (Rylee, 2026-12-20:
- *  the owner decides, up to the most GitHub allows). The token's own permissions are the most GitHub itself will let through.
+ *  Look and change and Full access use the whole server, and what Ops may then do is set per level below. The token's own permissions are the most GitHub itself will let through.
  *  `wide`: the address for Look and change and Full access, when the service has a narrower one for Look only. */
 export const KNOWN_OUTSIDE: Record<string, { name: string; url: string; wide?: string; app?: boolean; key?: string; check?: string; how?: string }> = {
   github: { name: 'GitHub', url: 'https://api.githubcopilot.com/mcp/x/all/readonly', wide: 'https://api.githubcopilot.com/mcp/x/all', key: 'personal access token', check: 'get_me', how: `On GitHub, open Settings, Developer settings, Fine-grained tokens, Generate new token. Pick the repositories ${AGENT} may work in. For Look only, give it Read-only access to Contents, Issues, Pull requests and Metadata. To let ${AGENT} open issues and prepare pull requests, give Contents, Issues and Pull requests Read and write. GitHub never lets ${PRODUCT} do more than the token allows.` },
@@ -77,7 +76,7 @@ export interface Offer { /** Set on the way out by give.ts: it takes a file from
 interface Secret { /** Signed in to with Service Road's own app there (shared-apps.ts). Only its name is kept: never its ID or secret. */ shared?: SharedApp; /** A tool server on someone's computer: whether they have it on there. */ local?: { on: boolean }; url: string; key?: string; api?: ApiHow; /** For a key that renews itself: key is then the secret, id goes with it, and pass is the key of the hour. */ renew?: Renew; id?: string; pass?: { key: string; until: number }; app?: { id: string; secret?: string }; client?: any; tokens?: any; verifier?: string; found?: OAuthDiscoveryState; /** Signed in to Google or Microsoft with Ops's own app: key is then the refresh token. */ signin?: SignIn; /** The client ID of the app that sign-in was made with (mailbox.ts signInApp). */ made?: string; who?: string; /** The scopes Google or Microsoft granted at the last sign-in. */ granted?: string; /** Any other API people sign in to, with the owner's own app (api-link.ts OAuthRecipe): id is its client ID, csecret its secret, refresh what it handed back. */ oauth?: OAuthRecipe; csecret?: string; refresh?: string; /** A sign-in under way: the permissions it asks for, and the level it is for. */ asking?: string; raise?: Access }
 interface Link { id: string; company_id: string; name: string; host: string; known: string; kind: 'mcp' | 'api' | 'local'; docs: string; status: 'new' | 'ready' | 'live' | 'signin'; secret: string; state: string; tools: string; roles: string; error: string; agreed: string; access: string; role_access: string; auto: string; auto_by: string; auto_by_name: string; auto_at: string; created_by: string; created_at: string; updated_at: string }
 
-const base = (env: Env) => (env.PUBLIC_URL || 'https://solutions.serviceroad.ca').replace(/\/$/, '');
+const base = (env: Env) => (env.PUBLIC_URL || env.APP_URL).replace(/\/$/, '');
 export const backUrl = (env: Env) => `${base(env)}/api/outside/back`;
 /** One address on this computer, for the automated tests. Ignored on any server with a real public address. */
 export const testOrigin = (env: Env) => /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(base(env)) ? (env as any).OUTSIDE_TEST_ORIGIN ?? '' : '';
@@ -123,7 +122,7 @@ class Keeper implements OAuthClientProvider {
     await this.put(what === 'all' ? { client: undefined, tokens: undefined, verifier: undefined, found: undefined } : what === 'client' ? { client: undefined } : what === 'tokens' ? { tokens: undefined } : what === 'verifier' ? { verifier: undefined } : { found: undefined });
   }
 }
-const clientCard = (env: Env) => ({ client_name: PRODUCT, client_uri: 'https://serviceroad.ca', redirect_uris: [backUrl(env)], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', application_type: 'web' });
+const clientCard = (env: Env) => ({ client_name: PRODUCT, client_uri: env.APP_URL, redirect_uris: [backUrl(env)], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', application_type: 'web' });
 
 /** In plain words, what went wrong on the way to another service. Never repeats what that service sent. */
 function plain(e: any, name: string): Error & { status?: number; signin?: boolean; app?: boolean } {
@@ -174,7 +173,7 @@ export function readOffers(list: any[], before: Offer[] = [], api = false): Offe
   }
   return out;
 }
-// ---------------------------------------------------------------- how far Ask may go (Rylee, 2026-12-20: the owner decides)
+// ---------------------------------------------------------------- how far Ask may go
 /** Keys and IDs never hold spaces, so whatever came along with a paste (a line break, a no-break or zero-width space from a copy button or a password manager) is taken out, not refused. */
 const clean = (v: unknown) => String(v ?? '').replace(/[\s\u200b-\u200d\u2060\ufeff]/g, '');
 const KILL = /(^|[^a-z])(delete|deletes|destroy|drop|purge|remove|erase|wipe|revoke|terminate|uninstall|force push|dismiss|merge|merges)([^a-z]|$)/;
@@ -199,7 +198,7 @@ export function levelFor(l: Pick<Link, 'access' | 'role_access'> & { kind?: stri
   const r = parse<Record<string, string>>(l.role_access, {})[role]; const mine = isAccess(r) ? r : 'look';
   return RANK[mine] <= RANK[a] ? mine : a;
 }
-// ---------------------------------------------------------------- auto-approve (Rylee, 2026-12-22)
+// ---------------------------------------------------------------- auto-approve
 // An owner can let Ask carry on through a job in one linked tool without a Confirm on each step. What may go without Confirm is
 // decided here, on the server, from the part's own name and what is being sent, never from what the AI or the service says:
 //  - only a part the person may already use with Confirm (their level, the owner's per-part choice);
@@ -250,7 +249,7 @@ export function autoBlock(o: Pick<Offer, 'name' | 'says' | 'kill' | 'mode' | 'ap
   if (o.says === 'money' || MONEY.test(words(o.name))) return 'it moves money';
   if (o.kill || KILL.test(words(o.name))) return 'it deletes, merges or undoes something';
   // Posting to the company's own accounts, on a card Service Road wrote (never a service's own word for it): the owner's switch
-  // covers it, and says that posts go out unchecked (Rylee, 2026-12-22).
+  // covers it, and says that posts go out unchecked.
   if (posts(o)) return '';
   const w = autoWords(o.name);
   if (AUTO_CHARGES.test(w)) return CHARGES;
@@ -486,7 +485,7 @@ const owner = (c: Context<Ctx>) => {
   if (!c.env.MAIL_TOKEN_KEY) throw fail('Linking tools is not set up on this server yet.', 503);
   return { t, u };
 };
-/** The highest level a Google or Microsoft sign-in already covers; a higher one needs a sign-in again. Before 0000282 every sign-in was read only. */
+/** The highest level a Google or Microsoft sign-in already covers; a higher one needs a sign-in again. */
 const signedUpTo = (p: SignIn, granted?: string, agent = false) => !granted ? 'look' : (['full', 'change', 'look'] as const).find(v => !missingScopes(p, v, granted, agent).length) ?? 'look';
 /** From February 1, 2027 Google wants AI on its own servers, which only take a sign-in made with the agent client. An older link works until
  *  then, and its owner is asked to sign in once more. */
@@ -748,7 +747,7 @@ outsideHooks.get('/back', async c => {
   } catch (e: any) { console.error(JSON.stringify({ level: 'ERROR', message: 'outside tool sign-in failed', host: l.host, error: e?.ours || e?.plain ? String(e.message) : String(e?.name ?? 'error') })); return to(`outside=${e?.short ? 'short' : 'failed'}&name=${encodeURIComponent(l.name)}`); }
 });
 
-// ---------------------------------------------------------------- tools on a person's own computer (local MCP, Rylee 2026-12-22)
+// ---------------------------------------------------------------- tools on a person's own computer
 // A tool server that runs only on someone's own computer reaches Ops through the desktop app, the same way computer access does:
 // Ops never connects in; the app asks for work (computers.ts device /next) and carries out one step at a time. Only the person
 // whose computer it is turns a server on, in the app; only then does it appear here, and only an owner can turn it on for Ask.

@@ -1,12 +1,12 @@
-// A file from Files for a linked tool that takes uploads with a one-time ticket (2026-12-22, Kling first). Such a service has a
-// part that answers with an address and a ticket; the file then goes to that address in a form with the two. Neither the AI nor
+// A file from Files for a linked tool that takes uploads with a one-time work order (2026-12-22, Kling first). Such a service has a
+// part that answers with an address and a work order; the file then goes to that address in a form with the two. Neither the AI nor
 // a built tool can send bytes, so Ops does it: the person picks the file, sees its name on the card and presses Confirm.
 //
 // Rules kept here, on the server:
 //  - only a file the person may open, looked at again when it goes (posting.ts);
 //  - the address is the one the service gave in this same request, reached through safeFetch (https, never inside a network, no
-//    redirects), and it gets the ticket and the file: never the key or sign-in of the link;
-//  - the ticket never reaches the AI, a built tool or the record;
+//    redirects), and it gets the work order and the file: never the key or sign-in of the link;
+//  - the work order never reaches the AI, a built tool or the record;
 //  - an upload starts nothing and costs nothing by itself, so a failed one is said plainly and can be tried again.
 import type { Context } from 'hono';
 import type { Env } from '../env';
@@ -20,7 +20,7 @@ type Args = Record<string, any>;
 const fail = (m: string, status = 400) => Object.assign(new Error(m), { status, ours: true, sure: true });
 const OURS = ['file', 'file_name', 'file_ref'];
 
-/** The part's own words say it hands out a ticket for a form upload. Nothing else is guessed at. */
+/** The part's own words say it hands out a work order for a form upload. Nothing else is guessed at. */
 export const takesFile = (o: Pick<Offer, 'name' | 'about' | 'mode' | 'api'>) => !o.api && o.mode === 'ask' && /upload/i.test(o.name) && /\bupload_?url\b/i.test(o.about) && /\bticket\b/i.test(o.about) && /multipart\/form-data/i.test(o.about);
 
 /** What a service asks about the file itself is read from the file, not asked of anyone. undefined: not one of those. */
@@ -52,7 +52,7 @@ export function askFor(o: Offer, args: Args, f: Source): Args {
   for (const [k, s] of Object.entries((o.schema?.properties ?? {}) as Record<string, any>)) { if (out[k] !== undefined) continue; const v = about(k, s, f); if (v !== undefined) out[k] = v; }
   const miss = ((o.schema?.required ?? []) as string[]).filter(k => out[k] === undefined); if (miss.length) throw fail(`It also needs: ${miss.join(', ')}.`, 409); return out;
 }
-/** The address and ticket in an answer, wherever they sit, and also when the answer is words. */
+/** The address and work order in an answer, wherever they sit, and also when the answer is words. */
 export function ticketIn(data: unknown): { url: string; ticket: string } | null {
   if (typeof data === 'string') { const url = /upload_?url\W+(https?:\/\/[^\s"'<>`\\]+)/i.exec(data)?.[1], ticket = /\bticket\W+([\w.~+/=-]{8,4000})/i.exec(data)?.[1]; return url && ticket ? { url, ticket } : null; }
   if (!data || typeof data !== 'object') return null;

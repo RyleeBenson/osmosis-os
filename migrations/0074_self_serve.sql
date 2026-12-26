@@ -1,4 +1,4 @@
--- Self-serve sign-up and fuller invites (Rylee, 2026-12-17: people sign up, make a workspace and get their employees on).
+-- Self-serve sign-up and fuller invites.
 -- Control plane only (main database, public schema): apply with scripts/pg-migrate.sh, not -all.
 
 -- The terms someone agreed to when they made their company, and when.

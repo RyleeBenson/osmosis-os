@@ -1,7 +1,7 @@
 -- Company sign-up with manual approval (2026-12-01).
--- A new sign-up asks for a company workspace (plan_requests, plan='team'); Service Road approves it on the
+-- A new sign-up asks for a company workspace (plan_requests, plan='team'); an admin approves it on the
 -- admin screen, which creates the company in its own Postgres schema and makes the requester the owner.
--- 0025 was removed from master (see CHANGELOG); this is the next number.
+-- 0025 was removed from master; this is the next number.
 
 -- Owners add people to their company by email. The person joins with that role on their first sign-in.
 CREATE TABLE IF NOT EXISTS company_invites (

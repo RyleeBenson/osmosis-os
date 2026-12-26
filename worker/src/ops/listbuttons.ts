@@ -6,11 +6,10 @@
 // database holds one run per record (or per value, e.g. one bid per load), and a run that stopped part way carries on from
 // the step that failed. What a record says is only ever a value, never an instruction.
 import { members } from './space';
-import { permissions } from './tenant';
+import { permissions, need, type Tenant } from './tenant';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { isInternal, INTERNAL_HEADER } from '../internal';
-import { need, type Tenant } from './tenant';
 import { keepVersion } from './versions';
 import { localToday } from './sample';
 import type { Field } from './viewspec';
@@ -62,7 +61,7 @@ export function readButton(raw: any, l: { name: string; fields: Field[] }): Omit
     if (what === 'add_job' && job) throw fail('One job for each press.');
     if (what === 'set') {
       // An empty set step is the one added below when a button makes a job (it links the record to the job). A saved button
-      // is read again on Confirm, so skip it here; it is added back at the end (studio, 2026-12-22: job-only buttons failed).
+      // is read again on Confirm, so skip it here; it is added back at the end (job-only buttons failed).
       if (!Object.keys(f).length) continue;
       if (set) throw fail('Use one set step, with every value in it.');
       const vals: V = {}; for (const [k, v] of Object.entries(f)) { const fl = keyFor(k, l); if (fl.type === 'calc') throw fail(`${fl.label} is worked out from other fields, so a button can't set it.`); const x = tags(String(v ?? ''), l, false); if (!x.includes('{')) readValues([{ ...fl, required: false }], { [fl.key]: x }, true); vals[fl.key] = x; }

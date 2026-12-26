@@ -1,0 +1,917 @@
+{
+ "quote": {
+  "id": "#",
+  "number": "Q",
+  "customer_id": "cu-bluestem-grain-co-op",
+  "opportunity_id": null,
+  "site_id": null,
+  "contact_id": null,
+  "title": "Tank clean",
+  "scope": "All of it.",
+  "est_date": "day",
+  "hours": 8,
+  "needs": [],
+  "valid_until": "day",
+  "status": "draft",
+  "subtotal": 1541.62,
+  "gst": 77.08,
+  "total": 1618.7,
+  "sent_to": "",
+  "sent_at": "",
+  "accepted_name": "",
+  "signature": "",
+  "accepted_at": "",
+  "accepted_via": "",
+  "po": "",
+  "decline_reason": "",
+  "job_id": null,
+  "notes": "",
+  "sample": 0,
+  "created_by": "Olive Owner",
+  "created_at": "time",
+  "updated_at": "time",
+  "options": [],
+  "chosen": "",
+  "days": 1,
+  "on_sign": {
+   "job": false,
+   "hold": false,
+   "deposit_pct": 0
+  },
+  "signed": null,
+  "after_sign": [],
+  "customer": "Bluestem Grain Co-op",
+  "customer_name": "Bluestem Grain Co-op",
+  "opportunity": null,
+  "operator_key": null,
+  "site": null,
+  "lsd": null,
+  "contact": null,
+  "contact_email": null,
+  "job_number": null,
+  "lines": [
+   {
+    "id": "#",
+    "quote_id": "#",
+    "price_item_id": null,
+    "code": "TRUCK",
+    "label": "Truck",
+    "kind": "equipment",
+    "uom": "hr",
+    "qty": 7.25,
+    "rate": 187.35,
+    "amount": 1358.29,
+    "book_rate": null,
+    "sort": 0
+   },
+   {
+    "id": "#",
+    "quote_id": "#",
+    "price_item_id": null,
+    "code": "HELPER",
+    "label": "Helper",
+    "kind": "labour",
+    "uom": "hr",
+    "qty": 3,
+    "rate": 61.11,
+    "amount": 183.33,
+    "book_rate": null,
+    "sort": 1
+   }
+  ],
+  "status_label": "Draft",
+  "link": null,
+  "sites": [
+   {
+    "id": "s-bluestem-grain-co-op-0",
+    "name": "Elevator, Brantford",
+    "lsd": ""
+   },
+   {
+    "id": "s-bluestem-grain-co-op-1",
+    "name": "Elevator, Woodstock",
+    "lsd": ""
+   }
+  ],
+  "contacts": [
+   {
+    "id": "ct-s2",
+    "name": "Glen Sorensen",
+    "role": "Purchasing lead",
+    "email": "glen.sorensen@bluestem.example"
+   },
+   {
+    "id": "ct-bluestem-grain-co-op",
+    "name": "Mei Tanaka",
+    "role": "Elevator manager",
+    "email": "mei.tanaka@bluestem.example"
+   },
+   {
+    "id": "ct-s1",
+    "name": "Priya Natarajan",
+    "role": "Maintenance lead",
+    "email": "priya.natarajan@bluestem.example"
+   }
+  ],
+  "today": "day",
+  "looks": {
+   "times": 0,
+   "first_at": "",
+   "last_at": "",
+   "on_now": false,
+   "option": "",
+   "seconds": []
+  },
+  "signs": {
+   "usual": {
+    "job": false,
+    "hold": false,
+    "deposit_pct": 0
+   },
+   "may": {
+    "job": true,
+    "hold": true,
+    "deposit_pct": true
+   }
+  },
+  "deposit": null,
+  "costs": [
+   {
+    "id": "",
+    "labour": 0,
+    "equipment": 0,
+    "cost": 0,
+    "left": 1541.62,
+    "pct": 100,
+    "missing": [
+     "the units it needs"
+    ]
+   }
+  ]
+ },
+ "signing page": {
+  "status": 200,
+  "body": {
+   "company": "Acme Field Services",
+   "quote": {
+    "number": "Q",
+    "title": "Tank clean",
+    "scope": "All of it.",
+    "customer": "Bluestem Grain Co-op",
+    "site": null,
+    "lsd": null,
+    "est_date": "day",
+    "valid_until": "day",
+    "status": "sent",
+    "status_label": "Waiting on customer",
+    "days": 1,
+    "hours": 8,
+    "lines": [
+     {
+      "label": "Truck",
+      "qty": 7.25,
+      "uom": "hr",
+      "rate": 187.35,
+      "amount": 1358.29
+     },
+     {
+      "label": "Helper",
+      "qty": 3,
+      "uom": "hr",
+      "rate": 61.11,
+      "amount": 183.33
+     },
+     {
+      "label": "Extra",
+      "qty": 1,
+      "uom": "hr",
+      "rate": 0.33,
+      "amount": 0.33
+     }
+    ],
+    "subtotal": 1541.95,
+    "gst": 77.1,
+    "total": 1619.05,
+    "options": [],
+    "chosen": "",
+    "deposit_pct": 0,
+    "accepted_name": "",
+    "accepted_at": "",
+    "po": "",
+    "signature": "",
+    "record": "",
+    "seal": "hash"
+   }
+  }
+ },
+ "signing page with options": {
+  "status": 200,
+  "body": {
+   "company": "Acme Field Services",
+   "quote": {
+    "number": "Q",
+    "title": "Options",
+    "scope": "All of it.",
+    "customer": "Bluestem Grain Co-op",
+    "site": null,
+    "lsd": null,
+    "est_date": "day",
+    "valid_until": "day",
+    "status": "sent",
+    "status_label": "Waiting on customer",
+    "days": 1,
+    "hours": 10,
+    "lines": [
+     {
+      "label": "Truck",
+      "qty": 2,
+      "uom": "hr",
+      "rate": 99.99,
+      "amount": 199.98
+     }
+    ],
+    "subtotal": 199.98,
+    "gst": 10,
+    "total": 209.98,
+    "options": [
+     {
+      "id": "o37",
+      "name": "Good",
+      "blurb": "One",
+      "best": false,
+      "days": 1,
+      "hours": 10,
+      "lines": [
+       {
+        "label": "Truck",
+        "qty": 1,
+        "uom": "hr",
+        "rate": 99.99,
+        "amount": 99.99
+       }
+      ],
+      "subtotal": 99.99,
+      "gst": 5,
+      "total": 104.99
+     },
+     {
+      "id": "o38",
+      "name": "Better",
+      "blurb": "",
+      "best": true,
+      "days": 1,
+      "hours": 10,
+      "lines": [
+       {
+        "label": "Truck",
+        "qty": 2,
+        "uom": "hr",
+        "rate": 99.99,
+        "amount": 199.98
+       }
+      ],
+      "subtotal": 199.98,
+      "gst": 10,
+      "total": 209.98
+     },
+     {
+      "id": "o39",
+      "name": "Best",
+      "blurb": "",
+      "best": false,
+      "days": 1,
+      "hours": 10,
+      "lines": [
+       {
+        "label": "Truck",
+        "qty": 3,
+        "uom": "hr",
+        "rate": 99.99,
+        "amount": 299.97
+       }
+      ],
+      "subtotal": 299.97,
+      "gst": 15,
+      "total": 314.97
+     }
+    ],
+    "chosen": "",
+    "deposit_pct": 25,
+    "accepted_name": "",
+    "accepted_at": "",
+    "po": "",
+    "signature": "",
+    "record": "",
+    "seal": "hash"
+   }
+  }
+ },
+ "signed": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "quote": {
+    "number": "Q",
+    "title": "Tank clean",
+    "scope": "All of it.",
+    "customer": "Bluestem Grain Co-op",
+    "site": null,
+    "lsd": null,
+    "est_date": "day",
+    "valid_until": "day",
+    "status": "accepted",
+    "status_label": "Accepted",
+    "days": 1,
+    "hours": 8,
+    "lines": [
+     {
+      "label": "Truck",
+      "qty": 7.25,
+      "uom": "hr",
+      "rate": 187.35,
+      "amount": 1358.29
+     },
+     {
+      "label": "Helper",
+      "qty": 3,
+      "uom": "hr",
+      "rate": 61.11,
+      "amount": 183.33
+     },
+     {
+      "label": "Extra",
+      "qty": 1,
+      "uom": "hr",
+      "rate": 0.33,
+      "amount": 0.33
+     }
+    ],
+    "subtotal": 1541.95,
+    "gst": 77.1,
+    "total": 1619.05,
+    "options": [],
+    "chosen": "",
+    "deposit_pct": 0,
+    "accepted_name": "Pat",
+    "accepted_at": "time",
+    "po": "",
+    "signature": "",
+    "record": "hash",
+    "seal": "hash"
+   }
+  }
+ },
+ "signed option": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "quote": {
+    "number": "Q",
+    "title": "Options",
+    "scope": "All of it.",
+    "customer": "Bluestem Grain Co-op",
+    "site": null,
+    "lsd": null,
+    "est_date": "day",
+    "valid_until": "day",
+    "status": "accepted",
+    "status_label": "Accepted",
+    "days": 1,
+    "hours": 10,
+    "lines": [
+     {
+      "label": "Truck",
+      "qty": 3,
+      "uom": "hr",
+      "rate": 99.99,
+      "amount": 299.97
+     }
+    ],
+    "subtotal": 299.97,
+    "gst": 15,
+    "total": 314.97,
+    "options": [
+     {
+      "id": "o37",
+      "name": "Good",
+      "blurb": "One",
+      "best": false,
+      "days": 1,
+      "hours": 10,
+      "lines": [
+       {
+        "label": "Truck",
+        "qty": 1,
+        "uom": "hr",
+        "rate": 99.99,
+        "amount": 99.99
+       }
+      ],
+      "subtotal": 99.99,
+      "gst": 5,
+      "total": 104.99
+     },
+     {
+      "id": "o38",
+      "name": "Better",
+      "blurb": "",
+      "best": true,
+      "days": 1,
+      "hours": 10,
+      "lines": [
+       {
+        "label": "Truck",
+        "qty": 2,
+        "uom": "hr",
+        "rate": 99.99,
+        "amount": 199.98
+       }
+      ],
+      "subtotal": 199.98,
+      "gst": 10,
+      "total": 209.98
+     },
+     {
+      "id": "o39",
+      "name": "Best",
+      "blurb": "",
+      "best": false,
+      "days": 1,
+      "hours": 10,
+      "lines": [
+       {
+        "label": "Truck",
+        "qty": 3,
+        "uom": "hr",
+        "rate": 99.99,
+        "amount": 299.97
+       }
+      ],
+      "subtotal": 299.97,
+      "gst": 15,
+      "total": 314.97
+     }
+    ],
+    "chosen": "o39",
+    "deposit_pct": 25,
+    "accepted_name": "Pat",
+    "accepted_at": "time",
+    "po": "",
+    "signature": "",
+    "record": "hash",
+    "seal": "hash"
+   }
+  }
+ },
+ "deposit invoice": {
+  "status": 200,
+  "body": {
+   "id": "#",
+   "number": "INV",
+   "customer_id": "cu-bluestem-grain-co-op",
+   "status": "sent",
+   "issue_date": "day",
+   "due_date": "day",
+   "po": "",
+   "afe": "",
+   "subtotal": 74.99,
+   "gst": 0,
+   "total": 74.99,
+   "notes": "This deposit comes off the invoice for the work. GST is charged on that invoice.",
+   "exported_at": "",
+   "sample": 0,
+   "created_by": "Quote Q signed",
+   "created_at": "time",
+   "updated_at": "time",
+   "paid_at": "",
+   "intacct_batch": null,
+   "intacct_fp": null,
+   "pay_token": null,
+   "kind": "deposit",
+   "quote_id": "#",
+   "job_id": "#",
+   "customer": "Bluestem Grain Co-op",
+   "billing_email": "",
+   "terms_days": 30,
+   "company": "Acme Field Services",
+   "own_line": {
+    "label": "Deposit, 25% of quote Q: Options",
+    "amount": 74.99
+   },
+   "credits": [],
+   "from_quote": {
+    "id": "#",
+    "number": "Q",
+    "job_id": "#",
+    "job_number": "J"
+   },
+   "masters": [],
+   "tickets": []
+  }
+ },
+ "ticket": {
+  "id": "#",
+  "number": "FT",
+  "client_id": null,
+  "job_id": null,
+  "booking_id": null,
+  "customer_id": "cu-bluestem-grain-co-op",
+  "site_id": null,
+  "unit_id": null,
+  "work_date": "day",
+  "start_at": "time",
+  "end_at": "time",
+  "km": 0,
+  "crew": [],
+  "po": "PO-7",
+  "afe": "",
+  "cost_code": "",
+  "description": "Work",
+  "status": "draft",
+  "subtotal": 1561.64,
+  "gst": 78.08,
+  "total": 1639.72,
+  "signed_name": "",
+  "signed_at": "",
+  "signed_via": "",
+  "approval_email": "",
+  "dispute_reason": "",
+  "approved_by": "",
+  "approved_at": "",
+  "invoice_id": null,
+  "sample": 0,
+  "created_by": "Olive Owner",
+  "created_at": "time",
+  "updated_at": "time",
+  "customer": "Bluestem Grain Co-op",
+  "billing_email": "",
+  "requires_po": 1,
+  "unit_no": null,
+  "unit_type": null,
+  "job_number": null,
+  "job_title": null,
+  "site_name": null,
+  "lsd": null,
+  "invoice_number": null,
+  "lines": [
+   {
+    "id": "#",
+    "ticket_id": "#",
+    "price_item_id": null,
+    "code": "TRUCK",
+    "label": "Truck",
+    "kind": "equipment",
+    "uom": "hr",
+    "qty": 7.25,
+    "rate": 187.35,
+    "amount": 1358.29,
+    "book_rate": null,
+    "sort": 0
+   },
+   {
+    "id": "#",
+    "ticket_id": "#",
+    "price_item_id": null,
+    "code": "HELPER",
+    "label": "Helper",
+    "kind": "labour",
+    "uom": "hr",
+    "qty": 3,
+    "rate": 61.11,
+    "amount": 183.33,
+    "book_rate": null,
+    "sort": 1
+   },
+   {
+    "id": "#",
+    "ticket_id": "#",
+    "price_item_id": null,
+    "code": "MORE",
+    "label": "More",
+    "kind": "equipment",
+    "uom": "hr",
+    "qty": 2,
+    "rate": 10.01,
+    "amount": 20.02,
+    "book_rate": null,
+    "sort": 2
+   }
+  ],
+  "photos": [],
+  "status_label": "Draft",
+  "has_signature": false,
+  "signature": null,
+  "approval_link": null,
+  "can": {
+   "edit": true,
+   "approve": true,
+   "bill": true
+  }
+ },
+ "approval page": {
+  "status": 200,
+  "body": {
+   "company": "Acme Field Services",
+   "ticket": {
+    "id": "#",
+    "number": "FT",
+    "customer": "Bluestem Grain Co-op",
+    "work_date": "day",
+    "start_at": "time",
+    "end_at": "time",
+    "unit_no": null,
+    "job_number": null,
+    "job_title": null,
+    "site": "",
+    "po": "PO-7",
+    "afe": "",
+    "cost_code": "",
+    "description": "Work",
+    "crew": [],
+    "lines": [
+     {
+      "label": "Truck",
+      "uom": "hr",
+      "qty": 7.25,
+      "rate": 187.35,
+      "amount": 1358.29
+     },
+     {
+      "label": "Helper",
+      "uom": "hr",
+      "qty": 3,
+      "rate": 61.11,
+      "amount": 183.33
+     },
+     {
+      "label": "More",
+      "uom": "hr",
+      "qty": 2,
+      "rate": 10.01,
+      "amount": 20.02
+     }
+    ],
+    "subtotal": 1561.64,
+    "gst": 78.08,
+    "total": 1639.72,
+    "status": "submitted",
+    "status_label": "Waiting on customer",
+    "signed_name": "",
+    "signed_at": "",
+    "signed_via": "",
+    "dispute_reason": "",
+    "photos": [],
+    "invoice_number": null
+   }
+  }
+ },
+ "invoice 0": {
+  "status": 200,
+  "body": {
+   "id": "#",
+   "number": "INV",
+   "customer_id": "cu-bluestem-grain-co-op",
+   "status": "draft",
+   "issue_date": "day",
+   "due_date": "day",
+   "po": "PO-7",
+   "afe": "",
+   "subtotal": 1986.65,
+   "gst": 103.08,
+   "total": 2089.73,
+   "notes": "",
+   "exported_at": "",
+   "sample": 0,
+   "created_by": "Olive Owner",
+   "created_at": "time",
+   "updated_at": "time",
+   "paid_at": "",
+   "intacct_batch": null,
+   "intacct_fp": null,
+   "pay_token": null,
+   "kind": "",
+   "quote_id": null,
+   "job_id": null,
+   "customer": "Bluestem Grain Co-op",
+   "billing_email": "",
+   "terms_days": 30,
+   "company": "Acme Field Services",
+   "own_line": null,
+   "credits": [
+    {
+     "id": "#",
+     "number": "INV",
+     "amount": 74.99
+    }
+   ],
+   "from_quote": null,
+   "masters": [],
+   "tickets": [
+    {
+     "id": "#",
+     "number": "FT",
+     "work_date": "day",
+     "subtotal": 1561.64,
+     "signed_name": "Pat",
+     "unit_no": null,
+     "job_number": null,
+     "lsd": null,
+     "lines": [
+      {
+       "id": "#",
+       "ticket_id": "#",
+       "price_item_id": null,
+       "code": "TRUCK",
+       "label": "Truck",
+       "kind": "equipment",
+       "uom": "hr",
+       "qty": 7.25,
+       "rate": 187.35,
+       "amount": 1358.29,
+       "book_rate": null,
+       "sort": 0
+      },
+      {
+       "id": "#",
+       "ticket_id": "#",
+       "price_item_id": null,
+       "code": "HELPER",
+       "label": "Helper",
+       "kind": "labour",
+       "uom": "hr",
+       "qty": 3,
+       "rate": 61.11,
+       "amount": 183.33,
+       "book_rate": null,
+       "sort": 1
+      },
+      {
+       "id": "#",
+       "ticket_id": "#",
+       "price_item_id": null,
+       "code": "MORE",
+       "label": "More",
+       "kind": "equipment",
+       "uom": "hr",
+       "qty": 2,
+       "rate": 10.01,
+       "amount": 20.02,
+       "book_rate": null,
+       "sort": 2
+      }
+     ]
+    },
+    {
+     "id": "#",
+     "number": "FT",
+     "work_date": "day",
+     "subtotal": 500,
+     "signed_name": "Pat",
+     "unit_no": null,
+     "job_number": "J",
+     "lsd": null,
+     "lines": [
+      {
+       "id": "#",
+       "ticket_id": "#",
+       "price_item_id": null,
+       "code": "TRUCK",
+       "label": "Truck",
+       "kind": "equipment",
+       "uom": "hr",
+       "qty": 5,
+       "rate": 100,
+       "amount": 500,
+       "book_rate": null,
+       "sort": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "payment page": {
+  "status": 200,
+  "body": {
+   "company": "Acme Field Services",
+   "number": "INV",
+   "customer": "Bluestem Grain Co-op",
+   "issue_date": "day",
+   "due_date": "day",
+   "po": "PO-7",
+   "afe": "",
+   "subtotal_cents": 198665,
+   "gst_cents": 10308,
+   "total_cents": 208973,
+   "paid_cents": 0,
+   "balance_cents": 208973,
+   "state": "owing",
+   "can_pay": false,
+   "test": true
+  }
+ },
+ "QuickBooks file": {
+  "status": 200,
+  "body": "InvoiceNo,Customer,InvoiceDate,DueDate,Terms,Memo,Item(Product/Service),ItemDescription,ItemQuantity,ItemRate,ItemAmount,ItemTaxCode,ServiceDate\r\nINV-5004,Bluestem Grain Co-op,day,day,Net 30,,DEPOSIT,\"Deposit, 25% of quote Q: Options\",1,74.99,74.99,Out of Scope,day\r\nINV-5005,Bluestem Grain Co-op,day,day,Net 30,PO-7,TRUCK,FT · Truck (hr),7.25,187.35,1358.29,GST,day\r\nINV-5005,Bluestem Grain Co-op,day,day,Net 30,PO-7,HELPER,FT · Helper (hr),3,61.11,183.33,GST,day\r\nINV-5005,Bluestem Grain Co-op,day,day,Net 30,PO-7,MORE,FT · More (hr),2,10.01,20.02,GST,day\r\nINV-5005,Bluestem Grain Co-op,day,day,Net 30,PO-7,TRUCK,FT · Truck (hr),5,100,500,GST,day\r\nINV-5005,Bluestem Grain Co-op,day,day,Net 30,PO-7,DEPOSIT,Less deposit INV,1,-74.99,-74.99,Out of Scope,day\r\nINV-5006,Bluestem Grain Co-op,day,day,Net 30,PO-8,Truck,MT · Truck (day),1,333.33,333.33,GST,day\r\n"
+ },
+ "Intacct file": {
+  "status": 200,
+  "body": "DONOTIMPORT,INVOICE_NO,PO_NO,CUSTOMER_ID,CREATED_DATE,DUE_DATE,TOTAL_DUE,TERM_NAME,DESCRIPTION,LINE_NO,ACCT_NO,AMOUNT,MEMO,LOCATION_ID,DEPT_ID\r\n,INV,,C-1,day,day,74.99,,INV Bluestem Grain Co-op,1,4000,74.99,Deposit 25% of quote Q: Options,,\r\n,INV,PO-7,C-1,day,day,2089.73,,INV Bluestem Grain Co-op,1,4000,1358.29,FT Truck,,\r\n,,,,,,,,,2,4000,183.33,FT Helper,,\r\n,,,,,,,,,3,4000,20.02,FT More,,\r\n,,,,,,,,,4,4000,500.00,FT Truck,,\r\n,,,,,,,,,5,4000,-74.99,Less deposit INV,,\r\n,,,,,,,,,6,2200,103.08,GST 5%,,\r\n"
+ },
+ "emails": [
+  {
+   "to": [
+    {
+     "address": "buyer@customer.internal"
+    }
+   ],
+   "subject": "Quote Q from Acme Field Services: Tank clean",
+   "html": "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body style=\"margin:0;background:#F1F3F8;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#C1238\">\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td align=\"center\" style=\"padding:24px 12px\">\n<table width=\"640\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:640px;background:#FFFFFF;border:1px solid #DDE2F0;border-radius:10px\">\n<tr><td style=\"padding:18px 24px;border-bottom:1px solid #DDE2F0;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#B2FC4\">OSMOSIS · Quote Q</td></tr>\n<tr><td style=\"padding:22px 24px;font-size:15px;line-height:1.55\"><p style=\"margin:0 0 10px\"><b>Tank clean</b></p><p style=\"white-space:pre-wrap;margin:0 0 12px\">All of it.</p><table width=\"100%\" style=\"font-size:14px\"><tr><td style=\"padding:4px 0\">Truck</td><td style=\"padding:4px 8px;color:#D6589\">7.25 hr × $187.35</td><td style=\"padding:4px 0;text-align:right\">$1358.29</td></tr><tr><td style=\"padding:4px 0\">Helper</td><td style=\"padding:4px 8px;color:#D6589\">3 hr × $61.11</td><td style=\"padding:4px 0;text-align:right\">$183.33</td></tr><tr><td style=\"padding:4px 0\">Extra</td><td style=\"padding:4px 8px;color:#D6589\">1 hr × $0.33</td><td style=\"padding:4px 0;text-align:right\">$0.33</td></tr><tr><td colspan=\"2\" style=\"padding-top:8px\">GST 5%</td><td style=\"text-align:right;padding-top:8px\">$77.10</td></tr><tr><td colspan=\"2\"><b>Total</b></td><td style=\"text-align:right\"><b>$1,619.05</b></td></tr></table><p style=\"margin:16px 0\"><a href=\"http://host/q/link\" style=\"background:#a;color:#fff;padding:10px 16px;border-radius:7px;text-decoration:none\">Review and sign</a></p><p style=\"font-size:12px;color:#D6589\">Valid until day.</p></td></tr>\n<tr><td style=\"padding:14px 24px;border-top:1px solid #DDE2F0;font-size:11px;color:#D6589\">Sent by OSMOSIS</td></tr>\n</table></td></tr></table></body></html>",
+   "text": "Quote Q: Tank clean\nTotal $1,619.05 incl. GST\nReview and sign: http://host/q/link\nValid until day"
+  },
+  {
+   "to": [
+    {
+     "address": "buyer@customer.internal"
+    }
+   ],
+   "subject": "Quote Q from Acme Field Services: Options",
+   "html": "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body style=\"margin:0;background:#F1F3F8;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#C1238\">\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td align=\"center\" style=\"padding:24px 12px\">\n<table width=\"640\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:640px;background:#FFFFFF;border:1px solid #DDE2F0;border-radius:10px\">\n<tr><td style=\"padding:18px 24px;border-bottom:1px solid #DDE2F0;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#B2FC4\">OSMOSIS · Quote Q</td></tr>\n<tr><td style=\"padding:22px 24px;font-size:15px;line-height:1.55\"><p style=\"margin:0 0 10px\"><b>Options</b></p><p style=\"white-space:pre-wrap;margin:0 0 12px\">All of it.</p><table width=\"100%\" style=\"font-size:14px\"><tr><td style=\"padding:6px 0\"><b>Good</b><div style=\"color:#D6589\">One</div></td><td></td><td style=\"padding:6px 0;text-align:right;vertical-align:top\">$104.99</td></tr><tr><td style=\"padding:6px 0\"><b>Better</b> (suggested)</td><td></td><td style=\"padding:6px 0;text-align:right;vertical-align:top\">$209.98</td></tr><tr><td style=\"padding:6px 0\"><b>Best</b></td><td></td><td style=\"padding:6px 0;text-align:right;vertical-align:top\">$314.97</td></tr><tr><td colspan=\"3\" style=\"padding-top:8px;color:#D6589\">Prices include GST. Compare them line by line on the link.</td></tr></table><p style=\"margin:16px 0\"><a href=\"http://host/q/link\" style=\"background:#a;color:#fff;padding:10px 16px;border-radius:7px;text-decoration:none\">Compare and sign</a></p><p style=\"font-size:12px;color:#D6589\">Valid until day.</p></td></tr>\n<tr><td style=\"padding:14px 24px;border-top:1px solid #DDE2F0;font-size:11px;color:#D6589\">Sent by OSMOSIS</td></tr>\n</table></td></tr></table></body></html>",
+   "text": "Quote Q: Options\nGood: $104.99 incl. GST\nBetter: $209.98 incl. GST\nBest: $314.97 incl. GST\nReview and sign: http://host/q/link\nValid until day"
+  },
+  {
+   "to": [
+    {
+     "address": "boss@customer.internal"
+    }
+   ],
+   "subject": "Work order FT from Acme Field Services: please approve",
+   "html": "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body style=\"margin:0;background:#F1F3F8;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#C1238\">\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td align=\"center\" style=\"padding:24px 12px\">\n<table width=\"640\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:640px;background:#FFFFFF;border:1px solid #DDE2F0;border-radius:10px\">\n<tr><td style=\"padding:18px 24px;border-bottom:1px solid #DDE2F0;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#B2FC4\">OSMOSIS · Work order FT</td></tr>\n<tr><td style=\"padding:22px 24px;font-size:15px;line-height:1.55\"><p>Acme Field Services sent you work order <b>FT</b> for day.</p><p>Total <b>$1639.72</b> including GST.</p><p><a href=\"http://host/approve/link\" style=\"display:inline-block;background:#B2FC4;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none\">Review and approve</a></p><p style=\"color:#;font-size:12px\">You can approve or dispute it from that page. No sign-in needed.</p></td></tr>\n<tr><td style=\"padding:14px 24px;border-top:1px solid #DDE2F0;font-size:11px;color:#D6589\">Sent by OSMOSIS</td></tr>\n</table></td></tr></table></body></html>",
+   "text": "Acme Field Services sent you work order FT (day), total $1639.72. Review and approve: http://host/approve/link"
+  }
+ ],
+ "rows": {
+  "quotes": [
+   {
+    "number": "Q",
+    "subtotal": 1541.95,
+    "gst": 77.1,
+    "total": 1619.05
+   },
+   {
+    "number": "Q",
+    "subtotal": 299.97,
+    "gst": 15,
+    "total": 314.97
+   }
+  ],
+  "tickets": [
+   {
+    "number": "FT",
+    "subtotal": 1561.64,
+    "gst": 78.08,
+    "total": 1639.72
+   },
+   {
+    "number": "FT",
+    "subtotal": 500,
+    "gst": 25,
+    "total": 525
+   }
+  ],
+  "invoices": [
+   {
+    "number": "INV",
+    "kind": "",
+    "subtotal": 1000,
+    "gst": 50,
+    "total": 1050,
+    "notes": ""
+   },
+   {
+    "number": "INV",
+    "kind": "deposit",
+    "subtotal": 74.99,
+    "gst": 0,
+    "total": 74.99,
+    "notes": "This deposit comes off the invoice for the work. GST is charged on that invoice."
+   },
+   {
+    "number": "INV",
+    "kind": "",
+    "subtotal": 1986.65,
+    "gst": 103.08,
+    "total": 2089.73,
+    "notes": ""
+   },
+   {
+    "number": "INV",
+    "kind": "",
+    "subtotal": 333.33,
+    "gst": 16.67,
+    "total": 350,
+    "notes": "P-9001 Shutdown: 1 approved master work order, day."
+   }
+  ]
+ }
+}

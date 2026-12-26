@@ -1,6 +1,6 @@
-// Getting a company's people on (Rylee, 2026-12-17). An owner adds people by email with a name, a role and an AI tier, one
+// Getting a company's people on. An owner adds people by email with a name, a role and an AI tier, one
 // at a time or a list at once. Someone joins the first time they sign in with that address: their role and tier apply,
-// and they are tied to their record in People, so a crew member sees their own jobs straight away. A person who
+// and they are tied to their record in People, so a team member sees their own jobs straight away. A person who
 // already has a workspace of their own is asked before they join another one (signup.ts, /join).
 import type { Env, User } from '../env';
 import { companyDb } from '../db/companies';
@@ -34,7 +34,7 @@ export async function acceptInvite(env: Env, user: User, companyId: string, ip: 
     const named = inv.person_id ? await db.prepare('SELECT id FROM people WHERE id=?').bind(inv.person_id).first<any>() : null;
     const byEmail = named ?? await db.prepare(`SELECT id FROM people WHERE lower(email)=? AND status<>'inactive' LIMIT 1`).bind(user.email.toLowerCase()).first<any>();
     if (byEmail && await free(byEmail.id)) person = byEmail.id;
-    // Crew need a People record to be booked and to see their own day; the office can do without one.
+    // Staff need a People record to be booked and to see their own day; the office can do without one.
     else if (!byEmail && name && ['field', 'supervisor'].includes(inv.role)) {
       person = `p-${crypto.randomUUID().slice(0, 12)}`;
       await db.prepare(`INSERT INTO people (id,name,position,phone,email,status,created_at,updated_at) VALUES (?,?,?,?,?,'active',?,?)`).bind(person, name, inv.role === 'supervisor' ? 'Supervisor' : '', user.phone ?? '', user.email.toLowerCase(), at, at).run();

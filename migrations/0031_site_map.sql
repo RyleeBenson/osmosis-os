@@ -1,4 +1,4 @@
--- Immersive site map (Rylee, 2026-12-05, via desktop-app; docs/MAP-DATA-SOURCES.md).
+-- Immersive site map.
 
 -- Public: every standing well in Alberta from AER ST37 (surface hole + production string), loaded monthly by
 -- scripts/load-st37.mjs into the main database. Reclaimed and cancelled licences are left out. One row per licence.

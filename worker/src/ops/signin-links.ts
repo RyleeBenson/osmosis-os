@@ -1,11 +1,10 @@
-// Google and Microsoft by signing in (Rylee, 2026-12-17: "if someone has Google Drive or Google Workspace, they want that to
-// immediately work"). The owner presses one button, signs in on Google's or Microsoft's own page, and Ops gets read-only access
+// Google and Microsoft by signing in. The owner presses one button, signs in on Google's or Microsoft's own page, and Ops gets read-only access
 // it renews by itself. It uses the sign-in apps Ops already has for mail (connectors/mailbox.ts), and the same way back.
 // Every request is written here by hand from the providers' own documents, read 2026-12-17:
 //   Drive v3 files.list / files.export / files.get, Sheets v4 spreadsheets.values.get and spreadsheets.get, Calendar v3
 //   calendarList.list and events.list; Microsoft Graph v1.0 driveItem search, recent, sharedWithMe, workbook usedRange and
 //   worksheets, and calendarView.
-// Since 0000282 (Rylee 2026-12-20: "they need to be able to be picked whatever they want"): the owner picks Look only, Look and
+// The owner picks Look only, Look and
 // change or Full access, and the sign-in asks Google or Microsoft for the scopes of that level (`scopeAt`). The change parts below
 // were written from the same documents, read 2026-12-20: Drive v3 files.create / files.update / files.copy / files.delete /
 // permissions.create, Sheets v4 values.update / values.append / spreadsheets.create, Calendar v3 events.insert / patch / delete;
@@ -17,7 +16,7 @@ import { DRIVE_TOOLS, GOOGLE_TOOLS } from './google-tools.ts';
 
 export type SignIn = 'google' | 'microsoft';
 export interface SignInRecipe { name: string; host: string; base: string; /** Look only. */ scope: string; /** Look and change, and Full access. */ change: string; full: string; parts: RawPart[]; covers: string;
-  /** Signed in with the client Google marks as an AI agent: the same things, through Google's own servers for AI (docs/PLAN-google-drive-mcp-2026-12-22.md). */
+  /** Signed in with the client Google marks as an AI agent: the same things, through Google's own servers for AI. */
   agent?: { scope: string; change: string; full: string; parts: RawPart[] } }
 
 export const SIGNIN: Record<SignIn, SignInRecipe> = {
@@ -89,7 +88,7 @@ export const SIGNIN: Record<SignIn, SignInRecipe> = {
       { name: 'write_excel', title: 'Write cells in an Excel tab', method: 'PATCH', path: "/drives/{driveId}/items/{itemId}/workbook/worksheets/{sheet}/range(address='{address}')", about: 'Writes values into a range like A1:C3: values is a list of rows, each a list of cells, the same size as the range.',
         takes: [{ name: 'driveId', needed: true }, { name: 'itemId', needed: true }, { name: 'sheet', needed: true }, { name: 'address', needed: true }, { name: 'values', in: 'body', type: 'array', needed: true }] },
       { name: 'add_table_rows', title: 'Add rows to an Excel table', method: 'POST', path: '/drives/{driveId}/items/{itemId}/workbook/tables/{table}/rows', change: true, about: 'Adds rows to the end of a table: values is a list of rows.', takes: [{ name: 'driveId', needed: true }, { name: 'itemId', needed: true }, { name: 'table', needed: true }, { name: 'values', in: 'body', type: 'array', needed: true }] },
-      { name: 'create_event', title: 'Add an event to the Outlook calendar', method: 'POST', path: '/me/events', change: true, about: 'start and end are { "dateTime": "2026-12-21T09:00:00", "timeZone": "America/Edmonton" }. Outlook sends invitations to every attendee as soon as it is made. attendees is a list of { "emailAddress": { "address": "..." }, "type": "required" }.',
+      { name: 'create_event', title: 'Add an event to the Outlook calendar', method: 'POST', path: '/me/events', change: true, about: 'start and end are { "dateTime": "2026-12-21T09:00:00", "timeZone": "Europe/London" }. Outlook sends invitations to every attendee as soon as it is made. attendees is a list of { "emailAddress": { "address": "..." }, "type": "required" }.',
         takes: [{ name: 'subject', in: 'body', needed: true }, { name: 'start', in: 'body', type: 'object', needed: true }, { name: 'end', in: 'body', type: 'object', needed: true }, { name: 'body', in: 'body', type: 'object', about: '{ "contentType": "text", "content": "..." }' }, { name: 'location', in: 'body', type: 'object', about: '{ "displayName": "..." }' }, { name: 'attendees', in: 'body', type: 'array' }] },
       { name: 'update_event', title: 'Change an Outlook event', method: 'PATCH', path: '/me/events/{id}', about: 'Changes only the fields sent.', takes: [{ name: 'id', needed: true }, { name: 'subject', in: 'body' }, { name: 'start', in: 'body', type: 'object' }, { name: 'end', in: 'body', type: 'object' }, { name: 'body', in: 'body', type: 'object' }, { name: 'location', in: 'body', type: 'object' }, { name: 'attendees', in: 'body', type: 'array' }] },
       // ---- Full access only (they delete or share)

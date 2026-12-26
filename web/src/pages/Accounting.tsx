@@ -1,12 +1,14 @@
 // Sage Intacct export: AR invoices and the labour job-cost journal as CSV files the accountant imports into Intacct.
 // Anything that would make Intacct reject the file is listed first and blocks the download. Every download is a batch,
 // so the same invoices or timesheets are never sent twice by accident. Server: worker/src/ops/accounting.ts.
+import { HOME, cash, cur, plainName } from '../../../worker/src/ops/currency';
 import { useEffect, useState } from 'react';
 import { api, newKey } from '../api';
 import { toast, toastErr, Skeleton, Link } from '../ui';
 import { Modal } from './Projects';
+import { supTax } from '../ops';
 
-const cad = (n: number) => `$${(Math.round(n * 100) / 100).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const cad = (n: number) => cash(n);
 const KIND: Record<string, string> = { ar_invoices: 'AR invoices', gl_labour: 'Labour journal' };
 
 export default function Accounting() {
@@ -32,10 +34,10 @@ export default function Accounting() {
         <div className="field" style={{ margin: 0 }}><label htmlFor="ax-from">From</label><input id="ax-from" type="date" className="input" value={q.from} onChange={e => e.target.value && pick({ ...q, from: e.target.value })} /></div>
         <div className="field" style={{ margin: 0 }}><label htmlFor="ax-to">To</label><input id="ax-to" type="date" className="input" value={q.to} onChange={e => e.target.value && pick({ ...q, to: e.target.value })} /></div>
       </div>
-      {!mapped && <div className="sheet-b small" style={{ borderTop: '1px solid var(--rule-2)' }}>Start with <button className="btn ghost sm" onClick={() => setAccts(true)}>Accounts</button>: the revenue, GST and labour accounts from your Intacct chart of accounts.</div>}
+      {!mapped && <div className="sheet-b small" style={{ borderTop: '1px solid var(--rule-2)' }}>Start with <button className="btn ghost sm" onClick={() => setAccts(true)}>Accounts</button>: the revenue, {supTax()} and labour accounts from your Intacct chart of accounts.</div>}
     </div>
     <div className="ax-grid">
-      <ExportCard kind="ar_invoices" title="AR invoices" q={q} onDone={() => load()} sub={`Sent and paid invoices issued ${q.from} to ${q.to}: one row per line, GST as its own line, department and location from the project's division.`}
+      <ExportCard kind="ar_invoices" title="AR invoices" q={q} onDone={() => load()} sub={`Sent and paid invoices issued ${q.from} to ${q.to}: one row per line, ${supTax()} as its own line, department and location from the project's division.`}
         count={`${d.ar.ready.length} invoice${d.ar.ready.length === 1 ? '' : 's'} · ${cad(d.ar.total)}`}
         notes={[d.ar.already.length ? `${d.ar.already.length} already in an earlier batch` : '', d.ar.drafts ? `${d.ar.drafts} draft${d.ar.drafts === 1 ? '' : 's'} left out until marked sent` : ''].filter(Boolean)}
         exceptions={d.ar.exceptions} hasAlready={d.ar.already.length > 0} empty={!d.ar.ready.length}
@@ -59,7 +61,7 @@ export default function Accounting() {
         <thead><tr><th>Made</th><th>File</th><th>Period</th><th className="n">Items</th><th className="n">Total</th><th>In Intacct</th><th></th></tr></thead>
         <tbody>{d.batches.map((b: any) => <tr key={b.id}><td className="small nowrap">{b.created_at.slice(0, 16).replace('T', ' ')} UTC<div className="tiny mute">{b.created_by}</div></td><td>{KIND[b.kind] ?? b.kind}{b.again ? <span className="tiny mute"> · sent again</span> : null}{b.correction ? <span className="tiny mute"> · correction</span> : null}</td><td className="small nowrap">{b.period_from} to {b.period_to}</td><td className="n">{b.items}</td><td className="n">{cad(b.total)}</td><td className="small"><BatchState b={b} onDone={() => load()} /></td><td><a className="btn ghost sm" href={`/api/ops/accounting/batch/${b.id}`} download={b.filename}>Download</a></td></tr>)}</tbody>
       </table></div>}
-      <p className="tiny mute" style={{ margin: '8px 16px 12px' }}>{d.source} Import in Intacct under Company &gt; Setup &gt; Configuration &gt; Import data, AR invoices or Journal entries.</p>
+      <p className="tiny mute" style={{ margin: '8px 16px 12px' }}>{d.source}{cur() !== HOME && ` The files carry no currency, so your Intacct company has to be in ${plainName()}.`} Import in Intacct under Company &gt; Setup &gt; Configuration &gt; Import data, AR invoices or Journal entries.</p>
     </div>
     {accts && <AccountsDialog d={d} onClose={(saved) => { setAccts(false); if (saved) load(); }} />}
   </>;
@@ -130,7 +132,7 @@ function AccountsDialog({ d, onClose }: { d: any; onClose: (saved: boolean) => v
         <p className="small mute" style={{ marginTop: 0 }}>Account numbers exactly as they are in your Intacct chart of accounts. Customer IDs, divisions (department and location) and employee numbers come from each customer, project controls and pay rates.</p>
         <h3 className="small">Revenue by kind of line</h3>
         <div className="two">{d.revenueKeys.map((k: any) => <div className="field" key={k.key}><label htmlFor={`ax-r-${k.key}`}>{k.label}</label><input id={`ax-r-${k.key}`} className="input" value={f.revenue[k.key] ?? ''} onChange={e => setF((x: any) => ({ ...x, revenue: { ...x.revenue, [k.key]: e.target.value } }))} /></div>)}</div>
-        <div className="two"><div className="field"><label htmlFor="ax-gst">GST collected</label><input id="ax-gst" className="input" value={f.gst} onChange={set('gst')} /></div><div /></div>
+        <div className="two"><div className="field"><label htmlFor="ax-gst">{supTax() === 'GST' ? 'GST' : 'Tax'} collected</label><input id="ax-gst" className="input" value={f.gst} onChange={set('gst')} /></div><div /></div>
         <h3 className="small">Labour journal</h3>
         <div className="two">
           <div className="field"><label htmlFor="ax-lc">Labour cost (debit)</label><input id="ax-lc" className="input" value={f.labourCost} onChange={set('labourCost')} /></div>

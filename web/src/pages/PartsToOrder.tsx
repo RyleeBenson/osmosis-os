@@ -1,11 +1,12 @@
 // Parts to order: what booked jobs will run short of, who has enough of it and at what price, and one press to draft the
 // orders. Each draft waits on its own page for Approve. Server: worker/src/ops/parts.ts.
+import { cash } from '../../../worker/src/ops/currency';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { toast, toastErr, Skeleton, Link, useRoute } from '../ui';
-import { dayLabel } from '../ops';
+import { dayLabel, supTax } from '../ops';
 
-const cad = (n: number) => `$${n.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const cad = (n: number) => cash(n);
 const day = (d: string) => dayLabel(d, { weekday: 'short', month: 'short', day: 'numeric' });
 export function PartsToOrder({ onOrders }: { onOrders: () => void }) {
   const { go } = useRoute();
@@ -43,7 +44,7 @@ export function PartsToOrder({ onOrders }: { onOrders: () => void }) {
         </>}
       </article>; })}</div>}
     {d.jobs_without_parts.length > 0 && <div className="parts-bare"><b>{d.jobs_without_parts.length} booked {d.jobs_without_parts.length === 1 ? 'job lists' : 'jobs list'} no parts, so nothing is counted for {d.jobs_without_parts.length === 1 ? 'it' : 'them'}:</b> {d.jobs_without_parts.map((j: any, i: number) => <span key={j.id}>{i > 0 && ', '}<Link to={`/jobs/${j.id}`}>{j.number}</Link> {j.customer}</span>)}. Set the usual parts for that type of unit below, or add parts to the job’s load list.</div>}
-    {going.length > 0 && d.can_order && <div className="parts-go"><span>{going.length} {going.length === 1 ? 'part' : 'parts'} from {sups.size} {sups.size === 1 ? 'supplier' : 'suppliers'}, <b className="num">{cad(total)}</b> before GST</span><button className="btn primary" disabled={busy} onClick={draft}>{busy ? 'Drafting…' : sups.size === 1 ? 'Draft the order' : `Draft ${sups.size} orders`}</button><span className="tiny mute">Nothing is sent. Each order waits for Approve.</span></div>}
+    {going.length > 0 && d.can_order && <div className="parts-go"><span>{going.length} {going.length === 1 ? 'part' : 'parts'} from {sups.size} {sups.size === 1 ? 'supplier' : 'suppliers'}, <b className="num">{cad(total)}</b> before {supTax()}</span><button className="btn primary" disabled={busy} onClick={draft}>{busy ? 'Drafting…' : sups.size === 1 ? 'Draft the order' : `Draft ${sups.size} orders`}</button><span className="tiny mute">Nothing is sent. Each order waits for Approve.</span></div>}
     <Usual onChange={() => load()} />
   </div>;
 }
