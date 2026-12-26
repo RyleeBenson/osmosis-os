@@ -1,4 +1,4 @@
-// Deposit invoices (2026-12-16). A deposit is asked for when a quote is signed, before there are any field tickets, so it is
+// Deposit invoices (2026-12-16). A deposit is asked for when a quote is signed, before there are any work orders, so it is
 // an invoice with one line of its own. It is always a draft: a person reads it and sends it.
 // GST: a deposit is not payment for the work until it is applied to it (Excise Tax Act s. 168(9), CRA GST 300-6-8, read
 // 2026-12-16), so the deposit carries no GST. The invoice for the work charges GST on the whole price and takes the deposit

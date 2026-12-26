@@ -1,4 +1,4 @@
-// Crew sheets: each person's day (jobs, site, GPS, contact, unit, crew mates, scope), printable,
+// Day sheets: each person's day (jobs, site, GPS, contact, unit, staff mates, scope), printable,
 // and pushed to each person's phone once their sign-in is linked to their employee record.
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -11,11 +11,11 @@ import { ClockCard } from './Field';
 import { Pretrip, shrink } from '../pretrip';
 import { Directions, placeTo } from '../place';
 
-/** The tickets the units on this sheet require, from the company's own unit type rules. */
+/** The work orders the units on this sheet require, from the company's own unit type rules. */
 function ticketsFor(types: any[], stops: any[]) {
   const need = new Set<string>();
   for (const x of stops) { const ty = types.find(t => t.code === x.type); try { for (const k of JSON.parse(ty?.tickets || '[]')) need.add(k); } catch { /* none */ } }
-  return need.size ? `Tickets on you: ${[...need].join(', ')}.` : '';
+  return need.size ? `Work orders on you: ${[...need].join(', ')}.` : '';
 }
 
 export default function Sheets({ date: initial }: { date?: string }) {
@@ -46,7 +46,7 @@ export default function Sheets({ date: initial }: { date?: string }) {
       <OutboxBar />
       {isCrew(meta.role) && <MyJourney bump={d} />}
       <div className="bhead">
-        <h1>{isCrew(meta.role) ? 'My day' : 'Crew sheets'}</h1>
+        <h1>{isCrew(meta.role) ? 'My day' : 'Day sheets'}</h1>
         <div className="datenav noprint">
           <button onClick={() => setDate(addDays(date, -1))}>‹</button>
           <span className="lbl">{dayLabel(date, { weekday: 'short', month: 'short', day: 'numeric' })}{date === meta.today ? ' · Today' : date === addDays(meta.today, 1) ? ' · Tomorrow' : ''}</span>
@@ -57,11 +57,11 @@ export default function Sheets({ date: initial }: { date?: string }) {
         {isCrew(meta.role) && can(meta, 'tickets.write') && <Link to="/scan" className="btn ghost sm noprint">Scan parts</Link>}
         {isCrew(meta.role) && <Link to="/capture" className="btn ghost sm noprint">Capture</Link>}
         <button className="btn ghost sm noprint" onClick={() => print()}>Print</button>
-        {can(meta, 'book') && <button className="btn sm noprint" onClick={send} disabled={busy || !list.length}>{busy ? <><span className="spinner light" style={{ marginRight: 6 }} />Sending</> : 'Send to crews'}</button>}
+        {can(meta, 'book') && <button className="btn sm noprint" onClick={send} disabled={busy || !list.length}>{busy ? <><span className="spinner light" style={{ marginRight: 6 }} />Sending</> : 'Send to teams'}</button>}
       </div>
       {!isCrew(meta.role) && <p className="mute small noprint" style={{ marginTop: -4 }}>Built from the board. Change a booking and the sheet changes with it. Sending notifies everyone whose sign-in is linked to their employee record (Settings → Team).</p>}
       {meta.personId && date === meta.today && <ClockCard key={clockKey} onPretrip={setPretrip} onChanged={reload} />}
-      {!d ? <Skeleton rows={8} /> : list.length === 0 ? <div className="sheet empty">{isCrew(meta.role) ? <>Nothing booked for you on {dayLabel(date)}. Check tomorrow with the arrow above, or ask dispatch.</> : <>Nobody is booked on {dayLabel(date)}. <Link to={`/board?d=${date}`}><b>Open the board</b></Link></>}</div> : (
+      {!d ? <Skeleton rows={8} /> : list.length === 0 ? <div className="sheet empty">{isCrew(meta.role) ? <>Nothing booked for you on {dayLabel(date)}. Check tomorrow with the arrow above, or ask the office.</> : <>Nobody is booked on {dayLabel(date)}. <Link to={`/board?d=${date}`}><b>Open the board</b></Link></>}</div> : (
         <div className="grid g2" style={{ alignItems: 'start' }}>
           {list.map((s: any) => (
             <div key={s.person_id} className="sheet sheetcard">
@@ -86,7 +86,7 @@ export default function Sheets({ date: initial }: { date?: string }) {
                   {fieldUi && x.job_id && <FieldActions x={x} today={date === meta.today} onDone={reload} onPretrip={() => setPretrip(x)} onBreakdown={() => setBreakdown(x)} />}
                 </div>
               ))}
-              <div className="sheet-b tiny mute" style={{ borderTop: '1px solid var(--rule-2)' }}>{s.stops.some((x: any) => x.pretrip_needed !== false) && 'Pre-trip inspection before leaving the yard. '}Hazard assessment signed by the crew before work starts. {ticketsFor(meta.types, s.stops)}{isCrew(meta.role) && <> · <Link to="/safety/new/near_miss">Report a near miss</Link> · <Link to="/safety/new/incident">Report an incident</Link></>}</div>
+              <div className="sheet-b tiny mute" style={{ borderTop: '1px solid var(--rule-2)' }}>{s.stops.some((x: any) => x.pretrip_needed !== false) && 'Pre-trip inspection before leaving the location. '}Safety check signed by the team before work starts. {ticketsFor(meta.types, s.stops)}{isCrew(meta.role) && <> · <Link to="/safety/new/near_miss">Report a near miss</Link> · <Link to="/safety/new/incident">Report an incident</Link></>}</div>
             </div>
           ))}
         </div>
@@ -105,34 +105,34 @@ function FieldActions({ x, today, onDone, onPretrip, onBreakdown }: { x: any; to
   async function set(status: string) {
     const note = status === 'complete' ? prompt('Anything the office should know? (volumes, issues; optional)') ?? '' : '';
     setBusy(status);
-    try { await api(`/api/ops/jobs/${x.job_id}/field-status`, { method: 'POST', json: { status, note } }); toast(status === 'complete' ? 'Marked done. Dispatch has been told.' : status === 'on_site' ? 'On site. Dispatch has been told.' : 'On your way.'); onDone(); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); }
+    try { await api(`/api/ops/jobs/${x.job_id}/field-status`, { method: 'POST', json: { status, note } }); toast(status === 'complete' ? 'Marked done. The office has been told.' : status === 'on_site' ? 'On site. The office has been told.' : 'On your way.'); onDone(); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); }
   }
   return (
     <div className="field-acts noprint">
-      {['pending', 'repair_on_site', 'out_of_service', 'in_shop'].includes(x.unit_status) ? <div className="cf block"><i>!</i><span>{x.unit_no} is {({ in_shop: 'in the shop', pending: 'reported broken', repair_on_site: 'being repaired on site' } as any)[x.unit_status] ?? 'out of service'}{x.unit_status_note ? `: ${x.unit_status_note}` : ''}. Dispatch has been told and is finding a replacement truck. This job stays on your day until they move it.</span></div> : <>{x.pretrip_done?.passed ? <button className="btn ghost" onClick={onPretrip} title={`Passed at ${x.pretrip_done.at} by ${x.pretrip_done.by}`}>✓ Pre-trip {x.unit_no}</button> : x.pretrip_needed !== false && <button className="btn ghost" onClick={onPretrip}>Pre-trip {x.unit_no}</button>}{today && <button className="btn ghost" onClick={onBreakdown}>Report a breakdown</button>}</>}
+      {['pending', 'repair_on_site', 'out_of_service', 'in_shop'].includes(x.unit_status) ? <div className="cf block"><i>!</i><span>{x.unit_no} is {({ in_shop: 'in the shop', pending: 'reported broken', repair_on_site: 'being repaired on site' } as any)[x.unit_status] ?? 'out of service'}{x.unit_status_note ? `: ${x.unit_status_note}` : ''}. The office has been told and is finding a replacement vehicle. This job stays on your day until they move it.</span></div> : <>{x.pretrip_done?.passed ? <button className="btn ghost" onClick={onPretrip} title={`Passed at ${x.pretrip_done.at} by ${x.pretrip_done.by}`}>✓ Pre-trip {x.unit_no}</button> : x.pretrip_needed !== false && <button className="btn ghost" onClick={onPretrip}>Pre-trip {x.unit_no}</button>}{today && <button className="btn ghost" onClick={onBreakdown}>Report a breakdown</button>}</>}
       {today && (flhaDone(x.bid) || x.flha) ? <button className="btn ghost flha-btn done" onClick={() => go(x.flha ? `/safety/${x.flha}` : '/safety/flha')}>✓ Hazard assessment</button> : today && <button className={`btn ${x.job_status === 'on_site' ? '' : 'ghost'} flha-btn`} onClick={() => go(`/safety/new/flha/${x.bid}`)}>Hazard assessment</button>}
       {done ? <div className="cf ok"><i>✓</i>Done</div> : STEPS.map(([s, label, from]) => {
         const next = from.split(' ').includes(x.job_status);
         return <button key={s} className={`btn ${next ? '' : 'ghost'}`} disabled={!today || !!busy || (!next && x.job_status !== s)} onClick={() => set(s)}>{busy === s ? '…' : x.job_status === s ? `✓ ${label}` : label}</button>;
       })}
-      {['on_site', 'complete', 'ticketed', 'invoiced'].includes(x.job_status) && <button className={`btn ${x.job_status === 'complete' ? '' : 'ghost'} ticket-btn`} disabled={busy === 'ticket'} onClick={async () => { setBusy('ticket'); await openTicket(x.bid, go); setBusy(''); }}>{busy === 'ticket' ? '…' : ['ticketed', 'invoiced'].includes(x.job_status) ? 'View ticket' : 'Field ticket'}</button>}
+      {['on_site', 'complete', 'ticketed', 'invoiced'].includes(x.job_status) && <button className={`btn ${x.job_status === 'complete' ? '' : 'ghost'} ticket-btn`} disabled={busy === 'ticket'} onClick={async () => { setBusy('ticket'); await openTicket(x.bid, go); setBusy(''); }}>{busy === 'ticket' ? '…' : ['ticketed', 'invoiced'].includes(x.job_status) ? 'View work order' : 'Work order'}</button>}
     </div>
   );
 }
 
 
-/** Mid-shift breakdown: what happened, a photo, where. Takes the truck out of service and hands its jobs to dispatch. */
+/** Mid-shift breakdown: what happened, a photo, where. Takes the vehicle out of service and hands its jobs to the office. */
 export function Breakdown({ unit, onClose, onDone }: { unit: { id: string; unit_no: string }; onClose: () => void; onDone: () => void }) {
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit() {
     setBusy(true);
-    // The phone's location, when the crew allows it (a few seconds at most); the report goes without it otherwise.
+    // The phone's location, when the team allows it (a few seconds at most); the report goes without it otherwise.
     const pos = await new Promise<GeolocationPosition | null>(res => { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(res, () => res(null), { timeout: 5000, maximumAge: 120_000 }); });
     try {
       const r = await api(`/api/ops/units/${unit.id}/breakdown`, { method: 'POST', json: { note, photo: photo || undefined, lat: pos?.coords.latitude, lon: pos?.coords.longitude } });
-      toast(r.needs ? `${unit.unit_no} is out of service. Dispatch has it: ${r.needs}.` : `${unit.unit_no} is out of service. Dispatch has been told.`);
+      toast(r.needs ? `${unit.unit_no} is out of service. The office has it: ${r.needs}.` : `${unit.unit_no} is out of service. The office has been told.`);
       onDone();
     } catch (e: any) { toastErr(e.message); } finally { setBusy(false); }
   }
@@ -140,7 +140,7 @@ export function Breakdown({ unit, onClose, onDone }: { unit: { id: string; unit_
     <>
       <div className="panel-back" onClick={onClose} />
       <div className="panel" role="dialog" aria-label="Report a breakdown">
-        <div className="panel-h"><div><div className="eyebrow">Report a breakdown</div><h2>{unit.unit_no}</h2><div className="tiny mute">This takes the truck out of service and tells dispatch, with the jobs it can’t do. If anyone is hurt, call 911 first.</div></div><button className="x" aria-label="Close" onClick={onClose}>×</button></div>
+        <div className="panel-h"><div><div className="eyebrow">Report a breakdown</div><h2>{unit.unit_no}</h2><div className="tiny mute">This takes the vehicle out of service and tells the office, with the jobs it can’t do. If anyone is hurt, call 911 first.</div></div><button className="x" aria-label="Close" onClick={onClose}>×</button></div>
         <div className="panel-b">
           <div className="field"><label>What happened</label><textarea className="input" rows={3} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Vac pump seized, won’t build vacuum" /></div>
           <div className="field"><label>Photo</label>

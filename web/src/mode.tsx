@@ -1,4 +1,4 @@
-// What the server allows of the market side (docs/TIERS-PLAN.md). There is no Market/Team switch any more
+// What the server allows of the market side (docs/history/TIERS-PLAN.md). There is no Market/Team switch any more
 // (Rylee, 2026-12-05): market screens show by role, unless an owner turned them off for the company.
 import { useEffect, useState } from 'react';
 import { api } from './api';
@@ -18,5 +18,5 @@ export const MARKET_PATHS = /^\/(sales$|map$|operators|facilities|dispatch|repor
 export const TEAM_ROLES = ['owner', 'dispatcher', 'office', 'sales'];
 
 export function TeamModeNotice({ locked }: { locked: boolean }) {
-  return <div className="sheet"><div className="empty"><h2 style={{ marginBottom: 6 }}>Market screens are off</h2><p>{locked ? 'An owner turned market screens off for your company. They can turn them on in Settings, under Dispatch rules.' : 'Market screens are for the office and sales.'}</p><Link to="/dash" className="btn">Open the dashboard</Link></div></div>;
+  return <div className="sheet"><div className="empty"><h2 style={{ marginBottom: 6 }}>This screen isn’t part of your workspace</h2><p>{locked ? 'It shows oil and gas activity, for companies that picked oilfield as their kind of work in Settings.' : 'It is for the office and sales.'}</p><Link to="/dash" className="btn">Open the dashboard</Link></div></div>;
 }

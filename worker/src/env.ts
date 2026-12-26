@@ -19,6 +19,7 @@ export interface Env {
   BUILDER_MODEL?: string;       // which model builds tools, when not the lead (Astra)
   SEAT_MODELS?: string;         // which model a seat answers on, when not the usual one: "staff:sr-sonnet" (ops/seats.ts)
   MAPS_KEY: string;
+  MAPS_URL?: string;   // tests only: a stand-in for Azure Maps' address search
   VAPID_PRIVATE_JWK: string;
   ADMIN_CONTACT: string;
   // Texts (optional; without either provider, texts are logged, not sent).
@@ -40,7 +41,7 @@ export interface Env {
   TWILIO_ACCOUNT_SID?: string;   // Twilio: the company phone line (calls, voicemail, texts). Used before Aircall when set.
   TWILIO_AUTH_TOKEN?: string;    // signs webhooks and authorises the REST API (Key Vault twilio-auth-token)
   TWILIO_NUMBER?: string;        // the line, E.164 (+15872067999)
-  TWILIO_FORWARD_TO?: string;    // rings this number first (office or dispatch cell); empty = straight to voicemail
+  TWILIO_FORWARD_TO?: string;    // rings this number first (office or a scheduler cell); empty = straight to voicemail
   TWILIO_DEFAULT_COMPANY?: string; // company that gets calls and texts from numbers we have never seen
   TWILIO_GREETING?: string;      // voicemail greeting, spoken
   TWILIO_API_URL?: string;       // only for tests: a local stand-in that serves MMS media

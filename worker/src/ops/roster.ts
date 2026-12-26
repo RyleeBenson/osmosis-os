@@ -1,13 +1,14 @@
 // Rostering at scale (large-project companies, private SSI demo 2026-12-08). One engine answers "who is where, on
 // which shift, for the next weeks" from the records already in the app: people assigned to projects directly
-// (project_crew, with rotations and mob/demob days) and crews on board bookings (crew + bookings, by job and project).
+// (project_crew, with rotations and mob/demob days) and teams on board bookings (staff + bookings, by job and project).
 // It flags what a planner must see before the day comes:
 //   double   the same person on two projects (or two jobs, or both shifts) the same day
 //   off      rostered on a day they booked off
 //   run      more consecutive working days than the company's warning (default 21, a common camp hitch)
-//   rest     past Alberta's rest rule: after 24 consecutive work days, 4 consecutive days off (Employment Standards
-//            Code; https://www.alberta.ca/hours-work-rest, checked 2026-12-08). A permit can vary it, so a planner
-//            may go past it with a written reason; the roster still shows it.
+//   rest     past the rest rule where the company works. The only one known here is Alberta's: after 24 consecutive
+//            work days, 4 consecutive days off (https://www.alberta.ca/hours-work-rest, checked 2026-12-08). A permit
+//            can vary it, so a planner may go past it with a written reason; the roster still shows it. A company
+//            anywhere else gets only the long-run warning, at the number of days it picks.
 //   flip     night shift then day shift the next day with no rest day between
 // Nothing here assigns anyone. People pick; the server refuses double-bookings and time off (projects.ts, rules.ts).
 import { Hono } from 'hono';
@@ -15,15 +16,18 @@ import type { Env, User } from '../env';
 import { need, type Tenant } from './tenant';
 import { localToday } from './sample';
 import { addDays, daysBetween } from './finance';
+import { payOf } from './timesheets';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const roster = new Hono<Ctx>();
 const fail = (m: string, status = 400) => Object.assign(new Error(m), { status });
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-export const REST_RULE = 24;                 // Alberta: 4 consecutive days off after 24 consecutive work days
-const LOOKBACK = REST_RULE + 1;
-export const warnRunOf = (t: Tenant) => { const n = Number((t.settings as any).rosterWarnRun); return n >= 5 && n <= REST_RULE ? Math.floor(n) : 21; };
+const REST_RULES: Record<string, number> = { 'CA-AB': 24 };   // work days in a row before 4 days off in a row are due
+const LONGEST = 24, LOOKBACK = LONGEST + 1;
+/** Work days in a row the law where this company is allows before a rest is due, or 0 when no such rule is known. */
+export const restRuleOf = (t: Tenant) => REST_RULES[payOf(t.settings, t.company.timezone).place ?? ''] ?? 0;
+export const warnRunOf = (t: Tenant) => { const n = Number((t.settings as any).rosterWarnRun); return n >= 5 && n <= LONGEST ? Math.floor(n) : 21; };
 
 export type State = 'on' | 'rest' | 'mob' | 'demob';
 /** What a project_crew row means for one day: working, resting on rotation, travelling in or out, or nothing. */
@@ -80,7 +84,7 @@ export async function assignments(t: Tenant, from: string, to: string, personIds
 const works = (list: Assign[] | undefined) => !!list?.some(a => a.state !== 'rest');
 export type DayFlag = 'double' | 'off' | 'run' | 'rest' | 'flip';
 /** Flags for one person over the days asked, using the lookback days for the run of consecutive work days. */
-export function flagsFor(days: PersonDays | undefined, off: Set<string> | undefined, lookFrom: string, from: string, to: string, warnRun: number) {
+export function flagsFor(days: PersonDays | undefined, off: Set<string> | undefined, lookFrom: string, from: string, to: string, warnRun: number, restRule: number) {
   const out = new Map<string, DayFlag[]>(); let run = 0; let longest = 0;
   for (let d = lookFrom; d <= to; d = addDays(d, 1)) {
     const list = days?.get(d); const w = works(list);
@@ -92,7 +96,7 @@ export function flagsFor(days: PersonDays | undefined, off: Set<string> | undefi
       const keys = new Set(live.map(a => a.key)), shifts = new Set(live.filter(a => a.state === 'on').map(a => a.shift));
       if (keys.size > 1 || shifts.size > 1) f.push('double');
       if (w && off?.has(d)) f.push('off');
-      if (run > REST_RULE) f.push('rest'); else if (run > warnRun) f.push('run');
+      if (restRule && run > restRule) f.push('rest'); else if (run > warnRun) f.push('run');
       const prev = days?.get(addDays(d, -1));
       if (live.some(a => a.state === 'on' && a.shift === 'day') && prev?.some(a => a.state === 'on' && a.shift === 'night')) f.push('flip');
     }
@@ -105,7 +109,7 @@ const STATE_CODE: Record<State, string> = { on: '', rest: 'R', mob: 'M', demob: 
 /** The roster grid. Cells are compact strings: "<key index><D|N><R|M|X?>" joined by spaces, "O" for a day booked off
  *  with nothing on it. Only people with something in the window (or every active person when `everyone`) come back. */
 export async function buildRoster(t: Tenant, from: string, days: number, opts: { project?: string; everyone?: boolean; role?: string; q?: string; flagged?: boolean } = {}) {
-  const to = addDays(from, days - 1), lookFrom = addDays(from, -LOOKBACK), warnRun = warnRunOf(t);
+  const to = addDays(from, days - 1), lookFrom = addDays(from, -LOOKBACK), warnRun = warnRunOf(t), restRule = restRuleOf(t);
   const [people, { by, offDays }] = await Promise.all([
     t.db.prepare(`SELECT id, name, position FROM people WHERE status<>'inactive' ORDER BY name`).all<any>().then(r => r.results),
     assignments(t, lookFrom, to),
@@ -124,7 +128,7 @@ export async function buildRoster(t: Tenant, from: string, days: number, opts: {
     if (!inWindow && !opts.everyone) continue;
     if (opts.role && (p.position ?? '').toLowerCase() !== opts.role.toLowerCase()) continue;
     if (q && !p.name.toLowerCase().includes(q)) continue;
-    const { flags, longest } = flagsFor(pd, off, lookFrom, from, to, warnRun);
+    const { flags, longest } = flagsFor(pd, off, lookFrom, from, to, warnRun, restRule);
     if (opts.flagged && !flags.size) continue;
     const fl: Record<number, DayFlag[]> = {};
     const cells = dayList.map((d, i) => {
@@ -137,7 +141,7 @@ export async function buildRoster(t: Tenant, from: string, days: number, opts: {
     rows.push({ id: p.id, name: p.name, position: p.position ?? '', roles: [...roles], cells, flags: fl, longest });
   }
   return {
-    from, to, days: dayList, warnRun, restRule: REST_RULE, keys, people: rows, total: people.length, free,
+    from, to, days: dayList, warnRun, restRule, keys, people: rows, total: people.length, free,
     counts, people_flagged: Object.fromEntries(Object.entries(peopleFlagged).map(([k, s]) => [k, s.size])),
   };
 }
@@ -154,7 +158,7 @@ export async function previewAdd(t: Tenant, personId: string, row: { project_id:
     for (const o of other) if (!clashes.some(c => c.startsWith(o.label + ' '))) clashes.push(`${o.label} ${o.shift} shift on ${d}`);
     const l = pd.get(d) ?? []; l.push({ key: row.project_id, project: row.project_id, label: 'this', shift: row.shift === 'night' ? 'night' : 'day', role: '', state: s, src: 'crew' }); pd.set(d, l);
   }
-  const { flags, longest } = flagsFor(pd, offDays.get(personId), lookFrom, row.start_date, row.end_date, warnRunOf(t));
+  const { flags, longest } = flagsFor(pd, offDays.get(personId), lookFrom, row.start_date, row.end_date, warnRunOf(t), restRuleOf(t));
   let flips = 0, offs = 0; for (const f of flags.values()) { if (f.includes('flip')) flips++; if (f.includes('off')) offs++; }
   return { clashes, longest, flips, offs };
 }

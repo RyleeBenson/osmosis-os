@@ -5,7 +5,7 @@ import { api } from '../api';
 import { toast, useRoute, toastErr } from '../ui';
 import { useMeta, can } from '../ops';
 
-const KIND: Record<string, string> = { ticket: 'Signed ticket', invoice: 'Invoice', receipt: 'Receipt', document: 'Document', photo: 'Photo', rate_sheet: 'Rate sheet', msa: 'MSA', permit: 'Permit', certificate: 'Certificate', procedure: 'Procedure (SOP)', note: 'Note', email: 'Email' };
+const KIND: Record<string, string> = { ticket: 'Signed work order', invoice: 'Invoice', receipt: 'Receipt', document: 'Document', photo: 'Photo', rate_sheet: 'Rate sheet', msa: 'Service agreement', permit: 'Permit', certificate: 'Certificate', procedure: 'Procedure (SOP)', note: 'Note', email: 'Email' };
 
 export default function Records() {
   const { meta } = useMeta();
@@ -27,13 +27,13 @@ export default function Records() {
   return (
     <div className="stack" style={{ gap: 16 }}>
       <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-        <div><h1 style={{ margin: 0 }}>Records</h1><p className="mute small" style={{ margin: '4px 0 0' }}>Signed tickets, invoices, receipts, rate sheets, agreements, permits, certificates, photos of paperwork and email, found by what they say.</p></div>
+        <div><h1 style={{ margin: 0 }}>Records</h1><p className="mute small" style={{ margin: '4px 0 0' }}>Signed work orders, invoices, receipts, rate sheets, agreements, permits, certificates, photos of paperwork and email, found by what they say.</p></div>
         <span className="sp" />
         {can(meta, 'jobs.write') && <button className="btn" onClick={() => setAdding(true)}>Save a record</button>}
       </div>
       <input className="input" type="search" placeholder="Rate, unit, permit, customer…" value={q} onChange={e => setQ(e.target.value)} aria-label="Search records" />
       <div className="sheet">
-        {rows === null ? <p className="mute small" style={{ padding: 16 }}>Loading…</p> : rows.length === 0 ? (q.trim() ? <p className="mute small" style={{ padding: 16 }}>Nothing matches. Try fewer words.</p> : <div className="empty small" style={{ padding: 16 }}><b>No records yet.</b> Signed field tickets, invoices and supplier receipts file themselves here as they happen, and so does anything you save: rate sheets, agreements, permits, certificates and photos of paperwork.</div>) :
+        {rows === null ? <p className="mute small" style={{ padding: 16 }}>Loading…</p> : rows.length === 0 ? (q.trim() ? <p className="mute small" style={{ padding: 16 }}>Nothing matches. Try fewer words.</p> : <div className="empty small" style={{ padding: 16 }}><b>No records yet.</b> Signed work orders, invoices and supplier receipts file themselves here as they happen, and so does anything you save: rate sheets, agreements, permits, certificates and photos of paperwork.</div>) :
           <ul className="rec-list">{rows.map(r => (
             <li key={r.id}><button type="button" onClick={() => show(r)}>
               <span className="rec-k">{KIND[r.kind] ?? r.kind}</span>
@@ -75,7 +75,7 @@ function AddRecord({ onDone }: { onDone: () => void }) {
         <div className="field"><label htmlFor="rk">What is it?</label><select id="rk" className="input" value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })}>{Object.entries(KIND).filter(([k]) => k !== 'email').map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
         <div className="field"><label htmlFor="rp">Photo of it (optional)</label><input id="rp" type="file" accept="image/*" capture="environment" onChange={pick} />{f.image && <img src={f.image} alt="" style={{ maxWidth: 180, borderRadius: 8, marginTop: 8 }} />}</div>
         <div className="field"><label htmlFor="rb">Text (optional: leave empty and the AI reads the photo)</label><textarea id="rb" className="input" rows={4} value={f.body} onChange={e => setF({ ...f, body: e.target.value })} /></div>
-        <label className="row small" style={{ gap: 8 }}><input type="checkbox" checked={f.field} onChange={e => setF({ ...f, field: e.target.checked })} />Crews can see it too</label>
+        <label className="row small" style={{ gap: 8 }}><input type="checkbox" checked={f.field} onChange={e => setF({ ...f, field: e.target.checked })} />Teams can see it too</label>
       </div>
       <div className="panel-f"><button type="button" className="btn ghost" onClick={onDone}>Cancel</button><button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
     </form></div>

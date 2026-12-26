@@ -1,8 +1,9 @@
-// Access tiers for the public facility and market tool, and Team mode (docs/TIERS-PLAN.md).
+// Access tiers for the public facility and market tool, and Team mode (docs/history/TIERS-PLAN.md).
 // Like CAN in ops/tenant.ts for roles, this is the one list of what each plan may do. Every route asks entitled();
 // anything not allowed is refused or left out of the JSON, never only hidden in the browser.
 import type { Env, User } from './env';
 import { isGuest } from './guest';
+import { isOilfield } from './ops/words';
 
 export type Plan = 'anonymous' | 'free' | 'individual' | 'team';
 export type Mode = 'market' | 'team';
@@ -57,9 +58,8 @@ export async function access(env: Env, user: User | null, headers: { company?: s
   // A demo guest has one company, and may carry the choice of whoever used this browser before.
   const m = pickMembership(mems, guest ? '' : headers.company) ?? null, lost = !guest && !!headers.company && !m && mems.length > 0;
   let settings: any = {}; try { settings = JSON.parse(m?.settings || '{}'); } catch { /* none */ }
-  // The market screens are AER oil and gas data: off for an owner who turned them off, and for every kind of work but oilfield.
-  const otherTrade = typeof settings.industry === 'string' && settings.industry !== 'oilfield';
-  const locked = !!m && (settings.teamLock === true || otherTrade);
+  // The market screens are oil and gas data: only for a company that picked oilfield, and not when its owner turned them off.
+  const locked = !!m && (settings.teamLock === true || !isOilfield(settings));
 
   let plan: Plan = 'free';
   if (m && TEAM_ROLES.includes(m.role)) {
@@ -99,14 +99,14 @@ export const isMarketKey = (key: string) => MARKET.includes(key);
 /** What the next plan up adds, for the upgrade panel next to a locked item. */
 export function upgradeFor(a: Access): { plan: Plan; label: string } | null {
   if (a.mode === 'team') return null;
-  if (a.plan === 'anonymous') return { plan: 'free', label: 'Create a free account to see facility names and LSDs.' };
+  if (a.plan === 'anonymous') return { plan: 'free', label: 'Create a free account to see facility names and addresses.' };
   if (a.plan === 'free') return { plan: 'individual', label: `Operator, status, licence, drilling nearby and AI summaries come with Individual ($${PRICES.individual.cad} a month).` };
   return null;
 }
 
 /** The error a route returns when the plan or mode doesn't allow it. */
 export function refusal(a: Access, what: string) {
-  if (a.mode === 'team' && isMarketKey(what)) return { status: 403, body: { error: a.locked ? 'Market screens (AER oil and gas data) are off for your company. An oilfield company\'s owner can turn them on in Settings.' : 'Market screens are for the office and sales.', mode: 'team', locked: a.locked } };
+  if (a.mode === 'team' && isMarketKey(what)) return { status: 403, body: { error: a.locked ? 'This screen is for companies that work in the oilfield. An owner picks the kind of work in Settings.' : 'Market screens are for the office and sales.', mode: 'team', locked: a.locked } };
   if (a.plan === 'anonymous') return { status: 401, body: { error: 'Create a free account to see this.', upgrade: 'free' } };
   const up = upgradeFor(a);
   return { status: 403, body: { error: up?.label ?? 'Your plan does not include this.', upgrade: up?.plan ?? null } };

@@ -1,5 +1,5 @@
 // The shared space: team channels (each visible to the roles that need it, with threads, photos and @mentions)
-// and comment threads on every record (job, ticket, truck, customer, invoice, person). Each comment says which
+// and comment threads on every record (job, work order, vehicle, customer, invoice, person). Each comment says which
 // roles can read it; "customer" means the customer the record belongs to, through their portal.
 import { keepVersion } from './versions';
 import { mayTouchTicket } from './tickets';
@@ -11,7 +11,6 @@ import { claude, newMeter } from '../ai';
 import { ownTalk } from './custom';
 import { checkAttachments, saveAttachments, attachmentsFor, attachmentFile, filesOf, dropFiles } from './attach';
 import { typed, words } from '../asktext';
-import { sampleKind } from './sample-service';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 const T = (c: Context<Ctx>) => c.get('tenant');
@@ -22,18 +21,19 @@ export const ROLES = ['owner', 'dispatcher', 'office', 'field', 'supervisor', 's
 const ENTITIES = ['job', 'ticket', 'unit', 'customer', 'invoice', 'person', 'facility', 'site', 'pad', 'well', 'lsd', 'yard', 'record', 'view'];
 const okPhoto = (p: unknown) => typeof p === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(p) && p.length < 900_000;
 
-export const DEFAULT_CHANNELS: [string, string, string[]][] = [
-  ['dispatch', 'Today’s work, changes, who’s where', ['owner', 'dispatcher', 'office', 'field']],
-  ['shop', 'Trucks, repairs, parts, pre-trip defects', ['owner', 'dispatcher', 'field']],
-  ['safety', 'Near misses, hazards, site alerts. Everyone sees this.', ['owner', 'dispatcher', 'office', 'field', 'supervisor', 'sales']],
-  ['office', 'Billing, payroll, customers, paperwork', ['owner', 'office', 'dispatcher']],
-  ['sales', 'Leads, quotes, customer visits', ['owner', 'sales', 'office']],
-  ['announcements', 'Company news from the owner and office', ['owner', 'dispatcher', 'office', 'field', 'supervisor', 'sales']],
+/** Every company starts with these: id, name, what it is for, who is in it. The ids are older than the names. */
+export const DEFAULT_CHANNELS: [string, string, string, string[]][] = [
+  ['dispatch', 'schedule', 'Today’s work, changes, who’s where', ['owner', 'dispatcher', 'office', 'field']],
+  ['shop', 'equipment', 'Equipment, repairs, parts and faults', ['owner', 'dispatcher', 'field']],
+  ['safety', 'safety', 'Near misses, hazards, site alerts. Everyone sees this.', ['owner', 'dispatcher', 'office', 'field', 'supervisor', 'sales']],
+  ['office', 'office', 'Billing, payroll, customers, paperwork', ['owner', 'office', 'dispatcher']],
+  ['sales', 'sales', 'Leads, quotes, customer visits', ['owner', 'sales', 'office']],
+  ['announcements', 'announcements', 'Company news from the owner and office', ['owner', 'dispatcher', 'office', 'field', 'supervisor', 'sales']],
 ];
 export async function ensureChannels(db: D1Database, sample = false) {
   if (((await db.prepare('SELECT COUNT(*) n FROM channels').first<{ n: number }>())?.n ?? 0) > 0) return;
   const now = nowIso();
-  await db.batch(DEFAULT_CHANNELS.map(([name, d, roles], i) => db.prepare('INSERT INTO channels (id,name,description,roles,sort,sample,created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(`ch-${name}`, name, d, JSON.stringify(roles), i, sample ? 1 : 0, now)));
+  await db.batch(DEFAULT_CHANNELS.map(([key, name, d, roles], i) => db.prepare('INSERT INTO channels (id,name,description,roles,sort,sample,created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(`ch-${key}`, name, d, JSON.stringify(roles), i, sample ? 1 : 0, now)));
 }
 
 /** Company members who can be @mentioned, with their role. */
@@ -66,7 +66,7 @@ const unsay = (t: Tenant, item: string) => t.db.prepare(`DELETE FROM alert_runs 
 export const space = new Hono<Ctx>();
 space.use('*', async (c, next) => { const t = T(c); if (t.role === 'customer') return c.json({ error: 'Not available in the customer portal.' }, 403); await next(); });
 
-// `others` are people on the crew list with no sign-in: they cannot be messaged, and the picker says so by name
+// `others` are people on the team list with no sign-in: they cannot be messaged, and the picker says so by name
 // instead of finding nobody (desktop-app finding, 2026-12-06).
 space.get('/members', async c => {
   const t = T(c); const list = await members(c.env, t);
@@ -244,12 +244,12 @@ space.get('/posts/:id/photo', async c => {
 });
 
 // ---------- comments on records ----------
-/** Can this person open the record at all? (Field: jobs/tickets they're crewed on, any truck. Sales: customers, jobs.) */
+/** Can this person open the record at all? (Field: jobs/tickets they're crewed on, any vehicle. Sales: customers, jobs.) */
 export async function mayOpen(c: Context<Ctx>, entity: string, id: string) {
-  const t = T(c); if (entity === 'record' || entity === 'view') return !!(await ownTalk(c, entity, id));   // first: a private list stays private from dispatch and office too
+  const t = T(c); if (entity === 'record' || entity === 'view') return !!(await ownTalk(c, entity, id));   // first: a private list stays private from schedulers and office too
   // A manager opens what office opens (0000126 added the role; comments had been left out, so job comments said Not found).
   if (['owner', 'dispatcher', 'office', 'manager'].includes(t.role)) return true;
-  // Crew notes on a facility or site (gate codes, road, hazards) are for everyone who drives there.
+  // Staff notes on a facility or site (gate codes, road, hazards) are for everyone who drives there.
   if (['facility', 'site', 'pad', 'well', 'lsd', 'yard'].includes(entity)) return isCrew(t.role) || t.role === 'sales';
   const db = t.db;
   if (t.role === 'customer') {
@@ -262,7 +262,7 @@ export async function mayOpen(c: Context<Ctx>, entity: string, id: string) {
     if (entity === 'unit') return true;
     if (entity === 'person') return id === t.personId;
     const jobId = entity === 'job' ? id : entity === 'ticket' ? (await db.prepare('SELECT job_id, crew FROM field_tickets WHERE id=?').bind(id).first<any>())?.job_id : null;
-    if (entity === 'ticket') return mayTouchTicket(t, id);   // same rule as the ticket list (by person id, never by name)
+    if (entity === 'ticket') return mayTouchTicket(t, id);   // same rule as the work order list (by person id, never by name)
     return !!(jobId && await db.prepare('SELECT 1 FROM crew cr JOIN bookings b ON b.id=cr.booking_id WHERE b.job_id=? AND cr.person_id=?').bind(jobId, t.personId).first());
   }
   if (t.role === 'sales') return ['customer', 'job', 'unit'].includes(entity);
@@ -311,7 +311,7 @@ comments.post('/:entity/:id', async c => {
   const url = own ? own.link : ['pad', 'well', 'lsd', 'yard'].includes(entity) ? `/sitemap?kind=${entity}&id=${encodeURIComponent(id)}` : entity === 'facility' ? `/sitemap?kind=fac&id=${encodeURIComponent(id)}` : entity === 'site' ? `/sitemap?kind=site&id=${encodeURIComponent(id)}` : entity === 'job' ? `/jobs/${id}` : entity === 'ticket' ? `/tickets/${id}` : entity === 'unit' ? `/fleet/${id}` : entity === 'customer' ? `/customers/${id}` : entity === 'invoice' ? `/invoices/${id}` : `/people/${id}`;
   const missed: string[] = [];
   const told = await mentions(c.env, t, body, (r, who) => own ? can(r as Role, 'custom') && own.sees({ id: who, role: r as Role }) : vis.includes(r), own ? `${t.actor} mentioned you on ${own.name}`.slice(0, 110) : `${t.actor} mentioned you`, url, u.id, cid, missed);
-  // A customer's comment always reaches dispatch and the office.
+  // A customer's comment always reaches schedulers and the office.
   if (t.role === 'customer' && !t.viewing) {
     const staff = (await c.env.DB.prepare(`SELECT user_id FROM memberships WHERE company_id=? AND role IN ('owner','dispatcher','office')`).bind(t.company.id).all<any>()).results;
     for (const s of staff) await pushToUser(c.env, s.user_id, { title: `${t.actor} commented`, body: body.slice(0, 120), url }).catch(() => 0);
@@ -338,53 +338,25 @@ export async function seedSampleSpace(t: Tenant, env: Env) {
   const job = await db.prepare(`SELECT id, number FROM jobs WHERE status IN ('scheduled','dispatched','on_site') ORDER BY req_date LIMIT 1`).first<any>();
   const unit = await db.prepare(`SELECT id, unit_no FROM units WHERE status='out_of_service' LIMIT 1`).first<any>() ?? await db.prepare('SELECT id, unit_no FROM units LIMIT 1').first<any>();
   const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
-  const svc = sampleKind(t.settings) === 'service';
   const P = (ch: string, author: string, role: string, body: string, h: number, parent: string | null = null, link = '') => { const id = nid('po'); return { id, st: db.prepare('INSERT INTO posts (id,channel_id,parent_id,user_id,author,author_role,body,photo,link,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)').bind(id, `ch-${ch}`, parent, 'sample', author, role, body, '', link, ago(h)) }; };
-  const s1 = P('dispatch', 'Dispatch', 'dispatcher', `Morning all. ${job ? `${job.number} moved up to 06:30, ` : ''}${svc ? 'the scale house at Ridgeview wants us at the east gate, not the main office.' : 'lease road on the 10-09 battery is soft past the cattle guard, chain up before you go in.'}`, 20);
-  const s2 = P('dispatch', a, 'field', svc ? 'Copy. At the east gate now.' : 'Copy. Chains on, at the gate now.', 19.5, s1.id);
-  const s3 = P('dispatch', b2, 'field', svc ? 'First scale done, the plant wants the second one checked after lunch. Can we stretch the booking 2 h?' : 'Second load hauled, foreman wants one more after lunch. Can we stretch the booking 2 h?', 6, null, job ? `job:${job.id}` : '');
-  const s4 = P('dispatch', 'Dispatch', 'dispatcher', 'Done, extended to 16:30 on the board. Put the extra hours on the ticket.', 5.6, s3.id);
-  const s5 = P('shop', c2, 'field', `${unit?.unit_no ?? 'PU-903'} windshield crack is across the driver side now. Failed pre-trip, parked at the ${svc ? 'shop' : 'yard'}.`, 26, null, unit ? `unit:${unit.id}` : '');
+  const s1 = P('dispatch', 'Office', 'dispatcher', `Morning all. ${job ? `${job.number} moved up to 06:30, ` : ''}the scale house at Ridgeview wants us at the east gate, not the main office.`, 20);
+  const s2 = P('dispatch', a, 'field', 'Copy. At the east gate now.', 19.5, s1.id);
+  const s3 = P('dispatch', b2, 'field', 'First scale done, the plant wants the second one checked after lunch. Can we stretch the booking 2 h?', 6, null, job ? `job:${job.id}` : '');
+  const s4 = P('dispatch', 'Office', 'dispatcher', 'Done, extended to 16:30 on the board. Put the extra hours on the work order.', 5.6, s3.id);
+  const s5 = P('shop', c2, 'field', `${unit?.unit_no ?? 'PU-903'} windshield crack is across the driver side now. Failed pre-trip, parked at the shop.`, 26, null, unit ? `unit:${unit.id}` : '');
   const s6 = P('shop', 'Shop', 'dispatcher', 'Glass booked for Monday 8am. It stays out of service until then.', 25, s5.id);
-  const s7 = P('safety', d, 'field', svc ? 'Near miss: a loader backed toward the test weights while we were setting them on the scale deck. Spotter waved him off. Asked the site for a cone line.' : 'Near miss: pickup came around the blind corner on the lease road at Magpie 03-22 doing about 60. Asked the foreman for a sign.', 30);
-  const s8 = P('safety', 'Owner', 'owner', svc ? 'Thanks for reporting it. Everyone: cones and a spotter around the weights on every truck scale job, no exceptions. Logged with the customer.' : 'Thanks for reporting it. Everyone: 30 km/h on lease roads, no exceptions. Logged with the customer.', 29, s7.id);
+  const s7 = P('safety', d, 'field', 'Near miss: a loader backed toward the test weights while we were setting them on the scale deck. Spotter waved him off. Asked the site for a cone line.', 30);
+  const s8 = P('safety', 'Owner', 'owner', 'Thanks for reporting it. Everyone: cones and a spotter around the weights on every truck scale job, no exceptions. Logged with the customer.', 29, s7.id);
   const s9 = P('office', 'Office', 'office', 'Month end Friday. Any tickets still in draft, please get them signed today.', 8);
   const s10 = P('announcements', 'Owner', 'owner', 'Welcome to the team space. Use #dispatch for the day’s work, #shop for trucks, #safety for anything that could hurt someone. @mention people to ping their phone.', 72);
   await db.batch([s1, s2, s3, s4, s5, s6, s7, s8, s9, s10].map(x => x.st));
   // A few comments on records, one visible to the customer.
   if (job) await db.batch([
-    db.prepare('INSERT INTO comments (id,entity,entity_id,user_id,author,author_role,body,photo,visibility,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)').bind(nid('cm'), 'job', job.id, 'sample', 'Dispatch', 'dispatcher', svc ? 'Sign in at the front desk. Ask for Grant, extension 3.' : 'Gate code 4417. Foreman is Rick, radio channel 3.', '', JSON.stringify(['owner', 'dispatcher', 'office', 'field']), ago(22)),
-    db.prepare('INSERT INTO comments (id,entity,entity_id,user_id,author,author_role,body,photo,visibility,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)').bind(nid('cm'), 'job', job.id, 'sample', 'Dispatch', 'dispatcher', svc ? 'Technician is on the way, ETA 06:45. We’ll call when we’re at the door.' : 'Crew is on the way, ETA 06:45. We’ll call when we’re at the gate.', '', JSON.stringify(['owner', 'dispatcher', 'office', 'field', 'customer']), ago(21)),
+    db.prepare('INSERT INTO comments (id,entity,entity_id,user_id,author,author_role,body,photo,visibility,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)').bind(nid('cm'), 'job', job.id, 'sample', 'Dispatch', 'dispatcher', 'Sign in at the front desk. Ask for Grant, extension 3.', '', JSON.stringify(['owner', 'dispatcher', 'office', 'field']), ago(22)),
+    db.prepare('INSERT INTO comments (id,entity,entity_id,user_id,author,author_role,body,photo,visibility,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)').bind(nid('cm'), 'job', job.id, 'sample', 'Dispatch', 'dispatcher', 'Technician is on the way, ETA 06:45. We’ll call when we’re at the door.', '', JSON.stringify(['owner', 'dispatcher', 'office', 'field', 'customer']), ago(21)),
   ]);
   void env;
 }
 export async function clearSampleSpace(db: D1Database) {
   await db.batch([db.prepare('DELETE FROM posts WHERE sample=1'), db.prepare('DELETE FROM comments WHERE sample=1')]);
-}
-
-/** Demo: crew notes on the facilities our customers' sites sit on, so a facility page shows what drivers know. */
-export async function seedSampleSiteNotes(t: Tenant) {
-  const db = t.db;
-  if (((await db.prepare(`SELECT COUNT(*) n FROM comments WHERE entity='facility' AND sample=1`).first<{ n: number }>())?.n ?? 0) > 0) return;
-  const sites = (await db.prepare(`SELECT facility_id FROM sites WHERE facility_id IS NOT NULL AND facility_id<>'' ORDER BY name LIMIT 8`).all<any>()).results;
-  if (!sites.length) return;
-  const people = (await db.prepare(`SELECT name FROM people WHERE status<>'inactive' ORDER BY name LIMIT 6`).all<any>()).results.map(p => p.name);
-  const who = (i: number) => people[i % Math.max(people.length, 1)] ?? 'Crew';
-  const notes: [string, string, number][] = [
-    ['Access: gate code 4417. Chain on the second gate, combo is on the job card.', 'field', 30],
-    ['Road: soft past the cattle guard after rain. Chain up or wait for the grader.', 'field', 52],
-    ['Hazard: H2S monitor by the tank farm alarms on a south wind. Muster at the lease entrance, wind sock is on the flare stack.', 'field', 75],
-    ['Tip: call the operator field office before entering. They want plate and unit number.', 'dispatcher', 120],
-    ['Turnaround is tight for a tandem. Back in from the east side, the west approach has a culvert.', 'field', 200],
-  ];
-  const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
-  const vis = JSON.stringify(['owner', 'dispatcher', 'office', 'field', 'supervisor', 'sales']);
-  const st: D1PreparedStatement[] = [];
-  sites.slice(0, 4).forEach((s: any, i: number) => {
-    notes.slice(0, 3 + (i % 3)).forEach(([body, role, h], j) => {
-      st.push(db.prepare('INSERT INTO comments (id,entity,entity_id,user_id,author,author_role,body,photo,visibility,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)')
-        .bind(nid('cm'), 'facility', s.facility_id, 'sample', role === 'dispatcher' ? 'Dispatch' : who(i + j), role, body, '', vis, ago(h + i * 7)));
-    });
-  });
-  if (st.length) await db.batch(st);
 }

@@ -1,9 +1,9 @@
-// Dispatch extras (private SSI demo, 2026-12-08), from their platform plan:
+// Office extras (private SSI demo, 2026-12-08), from their platform plan:
 //   - On call: who answers after hours, by day, shown on the board and the calendar.
-//   - Copy a week: repeat a week's jobs a week later, with their trucks and crew, checked against the board's rules.
-//   - Ticket states on jobs: "Awaiting ticket" when the work is done and no field ticket has come in, and
-//     "Ticket differs" when the ticket's hours are well off what the board booked.
-// Days off already show on the board (time_off). Owner and dispatch change on-call and copy weeks ('book').
+//   - Copy a week: repeat a week's jobs a week later, with their vehicles and staff, checked against the board's rules.
+//   - Work order states on jobs: "Awaiting work order" when the work is done and no work order has come in, and
+//     "Work order differs" when the work order's hours are well off what the board booked.
+// Days off already show on the board (time_off). Owner and schedulers change on-call and copy weeks ('book').
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, type Tenant } from './tenant';
@@ -22,11 +22,11 @@ const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 const hrs = (a: string, b: string) => a && b ? Math.max(0, (Date.parse(b + ':00Z') - Date.parse(a + ':00Z')) / 3600_000) : 0;
 const shiftAt = (at: string, days: number) => `${addDays(at.slice(0, 10), days)}${at.slice(10)}`;
 
-// ---------------- ticket states ----------------
+// ---------------- work order states ----------------
 export type TicketState = { state: 'awaiting' | 'differs'; label: string; detail: string };
-/** For each job asked: awaiting a ticket (booked work ended over 2 hours ago, no ticket), or a ticket whose hours differ
+/** For each job asked: awaiting a work order (booked work ended over 2 hours ago, no work order), or a work order whose hours differ
  *  from what the board booked by more than the company's tolerance (default 1.5 h). Jobs already invoiced or cancelled
- *  are left alone. Project jobs bill through master tickets, so they are left out too. */
+ *  are left alone. Project jobs bill through master work orders, so they are left out too. */
 export async function ticketStates(t: Tenant, jobIds: string[], nowLocal: string): Promise<Map<string, TicketState>> {
   const out = new Map<string, TicketState>(); if (!jobIds.length) return out;
   const tol = Number((t.settings as any).ticketHoursTolerance) > 0 ? Number((t.settings as any).ticketHoursTolerance) : 1.5;
@@ -42,14 +42,14 @@ export async function ticketStates(t: Tenant, jobIds: string[], nowLocal: string
       const mine = bks.filter(b => b.job_id === j.id); if (!mine.length) continue;
       const ended = mine.filter(b => b.end_at <= nowLocal);
       const tix = tks.filter(x => x.job_id === j.id);
-      // Hours two hours after the end, so a crew writing the ticket on the way back is not flagged.
+      // Hours two hours after the end, so a team writing the work order on the way back is not flagged.
       const lastEnd = mine.map(b => b.end_at).sort().pop()!;
-      if (!tix.length) { if (ended.length === mine.length && hrs(lastEnd, nowLocal) >= 2) out.set(j.id, { state: 'awaiting', label: 'Awaiting ticket', detail: `Work ended ${lastEnd.replace('T', ' ')}, no field ticket yet` }); continue; }
-      // Per truck: ticket hours against booked hours on the same truck.
+      if (!tix.length) { if (ended.length === mine.length && hrs(lastEnd, nowLocal) >= 2) out.set(j.id, { state: 'awaiting', label: 'Awaiting work order', detail: `Work ended ${lastEnd.replace('T', ' ')}, no work order yet` }); continue; }
+      // Per vehicle: work order hours against booked hours on the same vehicle.
       for (const b of ended) {
         const bt = tix.filter(x => x.unit_id === b.unit_id); if (!bt.length) continue;
         const booked = hrs(b.start_at, b.end_at), ticket = bt.reduce((n, x) => n + hrs(x.start_at, x.end_at), 0);
-        if (ticket && Math.abs(ticket - booked) > tol) { out.set(j.id, { state: 'differs', label: 'Ticket differs', detail: `${bt.map(x => x.number).join(', ')}: ${Math.round(ticket * 4) / 4} h on the ticket, ${Math.round(booked * 4) / 4} h booked` }); break; }
+        if (ticket && Math.abs(ticket - booked) > tol) { out.set(j.id, { state: 'differs', label: 'Work order differs', detail: `${bt.map(x => x.number).join(', ')}: ${Math.round(ticket * 4) / 4} h on the work order, ${Math.round(booked * 4) / 4} h booked` }); break; }
       }
     }
   }
@@ -93,7 +93,7 @@ async function nextJobNumber(db: D1Database) {
   const r = await db.prepare(`SELECT MAX(CAST(SUBSTR(number,3) AS INTEGER)) n FROM jobs WHERE number LIKE 'J-%'`).first<{ n: number }>();
   return (r?.n ?? 24000) + 1;
 }
-/** What copying a week would do, without doing it: the jobs, and each truck that would clash. */
+/** What copying a week would do, without doing it: the jobs, and each vehicle that would clash. */
 async function plan(t: Tenant, from: string, to: string, only: string[] | null) {
   const days = daysBetween(from, to);
   const jobs = (await t.db.prepare(`SELECT j.*, c.name customer FROM jobs j JOIN customers c ON c.id=j.customer_id WHERE j.req_date>=? AND j.req_date<=? AND j.status<>'cancelled' AND j.project_id IS NULL ORDER BY j.req_date, j.req_start`).bind(from, addDays(from, 6)).all<any>()).results

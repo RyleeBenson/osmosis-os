@@ -90,13 +90,13 @@ export function Calculators() {
   async function turn(k: Calc, off: boolean) { try { await api(`/api/ops/calculators/${k.id}`, { method: 'PATCH', json: { off } }); load(); } catch (e: any) { toastErr(e.message); } }
   return (
     <div className="calc">
-      <div className="head"><div><div className="eyebrow">Tools</div><h1 style={{ marginTop: 6 }}>Calculators</h1><p>Small calculators for the numbers your crews work out by hand. {d?.can_ask ? 'Describe one in your own words, the AI drafts it, and you add it once you have tried it.' : 'Your owner can add a new one.'}</p></div>{d?.can_ask && <button className="btn" onClick={() => setAsk({ request: '', answers: [], busy: false, draft: null })}>Make a calculator</button>}</div>
+      <div className="head"><div><div className="eyebrow">Tools</div><h1 style={{ marginTop: 6 }}>Calculators</h1><p>Small calculators for the numbers your teams work out by hand. {d?.can_ask ? 'Describe one in your own words, the AI drafts it, and you add it once you have tried it.' : 'Your owner can add a new one.'}</p></div>{d?.can_ask && <button className="btn" onClick={() => setAsk({ request: '', answers: [], busy: false, draft: null })}>Make a calculator</button>}</div>
 
       {ask && <div className="sheet calc-ask">
         <div className="sheet-h"><h2>Make a calculator</h2><button className="x" aria-label="Close" onClick={() => setAsk(null)}>×</button></div>
         <div className="sheet-b stack" style={{ gap: 10 }}>
           <label className="small" htmlFor="calc-req">What should it work out? Give the rule and the numbers, the way you would explain it to a new hand.</label>
-          <AskBox id="calc-req" rows={4} placeholder="Example: Work out how many loads to empty a tank. Tank is round, I give diameter and fluid height in metres. Our trucks hold 13 or 16 cubes." value={ask.request} onText={v => setAsk({ ...ask, request: v })} />
+          <AskBox id="calc-req" rows={4} placeholder="Example: Work out how many loads to empty a tank. Tank is round, I give diameter and fluid height in metres. Our vehicles hold 13 or 16 cubes." value={ask.request} onText={v => setAsk({ ...ask, request: v })} />
           <div className="row wrap" style={{ gap: 8 }}><button className="btn sm" disabled={ask.busy || ask.request.trim().length < 12 || overLimit(ask.request)} onClick={() => draft()}>{ask.busy ? 'Drafting…' : ask.draft ? 'Draft it again' : 'Draft it'}</button><ModelPicker m={mp} disabled={ask.busy} /><span className="tiny mute">Anything it assumes is written under the draft. It can use the prices you have on file.</span></div>
           {ask.draft && <div className="calc-draft">
             <CalcDraft draft={ask.draft} busy={ask.busy} saving={saving} onAnswer={list => draft([...ask.answers, ...list])} onAdd={add} />

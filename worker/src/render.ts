@@ -1,4 +1,4 @@
-import type { Report, Evidence } from './agent';
+import type { Report, Evidence } from './energy/office';
 import { esc, shell } from './email';
 
 const gmaps = (lat: number, lon: number) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
@@ -24,7 +24,7 @@ export function reportEmail(r: Report, evidence: Evidence[], reportUrl: string, 
 </td></tr>`;
   }).join('');
   const list = (title: string, items: { text: string; cites: string[] }[]) => items.length ? `<h3 style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#5D6589;margin:22px 0 6px">${title}</h3><ul style="margin:0;padding-left:18px">${items.map(f => `<li style="margin:4px 0">${esc(f.text)}${cite(f.cites)}</li>`).join('')}</ul>` : '';
-  const html = shell('Dispatch report', `
+  const html = shell('Report', `
 <h2 style="margin:0 0 6px;font-size:21px">${esc(r.title)}</h2>
 <p style="margin:0 0 14px;color:#4C5479">${esc(r.summary)}</p>
 ${r.route ? `<p style="margin:0 0 10px;font-size:14px"><b>${r.stops.length} stops</b> · ${r.route.totalKm} km · ${hrs(r.route.totalMinutes)} driving from ${esc(r.route.origin.label)} (Azure Maps, truck routing)</p>` : ''}

@@ -1,17 +1,17 @@
-// People: the crew list with licences and ticket expiries, and each person's page.
+// People: the team list with licences and certificate expiries, and each person's page.
 import { EditedMark } from '../history';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, dayLabel, hm, daysFrom, oil } from '../ops';
+import { useMeta, can, dayLabel, hm, daysFrom, oil, inCanada, onTheRoad, vw, cap } from '../ops';
 import { Timeline, KV, Expiry, SampleTag } from '../entity';
 import { Conversation } from '../conversation';
 import { Comments } from './Team';
 import { PhotoButton, Documents, Avatar } from '../docs';
 
 const STD_TICKETS = ['H2S Alive', 'Standard First Aid', 'TDG', 'WHMIS', 'Ground Disturbance 201'];
-/** The usual tickets to pick from: H2S and ground disturbance only for oilfield companies. */
-const stdTickets = () => oil() ? STD_TICKETS : ['Standard First Aid', 'WHMIS', 'TDG', 'Fall Protection', 'Electrical Safety'];
+/** The usual certificates to pick from: H2S and ground disturbance only for oilfield companies. */
+const stdTickets = () => oil() ? STD_TICKETS : inCanada() ? ['Standard First Aid', 'WHMIS', 'TDG', 'Fall Protection', 'Electrical Safety'] : ['First Aid', 'Fall Protection', 'Electrical Safety', 'Forklift'];
 
 export default function People() {
   const { meta } = useMeta();
@@ -31,19 +31,19 @@ export default function People() {
       <div className="head">
         <div><h1>People</h1></div>
         <div className="row wrap">
-          {can(meta, 'import') && <Link to="/import?kind=people" className="btn ghost sm">Import crew</Link>}
+          {can(meta, 'import') && <Link to="/import?kind=people" className="btn ghost sm">Import staff</Link>}
           {can(meta, 'people.write') && <button className="btn sm" onClick={() => setAdding(true)}>+ Person</button>}
         </div>
       </div>
       {expiring.length > 0 && (
         <div className="sheet" style={{ marginBottom: 14 }}>
-          <div className="sheet-h"><h2>Tickets expired or expiring</h2><span className="tiny mute">{expiring.length}</span></div>
+          <div className="sheet-h"><h2>Certificates expired or expiring</h2><span className="tiny mute">{expiring.length}</span></div>
           <table className="log exp"><tbody>{expiring.slice(0, 8).map(({ p, c }: any) => (
             <tr key={c.id} className="click" onClick={() => go(`/people/${p.id}`)}><td><b>{p.name}</b> <span className="tiny mute">{p.position}</span></td><td>{c.name}</td><td className="n"><Expiry date={c.expires} today={today} warnDays={warn} /></td></tr>))}</tbody></table>
         </div>
       )}
       <div className="filters">
-        {meta.yards.length > 1 && <select className="select sm" style={{ width: 'auto' }} value={yard} onChange={e => setYard(e.target.value)}><option value="">All yards</option>{meta.yards.map(y => <option key={y.id} value={y.id}>{y.name}</option>)}</select>}
+        {meta.yards.length > 1 && <select className="select sm" style={{ width: 'auto' }} value={yard} onChange={e => setYard(e.target.value)}><option value="">All locations</option>{meta.yards.map(y => <option key={y.id} value={y.id}>{y.name}</option>)}</select>}
         <span className="sp" />
         <input className="input sm find" type="search" aria-label="Search people" placeholder="Search name, position…" value={q} onChange={e => setQ(e.target.value)} />
       </div>
@@ -82,9 +82,9 @@ export function PersonPage({ id }: { id: string }) {
   const p = d.person, today = meta.today, write = can(meta, 'people.write');
   const offNow = d.off.find((o: any) => o.start_date <= today && o.end_date >= today);
   async function addCert() {
-    try { await api(`/api/ops/people/${p.id}/certs`, { method: 'POST', json: cert }); setCert({ name: stdTickets()[0], expires: '' }); toast('Ticket added.'); load(); } catch (e: any) { toastErr(e.message); }
+    try { await api(`/api/ops/people/${p.id}/certs`, { method: 'POST', json: cert }); setCert({ name: stdTickets()[0], expires: '' }); toast('Certificate added.'); load(); } catch (e: any) { toastErr(e.message); }
   }
-  async function delCert(cid: string) { if (!confirm('Remove this ticket?')) return; await api(`/api/ops/certs/${cid}`, { method: 'DELETE' }); load(); }
+  async function delCert(cid: string) { if (!confirm('Remove this certificate?')) return; await api(`/api/ops/certs/${cid}`, { method: 'DELETE' }); load(); }
   async function addOff() {
     try { const r = await api(`/api/ops/people/${p.id}/time-off`, { method: 'POST', json: off }); setOff({ start_date: '', end_date: '', reason: '' }); toast(r.stillBooked.length ? `Saved. Still booked on ${r.stillBooked.length} job(s): reassign on the board.` : 'Time off saved.'); load(); } catch (e: any) { toastErr(e.message); }
   }
@@ -95,7 +95,7 @@ export function PersonPage({ id }: { id: string }) {
         <div className="ent-id">
           <PhotoButton on="person" id={p.id} fileId={p.photo_file_id} name={p.name} canEdit={write || meta?.personId === p.id} onChange={load} />
           <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="crumb"><Link to="/people">People</Link> / {p.yard ?? 'No yard'}</div>
+          <div className="crumb"><Link to="/people">People</Link> / {p.yard ?? 'No location'}</div>
           <div className="row wrap"><h1>{p.name}</h1><EditedMark tbl="people" id={p.id} bump={p.updated_at ?? String(JSON.stringify(p).length)} current={p} />{offNow ? <span className="pill blue">Off · {offNow.reason || 'time off'}</span> : <span className={`pill ${p.status === 'active' ? 'green' : ''}`}>{p.status === 'active' ? 'Active' : p.status}</span>}<SampleTag on={p.sample} /></div>
           <div className="mute" style={{ marginTop: 4 }}>{p.position || 'No position'} · {p.licence_class ? `Class ${p.licence_class}${p.air_brake ? ' with air brake' : ''}` : 'No licence on file'}{p.phone && <> · <a href={`tel:${p.phone}`}>{p.phone}</a></>}</div>
           </div>
@@ -132,7 +132,7 @@ export function PersonPage({ id }: { id: string }) {
             ))}
           </div>
           <div className="sheet">
-            <div className="sheet-h"><h2>Tickets</h2><span className="tiny mute">{d.certs.length}</span></div>
+            <div className="sheet-h"><h2>{cap(vw().certs)}</h2><span className="tiny mute">{d.certs.length}</span></div>
             <table className="log"><tbody>{d.certs.map((c: any) => (
               <tr key={c.id}><td>{c.name}</td><td className="n"><Expiry date={c.expires} today={today} warnDays={meta.settings.expiryWarnDays} /></td>{write && <td className="n" style={{ width: 30 }}><button className="x" style={{ fontSize: 16, margin: 0 }} onClick={() => delCert(c.id)} aria-label="Remove">×</button></td>}</tr>))}</tbody></table>
             {write && <div className="sheet-b row wrap" style={{ gap: 6, borderTop: '1px solid var(--rule-2)' }}>
@@ -154,7 +154,7 @@ export function PersonPage({ id }: { id: string }) {
           </div>
           <div className="sheet"><div className="sheet-h"><h2>Details</h2></div>
             <ReportsTo person={p} owner={meta.role === 'owner' && !meta.viewing} onSaved={load} />
-            <KV rows={[['Position', p.position], ['Yard', p.yard], ['Phone', p.phone ? <a href={`tel:${p.phone}`}>{p.phone}</a> : null], ['Email', p.email], ['Licence', p.licence_class ? `Class ${p.licence_class}${p.air_brake ? ' + air brake (Q)' : ''}` : null], ['Licence expiry', <Expiry date={p.licence_expiry} today={today} />], ['On call', p.on_call || null], ['Notes', p.notes || null]]} />
+            <KV rows={[['Position', p.position], [cap(vw().yard), p.yard], ['Phone', p.phone ? <a href={`tel:${p.phone}`}>{p.phone}</a> : null], ['Email', p.email], ['Licence', p.licence_class ? `Class ${p.licence_class}${p.air_brake ? ' + air brake (Q)' : ''}` : onTheRoad() ? null : undefined], ['Licence expiry', onTheRoad() || p.licence_expiry ? <Expiry date={p.licence_expiry} today={today} /> : undefined], ['On call', p.on_call || null], ['Notes', p.notes || null]]} />
           </div>
         </div>
       </div>
@@ -176,6 +176,8 @@ function PersonForm({ person, onClose, onSaved }: { person?: any; onClose: () =>
       else { const r = await api('/api/ops/people', { method: 'POST', json: body }); onSaved(r.id); }
     } catch (e: any) { toastErr(e.message); } finally { setBusy(false); }
   }
+  // A flower studio has no location and nobody with an air brake: those boxes are there for a company that has them, or a person who does.
+  const yards = !!person?.yard_id || (meta?.yards.length ?? 0) > (onTheRoad() ? 0 : 1), drives = onTheRoad() || !!person?.licence_class || !!person?.air_brake || !!person?.licence_expiry;
   const F = (k: string, label: string, type = 'text') => <div className="field"><label htmlFor={`pf-${k}`}>{label}</label><input id={`pf-${k}`} className="input" type={type} value={f[k] ?? ''} onChange={set(k)} /></div>;
   return (
     <div className="modal-back" onClick={onClose}><div className="modal" onClick={e => e.stopPropagation()}>

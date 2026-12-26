@@ -1,6 +1,6 @@
 // Custom categories, their records, and experimental views (2026-12-11, "the Shopify split").
 //
-// Layer 1, the core (jobs, tickets, invoices, payroll, roles, edit history), is not touched by anything here.
+// Layer 1, the core (jobs, work orders, invoices, payroll, roles, edit history), is not touched by anything here.
 // Layer 2, categories: a company's own typed lists ("Products to sell", "Incoming resumes"). Someone asks Ops in plain
 //   words, Ops drafts the fields, the person reviews them and makes it. Records keep every earlier version and Ask
 //   searches them.
@@ -14,7 +14,8 @@
 //   any of this: "visible upward" is about work records, never anyone's private messages.
 // A view shows only what each viewer's own role can open: its data comes from the viewer's own API calls.
 import { Hono } from 'hono';
-import { PLAIN, NO_TRADE } from './words';
+import { PLAIN, ownWords, isOilfield, lineFor, relabel, vocab } from './words';
+import { ENERGY_SCREENS } from '../energy/screens';
 import type { Env, User } from '../env';
 import { need, ROLES, companyContext, isCrew, type Tenant, type Role } from './tenant';
 import { keepVersion } from './versions';
@@ -217,7 +218,7 @@ custom.get('/nav', async c => {
 
 // ---------------- categories ----------------
 /** How long records are kept, in days, counted from when each was added. Null keeps them until someone removes them.
- *  For lists of people's personal details (resumes, applicants) under Alberta PIPA: keep only as long as needed. */
+ *  For lists of people's personal details (resumes, applicants): keep only as long as needed. */
 export const KEEP_CHOICES = [90, 180, 365, 730];
 const readKeep = (v: unknown): number | null => { if (v === null || v === '' || v === undefined || Number(v) === 0) return null; const n = Number(v); if (!KEEP_CHOICES.includes(n)) throw fail('Pick how long to keep records from the list.'); return n; };
 
@@ -606,54 +607,60 @@ custom.get('/requests', async c => {
 });
 
 // ---------------- Ask Ops if it can do it, and the drafts (AI drafts; a person makes it) ----------------
-/** What Ops does today, for the capability answer. Route, name, what it does. Keep in step with the menu. */
+/** What the product does today, for the capability answer. Route, name, what it does, and the area that can switch it off.
+ *  Keep in step with the menu (screens.ts) and with what is live (docs/CHANGELOG.md). Any business reads this: no trade's words. */
 export const CORE: [string, string, string, string?][] = [
-  ['/board', 'Board', 'dispatch board: trucks and crews booked on jobs by the hour, conflicts, hours limits, truck-down replacements'],
-  ['/jobs', 'Jobs', 'work orders: customer, site and LSD, date, units, crew, job log, handoff, comments, files'],
-  ['/fleet', 'Fleet', 'trucks and equipment: status, shop, service and CVIP dates, inspections and pre-trips, documents, photos'],
-  ['/people', 'People', 'employees: tickets and certifications with expiry dates, licence class, time off, documents, pay rates'],
-  ['/customers', 'Customers', 'customers, their sites and LSDs, contacts, jobs, account health'],
-  ['/calendar', 'Calendar', 'company calendar of bookings, time off and events'],
-  ['/team', 'Team', 'team chat channels and private messages, with files and Catch me up'],
-  ['/custom', 'Comments on your own lists', 'comments, photos and @mentions on every record of your own lists and on views; whoever can open the list can read them, and a mention lands on that person’s Alerts screen'],
-  ['/custom', 'Fields worked out for you', `a field on your own lists that ${PRODUCT} works out from the other fields, such as margin, percent margin, days out or next due date; also as a column on a view`],
-  ['/custom', 'Trucks coming home empty', 'a view of trucks finishing a job in the next 7 days with waiting work near where they finish, the distance by road, and for owners and office the extra margin with its math'],
+  ['/home', 'Home and morning brief', 'what needs a decision today, with a personal brief that can be emailed each morning'],
+  ['/build', 'Build', `custom tools with their own screens, forms, math and charts, and finished videos and ads in the company's own look: the owner says what they need, reads a plan, ${PRODUCT} builds and tests it, the owner publishes it to the people they pick`],
+  ['/connections', 'Connections', `link the accounts and services the company already uses, at the access level the owner picks (look only, look and change, full): anything with an MCP address, an API key or a sign-in, plus company email; ${AGENT} then looks things up there and prepares changes a person allows`],
+  ['/files', 'Files', 'every company file in one place, with folders and who may see or change each'],
+  ['/custom', 'Your own lists', `lists of the company's own records with typed fields, filled in by hand, from a spreadsheet, or by ${AGENT} from photos and files; with comments, photos and @mentions on each record`],
+  ['/custom', 'Fields worked out for you', `a field on your own lists that ${PRODUCT} works out from the other fields, such as margin, percent margin, days left or next due date; also as a column on a view`],
   ['/custom', 'Buttons on your own lists', `a saved button on every record of one of your lists, asked for in plain words in ${AGENT}: one press shows every step and, once confirmed, makes the job, the draft purchase order or supplier, adds to another list and changes the record, for example Award on a winning bid`],
-  ['/pages', 'Pages', 'pages and private links for people outside the company, with no sign-in: quote requests, bookings, reviews, a customer seeing the status of their one job, a hauler bidding on loads only while their insurance is current, a renewed certificate sent in; with photo and PDF upload, visit counts, and an owner who publishes'],
-  ['/renewals', 'Renewals', 'compliance for people and fleet: tickets, licences, CVIPs, registrations and calibration or expiry dates on your own lists, expired and coming due; a drafted reminder for each that a person sends by email or text, with a private one-photo upload link and no sign-in; the AI reads the new expiry date off the photo, a person confirms it, and the record updates with its history kept'],
-  ['/renewals?tab=auditor', 'Auditor links', 'a read-only page for an auditor or prime contractor, behind a private link with an end date: the owner picks which people, trucks and lists it shows, sees it first, and can cancel it any time'],
-  ['/alerts', 'Alerts', 'app notifications and texts at a set time or when something happens (truck down, missed call, crew not started, job done), set up by asking'],
-  ['/sitemap', 'Site map', 'satellite map of AER wells, facilities, spuds and the company sites, LSD search, routes'],
-  ['/capture', 'Capture', 'photograph paper tickets, receipts and documents; AI reads them into drafts a person checks'],
-  ['/records', 'Records', 'saved documents and emails, searchable'],
-  ['/safety', 'Safety', 'hazard assessments (FLHA), tailgate meetings, near misses, incidents, journey management', 'safety'],
-  ['/roads', 'Roads and LSDs', 'Alberta 511 road conditions and LSD to GPS lookup'],
-  ['/stock', 'Equipment and stock', 'labelled equipment and parts with QR labels, counts'],
-  ['/scan', 'Scan parts', 'a phone screen for mechanics and crew: scan a part’s label or barcode, pick the unit or job, and it comes off the shelf'],
-  ['/purchasing?tab=parts', 'Parts to order', 'parts next week’s booked jobs will run short of, supplier price sheets compared by who has enough, and draft orders with the supplier email written, sent when a person approves', 'purchasing'],
+  ['/dash', 'Dashboard', 'numbers, lists, charts and views, arranged the way each person wants them'],
   ['/calculators', 'Calculators', 'calculators for the company’s own rules: the owner describes one, AI drafts it, the owner tries it and adds it, and everyone on staff can use it right away'],
-  ['/rentals', 'Rentals', 'renting out trucks and equipment, a public booking page, requests a person confirms', 'rentals'],
-  ['/tickets', 'Field tickets', 'crew field tickets from the job, office approval, price book rates'],
-  ['/sheets', 'Crew sheets', 'each crew member\'s day sheet, sent the evening before'],
-  ['/timesheets', 'Timesheets', 'hours by person and pay type, approval, payroll export, payroll checks', 'time'],
-  ['/live', 'Live location', 'where people on shift are, opt-in per shift', 'live'],
-  ['/calls', 'Calls and voicemail', 'the company phone line, voicemail written out, texts', 'calls'],
-  ['/inbox', 'Inbox', 'the company mailbox sorted by AI, card and fuel spend', 'inbox'],
-  ['/invoices', 'Invoices', 'invoices from approved field tickets, price book, sent and paid status'],
-  ['/accounting', 'Sage Intacct export', 'AR invoices and labour journal export to Sage Intacct'],
-  ['/finance', 'Finance', 'revenue, receivables, profit by truck, forecast', 'finance'],
-  ['/spend', 'Spend', 'fuel and company card charges, supplier costs', 'inbox'],
-  ['/scheduled', 'Scheduled reports', 'reports emailed on a schedule to the team or customers', 'reports'],
-  ['/tasks', 'Follow-ups', 'sales and office follow-up tasks with due dates', 'crm'],
-  ['/quotes', 'Quotes', `quotes to customers priced from the price book, one price or two to four options (good, better, best) the customer switches between on a private live link and signs there; shows when they open it, which option is on their screen and for how long; owner and office see the cost and margin of each option from wages and unit costs; when it is signed ${PRODUCT} can make the job, hold free units and draft the deposit invoice`, 'quotes'],
+  ['/pages', 'Pages', 'pages and private links for people outside the company, with no sign-in: quote requests, bookings, reviews, a customer seeing the status of their one job, suppliers bidding on work, a renewed certificate sent in; with photo and PDF upload, visit counts, and an owner who publishes'],
+  ['/alerts', 'Alerts', 'app notifications and texts at a set time or when something happens (a missed call, a job done, something out of service), set up by asking'],
+  ['/agents', 'Team agents', 'an AI agent for each team, with the instructions its lead writes and only what that team may see'],
+  ['/customers', 'Customers', 'customers, their places and contacts, jobs, account health'],
   ['/sales/pipeline', 'Pipeline', 'sales opportunities by stage', 'crm'],
-  ['/dash', 'Dashboard', 'a dashboard the owner arranges from ready-made cards'],
-  ['/projects', 'Projects', 'large projects: estimates, purchasing, change orders, project controls, rostering, master tickets'],
-  ['/home', 'Home and morning brief', 'what needs a decision today, emailed each morning'],
+  ['/tasks', 'Follow-ups', 'follow-up tasks with due dates and reminders', 'crm'],
+  ['/quotes', 'Quotes', `quotes to customers priced from the price book, one price or two to four options (good, better, best) the customer switches between on a private live link and signs there; shows when they open it, which option is on their screen and for how long; owner and office see the cost and margin of each option; when it is signed ${PRODUCT} can make the job, hold what it needs and draft the deposit invoice`, 'quotes'],
+  ['/jobs', 'Jobs', 'every job or booking for a customer: what, where, when, who, job log, handoff, comments, files'],
+  ['/board', 'Board', 'one day or week at a glance: who and what is booked on which job by the hour, conflicts and hours limits'],
+  ['/calendar', 'Calendar', 'company calendar of bookings, time off and events'],
+  ['/tickets', 'Work orders', 'the record of finished work, filled in from the job, signed or approved by the customer, priced from the price book, approved by the office'],
+  ['/invoices', 'Invoices', 'invoices from approved work or written directly, price book, sent and paid status, card payment through the company’s own Stripe account'],
+  ['/finance', 'Finance', 'revenue, who owes money, profit by job and customer, forecast', 'finance'],
+  ['/spend', 'Spend', 'card and fuel charges, supplier costs', 'inbox'],
+  ['/inbox', 'Inbox', 'the company mailbox sorted by AI', 'inbox'],
+  ['/calls', 'Calls and voicemail', 'the company phone line, voicemail written out, texts', 'calls'],
+  ['/team', 'Team', 'team chat channels and private messages, with files and Catch me up'],
+  ['/capture', 'Capture', 'photograph receipts, paper forms and documents; AI reads them into drafts a person checks'],
+  ['/records', 'Records', 'saved documents and emails, searchable'],
+  ['/people', 'People', 'everyone who works here: certificates and licences with expiry dates, time off, documents, pay rates'],
+  ['/timesheets', 'Timesheets', 'hours by person and pay type, approval, payroll export, payroll checks', 'time'],
+  ['/sheets', 'Day sheets', 'each person’s own day: jobs, places and times, sent the evening before'],
+  ['/renewals', 'Renewals', 'certificates, licences, inspections and any expiry date on your own lists, expired and coming due; a drafted reminder for each that a person sends by email or text, with a private one-photo upload link and no sign-in; the AI reads the new date off the photo, a person confirms it, and the record updates with its history kept'],
+  ['/renewals?tab=auditor', 'Auditor links', 'a read-only page for an auditor or a customer, behind a private link with an end date: the owner picks what it shows, sees it first, and can cancel it any time'],
+  ['/stock', 'Equipment and stock', 'labelled equipment, products and parts with QR labels, counts and reorder levels'],
+  ['/scan', 'Scan parts', 'a phone screen: scan a label or barcode, pick the job, and it comes off the shelf'],
+  ['/purchasing?tab=parts', 'Parts to order', 'what next week’s booked jobs will run short of, supplier price sheets compared by who has enough, and draft orders with the supplier email written, sent when a person approves', 'purchasing'],
+  ['/rentals', 'Rentals', 'renting things out, a public booking page, requests a person confirms', 'rentals'],
+  ['/fleet', 'Vehicles and equipment', 'vehicles and machines: status, service and inspection dates, checks before use, documents, photos'],
+  ['/custom', 'Vehicles coming back empty', 'a view of vehicles finishing a job in the next 7 days with waiting work near where they finish, the distance by road, and for owners and office the extra margin with its math'],
+  ['/sitemap', 'Map', 'satellite map of the company’s places, jobs and vehicles, with notes and routes'],
+  ['/live', 'Live location', 'where people on shift are, opt-in per shift', 'live'],
+  ['/safety', 'Safety', 'safety checks before work, safety meetings, near misses, incidents, check-ins for people working away', 'safety'],
+  ['/projects', 'Projects', 'large projects: estimates, purchasing, change orders, budgets, rosters'],
+  ['/scheduled', 'Scheduled reports', 'reports emailed on a schedule to the team or customers', 'reports'],
+  ['/accounting', 'Sage Intacct export', 'invoices and labour journal exported to Sage Intacct'],
   ['/add', 'Add', 'every screen that is not on the company’s menu yet, by menu section: an owner adds one with a press; and Create your own, for lists, views, calculators and tools'],
-  ['/settings', 'Settings', 'company profile, roles and who sees what, areas you use, menu order, AI access, dispatch rules'],
+  ['/settings', 'Settings', 'company profile, plan, roles and who sees what, AI access, computers, areas you use, menu order'],
 ];
-const NOT_BUILT = `Not built in ${PRODUCT} today: tap to pay in person, a customer-facing online store, payroll deposits, telematics or truck GPS feeds (crew can share their phone location for a shift), yard cameras, third-party compliance or drug-test systems, email rules that create jobs by themselves (${PRODUCT} drafts a job from an email and a person checks it), accounting systems other than the Sage Intacct export and CSV, outside e-signature services (customers sign quotes and field tickets in ${PRODUCT}), text message marketing. Card payment on an invoice, through the company\'s own Stripe account, is built and still in testing.`;
+/** The same, for this company: its own words for things, and the energy pack's screens only for a company in that trade. */
+export const coreFor = (s: Parameters<typeof lineFor>[0]): typeof CORE => [...CORE.map(([to, name, does, area]) => [to, relabel(vocab(s), name), does, area] as (typeof CORE)[number]), ...(isOilfield(s) ? ENERGY_SCREENS : [])];
+const NOT_BUILT = `Not built in ${PRODUCT} today: tap to pay in person, a customer-facing online store, payroll deposits, live vehicle GPS feeds (people can share their phone location for a shift), email rules that create jobs by themselves (${PRODUCT} drafts a job from an email and a person checks it), a ready-made accounting sync other than the Sage Intacct export and CSV (an accounting service with an API or MCP address can still be linked in Connections), outside e-signature services (customers sign quotes and finished work in ${PRODUCT}), text message marketing.`;
 
 function capabilityPrompt(t: Tenant, cats: any[], ex: boolean) {
   const off = new Set((t.settings as any).areasOff ?? []);
@@ -661,18 +668,18 @@ function capabilityPrompt(t: Tenant, cats: any[], ex: boolean) {
 The person asking is signed in as ${t.role}. They want to know if ${PRODUCT} can do something. Answer honestly in exactly one of three tiers, by calling the capability tool:
 1. "core": ${PRODUCT} already does it. Pick the screen below. If that part is turned off for this company, say an owner can put it on the menu from Add.
 2. "build": ${PRODUCT} does not do it as a regular screen, but it can be built inside this workspace from typed records the company keeps itself. Two kinds:
-   - "category": a list of the company's own records with typed fields (videos and how they did, products to sell, retainers, incoming resumes, certificates, gear on loan). Draft the fields: 3 to 12, the most useful first, plain labels. Types: ${FIELD_TYPES.map(([k, l]) => `${k} (${l})`).join(', ')}. A pick list needs 2 to 12 options. Use a calc field for anything that can be worked out (a margin, days out, a next due date) instead of asking someone to type it, and include the fields it needs. For calc: ${CALC_HELP}.
-   - "view": a different way of looking at records the company already has (its categories, jobs, customers, people, invoices, vehicles, field tickets): a board, chart, counts, a filtered table, or a map of jobs at their sites and vehicles at their yards (idle ones too). Views are experimental${ex ? ' and turned on for this company' : ', and are turned off for this company until the owner turns them on'}.
+   - "category": a list of the company's own records with typed fields (videos and how they did, products to sell, retainers, applicants, properties, gear on loan). Draft the fields: 3 to 12, the most useful first, plain labels. Types: ${FIELD_TYPES.map(([k, l]) => `${k} (${l})`).join(', ')}. A pick list needs 2 to 12 options. Use a calc field for anything that can be worked out (a margin, days out, a next due date) instead of asking someone to type it, and include the fields it needs. For calc: ${CALC_HELP}.
+   - "view": a different way of looking at records the company already has (its own lists, jobs, customers, people, invoices, vehicles, work orders): a board, chart, counts, a filtered table, or a map of jobs and vehicles. Views are experimental${ex ? ' and turned on for this company' : ', and are turned off for this company until the owner turns them on'}.
 3. "custom": it needs something ${PRODUCT} cannot reach or do by itself (a sign-in to another company's system, hardware, automatic actions on money or customers). Never leave it at that. Give closest: the nearest thing ${PRODUCT} can set up today that gets them most of the result, such as a list or tool filled in from screenshots or a file, with current facts looked up on the web. Start closest.headline with what they get, not with what is missing. Pick tier 1 or 2 instead whenever one of those gets them there.
 Never say ${PRODUCT} does something it does not. ${NOT_BUILT}
 People confirm money, people, customers, hiring and publishing: never offer anything that acts on those by itself.
 
 ${PRODUCT} screens (route, name, what it does)${off.size ? '. Turned off for this company: ' + [...off].join(', ') : ''}:
-${CORE.map(([r, n, d, area]) => `- ${r} ${n}: ${d}${area && off.has(area) ? ' (turned off here)' : ''}`).join('\n')}
+${coreFor(t.settings).map(([r, n, d, area]) => `- ${r} ${n}: ${d}${area && off.has(area) ? ' (turned off here)' : ''}`).join('\n')}
 
 This company's own categories already (route, name, fields): ${cats.length ? cats.map(c => `/custom/${c.slug} ${c.name} (${JSON.parse(c.fields).map((f: Field) => f.label).join(', ')})`).join('; ') : 'none yet'}.
 If one of those already covers the request, answer "core" with that exact route and say so.
-${PLAIN} ${NO_TRADE} The headline is one sentence.`;
+${PLAIN} ${ownWords(t.settings)} The headline is one sentence.`;
 }
 
 const CAPABILITY_TOOL = { name: 'capability', description: 'Give the answer.', input_schema: { type: 'object', properties: {
@@ -711,7 +718,7 @@ custom.post('/ask', async c => {
     // such as /jobs/123 or /settings?tab=x counts as its screen). Anything else is not offered as a link.
     const route = String(d.core?.route ?? '').trim(), low = route.toLowerCase(), base = low.split(/[?#]/)[0];
     const own = low.startsWith('/custom/') ? rows.find(r => base === `/custom/${r.slug}` || decodeURIComponent(base) === `/custom/${r.name.toLowerCase()}` || keyOf(decodeURIComponent(base.slice(8))) === keyOf(r.name)) : undefined;
-    const known = CORE.find(([r]) => base === r) ?? CORE.filter(([r]) => base.startsWith(r + '/')).sort((x, y) => y[0].length - x[0].length)[0];
+    const screens = coreFor(t.settings), known = screens.find(([r]) => base === r) ?? screens.filter(([r]) => base.startsWith(r + '/')).sort((x, y) => y[0].length - x[0].length)[0];
     out.core = own ? { route: `/custom/${own.slug}`, name: own.name, how: str(d.core?.how, 900) } : known ? { route: known[0], name: known[1], how: str(d.core?.how, 900), turned_off: !!(known[3] && ((t.settings as any).areasOff ?? []).includes(known[3])) } : null;
     if (!out.core) { out.tier = 'custom'; out.custom = { title: q.slice(0, 80), problem: q, needs: [], data_used: [] }; out.headline = `No screen in ${PRODUCT} is that exactly, so here is what ${PRODUCT} can set up for you.`; }
   } else if (tier === 'build') {
@@ -749,7 +756,7 @@ custom.post('/draft/view', async c => {
   const closed = Object.entries(CORE_SOURCES).filter(([, v]) => !sourceOpen(v.need, t.role, p => can(p, t))).map(([, v]) => v.label);
   const focus = b.category_id && cats.has(`cat:${b.category_id}`) ? `cat:${b.category_id}` : '';
   const srcLines = [...[...cats].map(([k, v]) => `- ${k} (${v.name}, the company's own category): fields ${v.fields.map(f => `${f.key} [${f.formula ? f.shows : f.type}${f.options ? ': ' + f.options.join('|') : ''}] "${f.label}"`).join(', ')}`),
-    ...Object.entries(CORE_SOURCES).filter(([, v]) => sourceOpen(v.need, t.role, p => can(p, t))).map(([k, v]) => `- core:${k} (${v.label}${v.hint ? ': ' + v.hint : ''}): fields ${v.fields.map(f => `${f.key} [${f.type}${f.options ? ': ' + f.options.join('|') : ''}]`).join(', ')}`)].join('\n');
+    ...Object.entries(CORE_SOURCES).filter(([, v]) => sourceOpen(v.need, t.role, p => can(p, t))).map(([k, v]) => `- core:${k} (${v.label}${v.hint ? ': ' + v.hint : ''}): fields ${v.fields.filter(f => !f.energy || isOilfield(t.settings)).map(f => `${f.key} [${f.type}${f.options ? ': ' + f.options.join('|') : ''}]`).join(', ')}`)].join('\n');
   const system = `You design one experimental view inside ${PRODUCT} for ${t.company.name}. You may only use these blocks, exactly as described. Nothing else can be drawn, and nothing can run code.
 ${catalogPrompt()}
 

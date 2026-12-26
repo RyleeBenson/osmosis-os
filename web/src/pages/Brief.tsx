@@ -1,5 +1,5 @@
 // The morning brief, in full: the same personal report the 06:15 email carries (worker/src/brief.ts), with every
-// section opened out. Built from the company's own records and the AER files; no AI writes the facts here.
+// section opened out. Built from the company's own records; no AI writes the facts here.
 // Anchors (#decide, #horizon, #drilling, #due, #email) are what the email's "See all" links open.
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../api';
@@ -43,7 +43,7 @@ export default function Brief() {
   const [busy, setBusy] = useState('');
   const { meta } = useMeta();
   const forRole = !meta || ['owner', 'dispatcher', 'office', 'sales'].includes(meta.role);
-  // Crew and customers are turned away by the server; don't ask, point them to their own page instead.
+  // Staff and customers are turned away by the server; don't ask, point them to their own page instead.
   useEffect(() => { if (!meta) return; if (!forRole) { setB({ forRole: false, role: meta.role }); return; } api('/api/brief').then(setB).catch(e => { toastErr(e.message); setB({ error: e.message }); }); }, [meta?.role]);
   // Jump to the section the email linked to, once the brief has drawn.
   useEffect(() => { if (b?.sections && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start' }); }, [b]);
@@ -53,7 +53,7 @@ export default function Brief() {
   if (b.forRole === false) {
     return (
       <div className="empty">
-        The morning brief is for owners, dispatch, office and sales.{' '}
+        The morning brief is for owners, schedulers, office and sales.{' '}
         {isCrew(b.role) ? <>Your day is on <Link to="/sheets">My day</Link>.</> : b.role === 'customer' ? <>Your work is on <Link to="/portal">Your work</Link>.</> : null}
       </div>
     );
@@ -121,7 +121,7 @@ export default function Brief() {
         </section>
       ))}
 
-      {b.empty && <div className="empty">Nothing to report yet. The brief fills in once the company has trucks, jobs and customers in {PRODUCT}. <Link to="/home">Back to Home</Link></div>}
+      {b.empty && <div className="empty">Nothing to report yet. The brief fills in once the company has vehicles, jobs and customers in {PRODUCT}. <Link to="/home">Back to Home</Link></div>}
 
       <section id="email" className="sheet brief-sec">
         <div className="sheet-h"><h2>The morning email</h2></div>

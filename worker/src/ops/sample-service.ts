@@ -1,20 +1,14 @@
-// SAMPLE DATA for every company that is not oilfield, and the public demo (Rylee, 2026-12-18: nothing oilfield on
-// public surfaces). A made-up instrument service company: Fairmeasure Instruments calibrates, repairs, sells and rents
-// scales, gauges, probes, balances and meters for food plants, labs, water utilities, breweries, grain elevators and
-// ready-mix plants around Edmonton and Calgary. Every name is invented; no oil, gas or energy anywhere in it.
-// sample.ts and each feature's seeder read from here when the company is not oilfield (sampleKind below).
-import { isOilfield } from './words';
-
-export type SampleKind = 'oilfield' | 'service';
-export const sampleKind = (s: { industry?: string; presentation?: boolean } | undefined): SampleKind => isOilfield(s) ? 'oilfield' : 'service';
-
+// SAMPLE DATA: the one made-up company behind "Load sample data" and the public demo. Fairmeasure Instruments calibrates,
+// repairs, sells and rents scales, gauges, probes, balances and meters for food plants, labs, water utilities, breweries,
+// grain elevators and ready-mix plants, from a main shop and a second one a few hours away. Every name is invented.
+// sample.ts and each feature's seeder read from here.
 export const SVC_NAME = 'Fairmeasure Instruments';
 
 export const SVC_YARDS = [
-  { id: 'ed', name: 'Edmonton shop and lab', address: 'Argyll Road industrial area, Edmonton, AB', lat: 53.5005, lon: -113.4425 },
-  { id: 'cg', name: 'Calgary shop', address: 'Barlow Trail SE, Calgary, AB', lat: 50.9934, lon: -113.9862 },
+  { id: 'main', name: 'Hamilton shop and lab', address: 'Nebo Road, Hamilton, ON', lat: 43.1935, lon: -79.8385 },
+  { id: 'second', name: 'Ottawa shop', address: 'Sheffield Road, Ottawa, ON', lat: 45.4012, lon: -75.6010 },
 ];
-export const svcYardOf = (lat: number) => lat < 52 ? 'cg' : 'ed';
+export const svcYardOf = (lon: number) => lon > -77 ? 'second' : 'main';
 
 const T = (code: string, label: string, licence_class: number, air_brake: number, tickets: string[], crew_size: number, powered: number, sort: number) => ({ code, label, licence_class, air_brake, tickets: JSON.stringify(tickets), crew_size, powered, sort });
 export const SVC_TYPES = [
@@ -25,47 +19,47 @@ export const SVC_TYPES = [
   T('suv', 'Sales vehicle', 5, 0, [], 1, 1, 50),
   T('trailer', 'Test weight trailer', 5, 0, [], 0, 0, 90),
 ];
-/** Starter types a real company of this kind gets (no tickets: what a person needs is the company's to say). */
+/** Starter types a real company of this kind gets (no work orders: what a person needs is the company's to say). */
 export const SVC_STARTERS = SVC_TYPES.filter(t => t.code !== 'suv').map(t => ({ ...t, tickets: '[]' }));
 
-// unit_no, type, yard, make, model, year, capacity
+// unit_no, type, location, make, model, year, capacity
 export const SVC_UNITS: [string, string, string, string, string, number, string][] = [
-  ['SV-11', 'van', 'ed', 'Ford', 'Transit 250', 2024, 'Lab cart and 500 kg of class F1 weights'], ['SV-12', 'van', 'ed', 'Ford', 'Transit 250', 2023, 'Pressure and temperature kit'],
-  ['SV-13', 'van', 'ed', 'Mercedes-Benz', 'Sprinter 2500', 2022, 'Balance kit, class E2 weights'], ['SV-14', 'van', 'ed', 'Ram', 'ProMaster 2500', 2021, 'Flow and electrical kit'],
-  ['ST-21', 'scaletruck', 'ed', 'Freightliner', 'M2 106 · knuckle boom', 2022, '20,000 kg test weights'], ['ST-22', 'scaletruck', 'ed', 'International', 'MV · knuckle boom', 2019, '15,000 kg test weights'],
-  ['TW-31', 'trailer', 'ed', 'Big Tex', '14GN', 2020, '5,000 kg test weights'], ['DV-41', 'delivery', 'ed', 'Ford', 'Transit 350', 2023, 'Rental and repair deliveries'],
-  ['S-51', 'suv', 'ed', 'Ford', 'Explorer', 2025, ''], ['S-52', 'suv', 'ed', 'Ford', 'Explorer', 2025, ''], ['PU-61', 'pickup', 'ed', 'Ford', 'F-150', 2022, ''],
-  ['SV-15', 'van', 'cg', 'Ford', 'Transit 250', 2024, 'Lab cart and 500 kg of class F1 weights'], ['SV-16', 'van', 'cg', 'Ford', 'Transit 250', 2022, 'Pressure and temperature kit'],
-  ['ST-23', 'scaletruck', 'cg', 'Freightliner', 'M2 106 · knuckle boom', 2023, '20,000 kg test weights'], ['S-53', 'suv', 'cg', 'Toyota', 'Highlander', 2024, ''],
-  ['PU-62', 'pickup', 'cg', 'Chevrolet', 'Silverado 1500', 2023, ''],
+  ['SV-11', 'van', 'main', 'Ford', 'Transit 250', 2024, 'Lab cart and 500 kg of class F1 weights'], ['SV-12', 'van', 'main', 'Ford', 'Transit 250', 2023, 'Pressure and temperature kit'],
+  ['SV-13', 'van', 'main', 'Mercedes-Benz', 'Sprinter 2500', 2022, 'Balance kit, class E2 weights'], ['SV-14', 'van', 'main', 'Ram', 'ProMaster 2500', 2021, 'Flow and electrical kit'],
+  ['ST-21', 'scaletruck', 'main', 'Freightliner', 'M2 106 · knuckle boom', 2022, '20,000 kg test weights'], ['ST-22', 'scaletruck', 'main', 'International', 'MV · knuckle boom', 2019, '15,000 kg test weights'],
+  ['TW-31', 'trailer', 'main', 'Big Tex', '14GN', 2020, '5,000 kg test weights'], ['DV-41', 'delivery', 'main', 'Ford', 'Transit 350', 2023, 'Rental and repair deliveries'],
+  ['S-51', 'suv', 'main', 'Ford', 'Explorer', 2025, ''], ['S-52', 'suv', 'main', 'Ford', 'Explorer', 2025, ''], ['PU-61', 'pickup', 'main', 'Ford', 'F-150', 2022, ''],
+  ['SV-15', 'van', 'second', 'Ford', 'Transit 250', 2024, 'Lab cart and 500 kg of class F1 weights'], ['SV-16', 'van', 'second', 'Ford', 'Transit 250', 2022, 'Pressure and temperature kit'],
+  ['ST-23', 'scaletruck', 'second', 'Freightliner', 'M2 106 · knuckle boom', 2023, '20,000 kg test weights'], ['S-53', 'suv', 'second', 'Toyota', 'Highlander', 2024, ''],
+  ['PU-62', 'pickup', 'second', 'Chevrolet', 'Silverado 1500', 2023, ''],
 ];
 export const SVC_DAY_RATE: Record<string, number> = { van: 950, scaletruck: 2600, delivery: 450, pickup: 380, suv: 0, trailer: 180 };
 
-// name, position, yard, licence class, air brake, tickets beyond first aid and WHMIS
+// name, position, location, licence class, air brake, work orders beyond first aid and WHMIS
 export const SVC_PEOPLE: [string, string, string, number, number, string[]][] = [
-  ['Elena Torres', 'Calibration technician', 'ed', 5, 0, ['Fall Protection']], ['Sam Whitford', 'Calibration technician', 'ed', 5, 0, ['Fall Protection', 'Confined Space', 'Boom Truck Operator']],
-  ['Andre Okafor', 'Scale technician', 'ed', 3, 1, ['Boom Truck Operator', 'Fall Protection']], ['Hannah Kowal', 'Scale technician', 'ed', 3, 1, ['Boom Truck Operator']],
-  ['Luis Mendoza', 'Instrument technician', 'ed', 5, 0, ['Electrical Safety']], ['Grace Lindholm', 'Instrument technician', 'ed', 5, 0, ['Electrical Safety', 'Fall Protection']],
-  ['Tyler Ng', 'Apprentice technician', 'ed', 5, 0, ['Boom Truck Operator']], ['Megan Fraser', 'Lab technician', 'ed', 5, 0, []], ['Owen Pritchard', 'Delivery driver', 'ed', 5, 0, []],
-  ['Jordan Blake', 'Sales rep', 'ed', 5, 0, []], ['Priya Nair', 'Sales rep', 'ed', 5, 0, []],
-  ['Nadia Rahman', 'Calibration technician', 'cg', 5, 0, ['Fall Protection']], ['Ben Achebe', 'Scale technician', 'cg', 3, 1, ['Boom Truck Operator']],
-  ['Kevin Doucet', 'Instrument technician', 'cg', 5, 0, ['Electrical Safety']], ['Ava Sinclair', 'Apprentice technician', 'cg', 5, 0, ['Boom Truck Operator']], ['Marcus Webb', 'Sales rep', 'cg', 5, 0, []],
+  ['Elena Torres', 'Calibration technician', 'main', 5, 0, ['Fall Protection']], ['Sam Whitford', 'Calibration technician', 'main', 5, 0, ['Fall Protection', 'Confined Space', 'Boom Truck Operator']],
+  ['Andre Okafor', 'Scale technician', 'main', 3, 1, ['Boom Truck Operator', 'Fall Protection']], ['Hannah Kowal', 'Scale technician', 'main', 3, 1, ['Boom Truck Operator']],
+  ['Luis Mendoza', 'Instrument technician', 'main', 5, 0, ['Electrical Safety']], ['Grace Lindholm', 'Instrument technician', 'main', 5, 0, ['Electrical Safety', 'Fall Protection']],
+  ['Tyler Ng', 'Apprentice technician', 'main', 5, 0, ['Boom Truck Operator']], ['Megan Fraser', 'Lab technician', 'main', 5, 0, []], ['Owen Pritchard', 'Delivery driver', 'main', 5, 0, []],
+  ['Jordan Blake', 'Sales rep', 'main', 5, 0, []], ['Priya Nair', 'Sales rep', 'main', 5, 0, []],
+  ['Nadia Rahman', 'Calibration technician', 'second', 5, 0, ['Fall Protection']], ['Ben Achebe', 'Scale technician', 'second', 3, 1, ['Boom Truck Operator']],
+  ['Kevin Doucet', 'Instrument technician', 'second', 5, 0, ['Electrical Safety']], ['Ava Sinclair', 'Apprentice technician', 'second', 5, 0, ['Boom Truck Operator']], ['Marcus Webb', 'Sales rep', 'second', 5, 0, []],
 ];
 export const SVC_TICKET_LIFE: Record<string, number> = { 'Standard First Aid': 3, WHMIS: 1, 'Fall Protection': 3, 'Boom Truck Operator': 3, 'Electrical Safety': 3, 'Confined Space': 3 };
 
 // name, service agreement, contact, contact role, sites [name, address, lat, lon]
 export const SVC_CUSTOMERS: [string, string, string, string, [string, string, number, number][]][] = [
-  ['Willow Creek Dairy', 'signed', 'Dana Whitlock', 'Plant manager', [['Processing plant', '76 Ave NW, Edmonton', 53.5126, -113.3871], ['Cold storage, Leduc', 'Leduc business park', 53.2689, -113.5521]]],
-  ['Larkspur Medical Labs', 'signed', 'Farah Haddad', 'Quality lead', [['Main lab, Edmonton', '114 St NW, Edmonton', 53.5207, -113.5240], ['Calgary lab', '16 Ave NW, Calgary', 51.0677, -114.1318]]],
-  ['Cedar Flats Water Services', 'signed', 'Grant Olsen', 'Operations supervisor', [['Water treatment plant', 'Range Road 232, Strathcona County', 53.5752, -113.2876], ['North reservoir pump station', 'Township Road 540', 53.6331, -113.4462]]],
-  ['Bluestem Grain Co-op', 'signed', 'Mei Tanaka', 'Elevator manager', [['Elevator, Camrose', 'Highway 13, Camrose', 53.0201, -112.8279], ['Elevator, Vegreville', 'Highway 16A, Vegreville', 53.4931, -112.0522]]],
-  ['Kestrel Ready-Mix', 'pending', 'Colin Byrne', 'Plant manager', [['Batch plant, Calgary', '114 Ave SE, Calgary', 50.9547, -113.9638], ['Batch plant, Airdrie', 'East Lake Blvd, Airdrie', 51.2850, -113.9898]]],
-  ['Copperline Brewing', 'signed', 'Isla Romero', 'Head brewer', [['Brewhouse', '9 Ave SE, Calgary', 51.0425, -114.0296]]],
-  ['Ridgeview Regional Landfill', 'none', 'Theo Martens', 'Scale house supervisor', [['Scale house', 'Range Road 252, Sturgeon County', 53.7101, -113.6158]]],
-  ['Tamarack Paper Mill', 'signed', 'Owen Prescott', 'Instrument shop lead', [['Mill instrument shop', 'Township Road 663, Boyle', 54.5902, -112.8037]]],
+  ['Willow Creek Dairy', 'signed', 'Dana Whitlock', 'Plant manager', [['Processing plant', 'Burlington Street, Hamilton', 43.2655, -79.8060], ['Cold storage, Burlington', 'Harvester Road, Burlington', 43.3590, -79.7790]]],
+  ['Larkspur Medical Labs', 'signed', 'Farah Haddad', 'Quality lead', [['Main lab, Hamilton', 'Main Street West, Hamilton', 43.2582, -79.9170], ['Ottawa lab', 'Carling Avenue, Ottawa', 45.3930, -75.7200]]],
+  ['Cedar Flats Water Services', 'signed', 'Grant Olsen', 'Operations supervisor', [['Water treatment plant', 'Woodward Avenue, Hamilton', 43.2535, -79.7750], ['North reservoir pump station', 'Highway 6, Flamborough', 43.3400, -79.9300]]],
+  ['Bluestem Grain Co-op', 'signed', 'Mei Tanaka', 'Elevator manager', [['Elevator, Brantford', 'Highway 24, Brantford', 43.1700, -80.2300], ['Elevator, Woodstock', 'Highway 59, Woodstock', 43.1500, -80.7500]]],
+  ['Kestrel Ready-Mix', 'pending', 'Colin Byrne', 'Plant manager', [['Batch plant, Ottawa', 'Hawthorne Road, Ottawa', 45.3760, -75.6100], ['Batch plant, Kanata', 'Carp Road, Kanata', 45.2900, -75.9700]]],
+  ['Copperline Brewing', 'signed', 'Isla Romero', 'Head brewer', [['Brewhouse', 'City Centre Avenue, Ottawa', 45.4080, -75.7160]]],
+  ['Ridgeview Regional Landfill', 'none', 'Theo Martens', 'Scale house supervisor', [['Scale house', 'Haldibrook Road, Hamilton', 43.1200, -79.8400]]],
+  ['Tamarack Paper Mill', 'signed', 'Owen Prescott', 'Instrument shop lead', [['Mill instrument shop', 'Allanburg Road, Thorold', 43.0900, -79.2000]]],
 ];
 
-// title, unit needs, hours, crew per unit, scope
+// title, unit needs, hours, staff per unit, scope
 export const SVC_WORK: [string, { type: string; qty: number }[], number, number, string][] = [
   ['Truck scale calibration', [{ type: 'scaletruck', qty: 1 }], 6, 2, 'Annual calibration of the 24 m truck scale with 20,000 kg of test weights. As-found and as-left readings and a certificate the same day.'],
   ['Floor scale calibration', [{ type: 'van', qty: 1 }], 3, 1, 'Calibrate 4 floor scales on the shipping dock, tag each one and send the certificates.'],

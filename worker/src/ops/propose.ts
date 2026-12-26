@@ -1,4 +1,4 @@
-// Propose-and-confirm scheduling (2026-12-15). Ask proposes a booking (unit, crew, day and time) for a job; a person
+// Propose-and-confirm scheduling (2026-12-15). Ask proposes a booking (unit, staff, day and time) for a job; a person
 // books it with one press, and POST /bookings checks every rule again before it saves. This route only reads: it ranks
 // with Suggest (the same deterministic ranking the board uses) and runs checkBooking, so what the AI proposes is what
 // the rules allow, with every reason taken from a record. Nothing is booked here.
@@ -16,7 +16,7 @@ export interface Proposal {
 const fail = (m: string, status = 400) => Object.assign(new Error(m), { status });
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
-/** q: job (id or number), unit (id or unit number), crew ("name or id[:role]" comma list), start/end (YYYY-MM-DDTHH:MM) or date (YYYY-MM-DD, keeps the job's start time and hours). */
+/** q: job (id or number), unit (id or unit number), staff ("name or id[:role]" comma list), start/end (YYYY-MM-DDTHH:MM) or date (YYYY-MM-DD, keeps the job's start time and hours). */
 export async function propose(env: Env, t: Tenant, q: Record<string, string | undefined>) {
   const db = t.db, key = String(q.job ?? '').trim();
   if (!key) throw fail('Say which job (its number, e.g. J-24210).');
@@ -36,7 +36,7 @@ export async function propose(env: Env, t: Tenant, q: Record<string, string | un
   // Who the person named, if anyone: by id, else the one active person whose name matches.
   const named: { person_id: string; name: string; role: string }[] = [];
   for (const raw of String(q.crew ?? '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 4)) {
-    const [who, r] = raw.split(':').map(x => x.trim()); const role = ['operator', 'swamper', 'supervisor'].includes(r ?? '') ? r : named.length ? 'swamper' : 'operator';
+    const [who, r] = raw.split(':').map(x => x.trim()); const role = ['operator', 'swamper', 'supervisor'].includes(r ?? '') ? r : r === 'helper' ? 'swamper' : named.length ? 'swamper' : 'operator';
     const hits = (await db.prepare(`SELECT id, name FROM people WHERE status='active' AND (id=? OR LOWER(name) LIKE ?) LIMIT 3`).bind(who, `%${who.toLowerCase()}%`).all<any>()).results ?? [];
     if (hits.length !== 1) throw fail(hits.length ? `${who} matches ${hits.map(h => h.name).join(', ')}: say which.` : `No active person called ${who}.`, hits.length ? 400 : 404);
     named.push({ person_id: hits[0].id, name: hits[0].name, role });
@@ -55,10 +55,10 @@ export async function propose(env: Env, t: Tenant, q: Record<string, string | un
     return { ...p, blocks: cs.filter(x => x.level === 'block').map(x => x.msg), warns: cs.filter(x => x.level === 'warn').map(x => x.msg) };
   };
   if (unit || named.length) {
-    // The person named the truck or the crew: propose exactly that, crew filled in from Suggest where not named.
+    // The person named the vehicle or the team: propose exactly that, staff filled in from Suggest where not named.
     const opt = s.slots.flatMap(x => x.options).find(o => !unit || o.unit.id === unit.id);
     const u = unit ?? (opt ? { id: opt.unit.id, unit_no: opt.unit.unit_no, label: s.slots.find(x => x.options.includes(opt))?.label ?? opt.unit.type } : null);
-    if (!u && s.filled) throw fail(`${job.number} already has every truck it asked for. Name the unit to add.`, 409);
+    if (!u && s.filled) throw fail(`${job.number} already has every vehicle it asked for. Name the unit to add.`, 409);
     if (!u) throw fail(`No ${s.slots[0]?.label?.toLowerCase() ?? 'unit'} is free for ${job.number} then; name one, or try another time.`, 409);
     const crew = named.length ? named : (opt && opt.unit.id === u.id ? opt.crew : []);
     out.push(await check({ ...base, unit_id: u.id, unit_no: u.unit_no, unit_type: u.label, start_at, end_at, crew, reasons: opt && opt.unit.id === u.id && !named.length ? opt.reasons : [] }));

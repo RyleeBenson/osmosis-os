@@ -1,5 +1,5 @@
-// Dashboards a person builds (docs/TIERS-PLAN.md section 2). Inside a company, one dashboard holds widgets about the
-// company's own trucks and people plus any market widget the plan and role allow; outside a company, market widgets.
+// Dashboards a person builds (docs/history/TIERS-PLAN.md section 2). Inside a company, one dashboard holds widgets about the
+// company's own vehicles and people plus any market widget the plan and role allow; outside a company, market widgets.
 // Widgets only choose what to show: each one reads an API that already checks plan, mode and role on the server,
 // so adding a widget never widens access. Saved in the control plane.
 import { Hono, type Context } from 'hono';
@@ -26,12 +26,12 @@ export const WIDGETS: Record<'market' | 'team', { type: string; label: string; n
     { type: 'stocks', label: 'Share prices (end of day)', need: 'stocks', settings: ['symbols'] },
   ],
   team: [
-    { type: 'fleet_map', label: 'Trucks on the map', need: 'ops.read', settings: ['yard'] },
-    { type: 'fleet', label: 'Every truck', need: 'ops.read', settings: ['yard', 'status'] },
+    { type: 'fleet_map', label: 'Vehicles on the map', need: 'ops.read', settings: ['yard'] },
+    { type: 'fleet', label: 'Every vehicle', need: 'ops.read', settings: ['yard', 'status'] },
     { type: 'people', label: 'Every person', need: 'ops.read', settings: ['yard', 'status'] },
-    { type: 'journeys', label: 'Check-ins and journeys', need: 'ops.read', settings: [] },
+    { type: 'journeys', label: 'Check-ins and trips', need: 'ops.read', settings: [] },
     { type: 'board', label: "Today's jobs", need: 'ops.read', settings: [] },
-    { type: 'approvals', label: 'Tickets waiting for approval', need: 'tickets.approve', settings: [] },
+    { type: 'approvals', label: 'Work orders waiting for approval', need: 'tickets.approve', settings: [] },
     { type: 'safety', label: 'Safety to review', need: 'safety.review', settings: [] },
     { type: 'revenue', label: 'Revenue and money owed', need: 'finance', settings: [] },
     // A saved custom view (custom.ts). The card only names it: the view is read as whoever is looking, so a published
@@ -87,7 +87,7 @@ dash.get('/', async c => {
   return c.json({
     mode, plan: a.plan, canBuild: build && !guest, canShare: !guest && mode === 'team' && entitled(a, 'dashboard.share') && a.role === 'owner',
     catalog: catalog(a, mode), dashboards: mine.map(row), max: a.plan === 'individual' ? 1 : 20,
-    // A published dashboard only shows the widgets the viewer's role can use (a crew member never gets a money widget).
+    // A published dashboard only shows the widgets the viewer's role can use (a team member never gets a money widget).
     shared: shared.map(r => { const d = row(r); return { ...d, readOnly: true, widgets: d.widgets.filter((w: any) => { const def = defOf(w.type); return !!def && allowedDef(a, def); }) }; }),
     suggested: !build ? [] : DEFAULTS[mode].filter(t => catalog(a, mode).some(w => w.type === t)).map((type, i) => ({ id: `w${i}`, type, title: defOf(type)!.label, size: type === 'fleet_map' ? 'l' : 'm', settings: {} })),
   });
@@ -162,12 +162,12 @@ dash.post('/:id/share', async c => {
   const a = await who(c); const d = await mineOr404(c);
   if (d.mode !== 'team' || a.role !== 'owner' || !entitled(a, 'dashboard.share')) throw fail(403, { error: 'Only an owner can publish a Team dashboard to a role.' });
   const { role } = await c.req.json<{ role: string | null }>().catch(() => ({ role: null }));
-  if (role != null && !['dispatcher', 'office', 'sales', 'field'].includes(role)) throw fail(400, { error: 'Pick dispatcher, office, sales or field.' });
+  if (role != null && !['dispatcher', 'office', 'sales', 'field'].includes(role)) throw fail(400, { error: 'Pick scheduler, office, sales or field.' });
   await c.env.DB.prepare('UPDATE dashboards SET shared_role=? WHERE id=?').bind(role, d.id).run();
   return c.json({ ok: true });
 });
 
-// ---------- Team view: every truck and every person, for the Team dashboard (mounted under /api/ops) ----------
+// ---------- Team view: every vehicle and every person, for the Team dashboard (mounted under /api/ops) ----------
 export const teamView = new Hono<{ Bindings: Env; Variables: any }>();
 teamView.get('/', async c => {
   const t = need(c, 'ops.read'); const db = t.db;

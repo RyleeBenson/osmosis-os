@@ -1,18 +1,18 @@
-// Crew read scope (audit 2026-12-11, section 2). Field crew and supervisors work as one person: they open their own
-// jobs, their own record, the trucks and the map. They don't read other crews' jobs, other people's phone numbers,
+// Staff read scope (audit 2026-12-11, section 2). Field staff and supervisors work as one person: they open their own
+// jobs, their own record, the vehicles and the map. They don't read other teams' jobs, other people's phone numbers,
 // the price book or money. Enforced here on the server, before the route runs, for every path that names a job.
 import type { Context, Next } from 'hono';
 import { can, isCrew, type Tenant } from './tenant';
 
 const deny = (c: Context, msg = 'Only jobs you are on.') => c.json({ error: msg }, 403);
 
-/** Is this crew member on a booking for the job (by id or number)? */
+/** Is this team member on a booking for the job (by id or number)? */
 export async function onJob(t: Tenant, job: string) {
   if (!t.personId) return false;
   return !!(await t.db.prepare('SELECT 1 FROM crew cr JOIN bookings b ON b.id=cr.booking_id JOIN jobs j ON j.id=b.job_id WHERE cr.person_id=? AND (j.id=? OR j.number=?) LIMIT 1').bind(t.personId, job, job).first());
 }
 
-/** Middleware on /api/ops: refuse a crew read of a job, report, photo set or timeline that isn't theirs. */
+/** Middleware on /api/ops: refuse a team read of a job, report, photo set or timeline that isn't theirs. */
 export async function crewScope(c: Context<any>, next: Next) {
   const t = c.get('tenant') as Tenant | undefined;
   if (!t || !isCrew(t.role)) return next();
@@ -36,7 +36,7 @@ export async function crewScope(c: Context<any>, next: Next) {
 
 // ---- trimming what a route returns ----
 
-/** A person as another crew member may see them: who and where, not how to reach them or their records. */
+/** A person as another team member may see them: who and where, not how to reach them or their records. */
 const CONTACT = ['phone', 'email', 'notes', 'licence_class', 'licence_expiry', 'air_brake', 'pay_type', 'pay_rate', 'rate', 'wage'];
 export function personFor(t: Tenant, p: any) {
   if (!isCrew(t.role) || !p || p.id === t.personId) return p;
@@ -44,7 +44,7 @@ export function personFor(t: Tenant, p: any) {
 }
 
 /** Timeline money: invoice, quote, payroll and cost lines go, and dollar figures elsewhere read "(amount hidden)",
- *  for every role without billing (dispatch, sales, crews). Owners and office see them as before. */
+ *  for every role without billing (schedulers, sales, teams). Owners and office see them as before. */
 const MONEY_KINDS = new Set(['invoice', 'quote', 'payroll', 'cost', 'billing', 'spend']);
 const DOLLARS = /-?\$\s?\d[\d,]*(\.\d+)?/g;
 export const hideMoney = (text: string) => String(text ?? '').replace(DOLLARS, '(amount hidden)');

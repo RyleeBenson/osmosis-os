@@ -1,7 +1,8 @@
+import { isOilfield } from './ops/words';
 import { freshRate } from './fx';
 import { isClosed } from './ops/tenant';
 import { syncAllSeats } from './ops/billing';
-import { finishPaidSignups } from './signup';
+import { finishPaidSignups, signup } from './signup';
 import { billBuilding } from './ops/builder/overage';
 import { Hono } from 'hono';
 import { smsHooks, e164 } from './sms';
@@ -17,14 +18,13 @@ import { frameResponse } from './ops/builder/frame';
 import { useApp as useBuilderApp } from './ops/builder/routes';
 import { freshenAll } from './ops/builder/linked';
 import { startSandbox, sandboxGuard, wipeSandboxes } from './sandbox';
-import { explore, marketGuard } from './explore';
-import { signup } from './signup';
+import { explore, marketGuard } from './energy/explore';
 import { dash } from './dash';
 import { pushToUser } from './push';
 import { tile, staticSatellite } from './maps';
-import { ingestAER } from './aer';
-import { ingestNews } from './news';
-import { runDispatch } from './agent';
+import { ingestAER } from './energy/aer';
+import { ingestNews } from './energy/news';
+import { runDispatch } from './energy/office';
 import { reportEmail } from './render';
 import { sendEmail, shell, esc } from './email';
 import { terra, newMeter } from './ai';
@@ -172,7 +172,7 @@ app.get('/api/sat-public/:ev', async c => {
   return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') ?? 'image/png', 'cache-control': r.ok ? 'public, max-age=2592000' : 'no-store' } });
 });
 
-// Customers approving a field ticket from an emailed link: no sign-in, the unguessable token is the key.
+// Customers approving a work order from an emailed link: no sign-in, the unguessable token is the key.
 app.route('/api/approve', approveLink);
 // Calendar subscriptions (Google / Apple / Outlook poll this with no cookie; the token is the key).
 app.route('/api/cal', icsFeed);
@@ -203,7 +203,7 @@ app.route('/api/pay', payLink);
 // FieldCap CSV by email: an email relay posts the forwarded message here. The per-company token is the key.
 app.post('/api/inbound/fieldcap/:token', async c => { try { const r = await inboundFieldcap(c.env, c.req.param('token'), c.req.raw); return c.json(r.body, r.status as any); } catch (e) { return err(c, e); } });
 
-// The public facility and market tool: works signed out, gates by plan (docs/TIERS-PLAN.md).
+// The public facility and market tool: works signed out, gates by plan (docs/history/TIERS-PLAN.md).
 app.route('/api/explore', explore);
 // Company sign-up with manual approval (worker/src/signup.ts).
 app.route('/api/signup', signup);
@@ -245,7 +245,7 @@ app.use('/api/*', async (c, next) => {
   if (!roles.length) return c.json({ error: 'Your account is not part of a company yet.' }, 403);
   const viewingCustomer = roles.includes('owner') && c.req.header('x-view-as') === 'customer';
   if (viewingCustomer || (roles.length > 0 && roles.every(r => r === 'customer'))) return c.json({ error: 'Not available in the customer portal.' }, 403);
-  // Field staff: their day, trucks and jobs live under /api/ops; market data and AI reports are for the office.
+  // Field staff: their day, vehicles and jobs live under /api/ops; market data and AI reports are for the office.
   const viewingField = roles.includes('owner') && c.req.header('x-view-as') === 'field';
   if (viewingField || (roles.length > 0 && roles.every(r => r === 'field' || r === 'supervisor'))) return c.json({ error: 'Not available for field staff.' }, 403);
   // Any AI used from here on is the company's they work in (company-ai.ts): the one the page names, or the one that opens by itself.
@@ -254,7 +254,7 @@ app.use('/api/*', async (c, next) => {
   return forCompany((pickMembership(staff, c.req.header('x-company')) ?? pickMembership(staff) ?? staff[0]).id, next);
 });
 
-// The control-plane database (DB) also holds the main company's legacy tables (tickets, ingest runs). Only that
+// The control-plane database (DB) also holds the main company's legacy tables (work orders, ingest runs). Only that
 // company's own staff may read or write them; demo visitors and other companies never see them.
 const mainStaff = (c: any, roles: string[]) => ((c.get('mem') ?? []) as { role: string; db_binding: string }[]).some(m => m.db_binding === 'DB' && roles.includes(m.role));
 
@@ -290,12 +290,12 @@ app.post('/api/push/subscribe', async c => {
   if (!sub?.endpoint?.startsWith('https://')) return err(c, 'Bad subscription');
   await c.env.DB.prepare('INSERT OR REPLACE INTO push_subscriptions (endpoint,user_id,subscription,created_at) VALUES (?,?,?,?)')
     .bind(sub.endpoint, (c.get('user') as User).id, JSON.stringify(sub), new Date().toISOString()).run();
-  const sent = await pushToUser(c.env, (c.get('user') as User).id, { title: `${PRODUCT} is connected`, body: 'Dispatch reports and the morning brief will land here.', url: '/' });
+  const sent = await pushToUser(c.env, (c.get('user') as User).id, { title: `${PRODUCT} is connected`, body: 'Alerts and the morning brief will land here.', url: '/' });
   return c.json({ ok: true, sent });
 });
 app.post('/api/notify/test', async c => {
   const u = (c.get('user') as User);
-  const sent = await pushToUser(c.env, u.id, { title: `Test from ${PRODUCT}`, body: `Sent ${new Date().toLocaleTimeString('en-CA', { timeZone: 'America/Edmonton' })} MT`, url: '/' });
+  const sent = await pushToUser(c.env, u.id, { title: `Test from ${PRODUCT}`, body: 'Notifications work on this device.', url: '/' });
   let emailed = false;
   try { await sendEmail(c.env, [u.email], `Test from ${PRODUCT}`, shell('Test', `<p>Email delivery works. Sent from Azure Communication Services on mail.serviceroad.ca.</p>`), 'Email delivery works.'); emailed = true; } catch (e) { return err(c, e, 502); }
   return c.json({ pushed: sent, emailed });
@@ -375,7 +375,7 @@ app.get('/api/operators/:name', async c => {
   return c.json({ operator: name, facilities: facilities.results, licences: licences.results, spuds: spuds.results, tickets: tickets.results });
 });
 
-// Dispatch: streams progress lines, then the stored report id. Emails + pushes the requester.
+// Office: streams progress lines, then the stored report id. Emails + pushes the requester.
 app.post('/api/dispatch', async c => {
   const user = (c.get('user') as User);
   const b = await c.req.json<{ question: string; origin?: { lat: number; lon: number; label: string }; send?: boolean }>();
@@ -396,7 +396,7 @@ app.post('/api/dispatch', async c => {
         await emit({ step: 'sending email and phone notification' });
         const { html, text } = reportEmail(report, evidence, url, c.env.APP_URL);
         await Promise.allSettled([
-          sendEmail(c.env, [user.email], `Dispatch: ${report.title}`, html, text),
+          sendEmail(c.env, [user.email], report.title, html, text),
           pushToUser(c.env, user.id, { title: report.title, body: `${report.stops.length} stops${report.route ? ` · ${report.route.totalKm} km` : ''} · tap to open`, url: `/r/${id}` }),
         ]);
       }
@@ -431,14 +431,14 @@ app.post('/api/reports/:id/send', async c => {
   if (!known.length) return err(c, 'Those people need to sign up first, then you can send them reports.');
   const report = JSON.parse(r.body), evidence = JSON.parse(r.evidence);
   const { html, text } = reportEmail(report, evidence, `${c.env.APP_URL}/r/${r.id}`, c.env.APP_URL);
-  await sendEmail(c.env, known.map(k => k.email), `Dispatch: ${report.title}`, html, text);
+  await sendEmail(c.env, known.map(k => k.email), report.title, html, text);
   for (const k of known) await pushToUser(c.env, k.id, { title: report.title, body: `From ${(c.get('user') as User).name || (c.get('user') as User).email}`, url: `/r/${r.id}` });
   return c.json({ sent: known.map(k => k.email) });
 });
 
 // FieldCap: CSV import until FieldCap grants API access.
 app.post('/api/fieldcap/import', async c => {
-  if (!mainStaff(c, ['owner', 'office'])) return err(c, 'Only the office can import tickets here.', 403);
+  if (!mainStaff(c, ['owner', 'office'])) return err(c, 'Only the office can import work orders here.', 403);
   const user = (c.get('user') as User);
   const csv = await c.req.text();
   const rows = parseCsv(csv);
@@ -502,11 +502,19 @@ function parseCsv(text: string): string[][] {
   return out;
 }
 
-// ---------- scheduled: AER refresh at 05:30 MT, morning brief at 06:15 MT ----------
+// ---------- scheduled ----------
+// The morning brief, tomorrow's day sheets and Monday's sales report go out by each company's own clock: looked at every quarter
+// hour, sent once. Their old daily times stay as a second look.
+/** The regulator's drilling files and the news about them: only when a company here works in the oilfield. */
+async function energyFiles(env: Env) {
+  const cos = (await env.DB.prepare('SELECT settings FROM companies').all<{ settings: string }>()).results;
+  if (!cos.some(co => { try { return isOilfield(JSON.parse(co.settings || '{}')); } catch { return false; } })) return;
+  await ingestAER(env.DB); await ingestNews(env);
+}
 async function morningBrief(env: Env) {
-  // One personal brief per person (worker/src/brief.ts): their company's records plus AER activity near their yards.
+  // One personal brief per person (worker/src/brief.ts): their company's own records.
   const r = await sendMorningBriefs(env);
-  console.log('morning brief', JSON.stringify({ sent: r.filter(x => x.ok).length, failed: r.filter(x => !x.ok) }));
+  if (r.length) console.log('morning brief', JSON.stringify({ sent: r.filter(x => x.ok).length, failed: r.filter(x => !x.ok) }));
 }
 
 async function purgePositions(env: Env) {
@@ -527,15 +535,16 @@ async function purgePositions(env: Env) {
 export default {
   fetch: app.fetch,
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    if (event.cron === '30 12 * * *') ctx.waitUntil(ingestAER(env.DB).then(() => ingestNews(env)));
-    if (event.cron === '15 13 * * *') ctx.waitUntil(morningBrief(env));
-    if (event.cron === '0 14 * * 1') ctx.waitUntil(mondayReports(env)); // Monday 7 AM MST / 8 AM MDT
-    if (event.cron === '0 2 * * *') ctx.waitUntil(eveningSheets(env)); // 7 PM MST / 8 PM MDT: tomorrow's crew sheets
+    if (event.cron === '30 12 * * *') ctx.waitUntil(energyFiles(env));
+    const quarter = event.cron === '*/15 * * * *';
+    if (quarter || event.cron === '15 13 * * *') ctx.waitUntil(morningBrief(env));
+    if (quarter || event.cron === '0 14 * * 1') ctx.waitUntil(mondayReports(env));
+    if (quarter || event.cron === '0 2 * * *') ctx.waitUntil(eveningSheets(env));
     if (event.cron === '*/15 * * * *') { ctx.waitUntil(runDueReports(env).then(r => r.length && console.log('reports', JSON.stringify(r)))); ctx.waitUntil(remindTasks(env)); ctx.waitUntil(wipeSandboxes(env)); } // scheduled reports, follow-up reminders
     if (event.cron === '*/15 * * * *') ctx.waitUntil(tidyLives(env).catch(e => console.error('live browsers', (e as Error).message)));
     if (event.cron === '*/15 * * * *') ctx.waitUntil(tidyComputers(env).then(n => n && console.log(`computer requests past 30 days deleted: ${n}`)));
     if (event.cron === '*/15 * * * *') ctx.waitUntil(freshenAll(env).then(n => n && console.log(`linked numbers refreshed for built tools: ${n}`)));
-    if (event.cron === '*/5 * * * *') ctx.waitUntil(journeyWatch(env)); // missed journey check-ins
+    if (event.cron === '*/5 * * * *') ctx.waitUntil(journeyWatch(env)); // missed trip check-ins
     if (event.cron === '*/5 * * * *') ctx.waitUntil(runAlerts(env).then(n => n && console.log(`alerts: told ${n}`))); // alerts and timed messages people set up
     if (event.cron === '*/5 * * * *') ctx.waitUntil(syncMailboxes(env).then(r => r.added && console.log('mail sync', JSON.stringify(r)))); // connected Microsoft and Google mailboxes
     if (event.cron === '*/5 * * * *') ctx.waitUntil(syncAircallCalls(env).then(r => r.added && console.log('aircall catch-up', JSON.stringify(r)), e => { throw new Error(`aircall catch-up: ${e.message}`); })); // calls the webhook missed
@@ -547,6 +556,6 @@ export default {
     if (event.cron === '0 8 * * *') ctx.waitUntil(leavingReminder(env).then(r => r.due && console.log('leaving reminder', JSON.stringify(r)))); // privacy promise: removals due within a week or late
     if (event.cron === '0 8 * * *') ctx.waitUntil(tidyLimits(env)); // counts behind the limits that nobody needs any more
     if (event.cron === '0 8 * * *') ctx.waitUntil(purgePositions(env)); // field signals: drop exact positions past the retention period
-    if (event.cron === '0 8 * * *') ctx.waitUntil(rollDemo(env).then(r => r.length && console.log('demo rolled', JSON.stringify(r)))); // 1 AM MST: demo companies move to today
+    if (event.cron === '0 8 * * *') ctx.waitUntil(rollDemo(env).then(r => r.length && console.log('demo rolled', JSON.stringify(r)))); // demo companies move to today
   },
 } satisfies ExportedHandler<Env>;

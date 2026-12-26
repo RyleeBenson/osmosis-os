@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { RecordFiles } from '../attach';
 import { toast, Skeleton, Link, toastErr } from '../ui';
-import { useMeta, can, addDays, isCrew, ow, vw } from '../ops';
+import { useMeta, can, addDays, isCrew, vw } from '../ops';
 import { linkify, type TextLink } from '../ask';
 
 export const cad = (n: number | null | undefined) => n == null ? '' : `$${Number(n).toLocaleString('en-CA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -58,7 +58,7 @@ export default function Rentals() {
   return (
     <>
       <div className="head">
-        <div><h1>Rentals</h1><p>{field ? 'What is out on rent and when it comes back.' : `${ow('Trucks, trailers, tanks and tools you rent out', 'Everything you rent out')}, and supplies you sell. Customers ask on your booking page; a person confirms before anything is promised. No payment is taken here yet.`}</p></div>
+        <div><h1>Rentals</h1><p>{field ? 'What is out on rent and when it comes back.' : `${'Everything you rent out'}, and supplies you sell. Customers ask on your booking page; a person confirms before anything is promised. No payment is taken here yet.`}</p></div>
         {confirmer && <div className="row"><button className="btn sm" onClick={() => setNewReq(true)}>Take a request</button></div>}
       </div>
       <div className="kpis">
@@ -116,7 +116,7 @@ export default function Rentals() {
 
       {tab === 'items' && <div className="sheet">
         <div className="sheet-h"><h2>{field ? 'Items' : 'Items and prices'}</h2><span style={{ flex: 1 }} />{writer && <button className="btn sm" onClick={() => setAdding(true)}>Add an item</button>}</div>
-        {d.items.length === 0 ? <div className="empty small">Nothing listed yet. {writer ? `Add ${ow('a truck, trailer, tank, tool', 'something you rent out')} or a stock item and set its prices.` : ''}</div> : <div className="scroll-x"><table className="log">
+        {d.items.length === 0 ? <div className="empty small">Nothing listed yet. {writer ? `Add ${'something you rent out'} or a stock item and set its prices.` : ''}</div> : <div className="scroll-x"><table className="log">
           <thead><tr><th>Item</th><th>Offered</th>{!field && <th>Prices</th>}<th>Today</th>{writer && <th />}</tr></thead>
           <tbody>{d.items.map((i: any) => <tr key={i.id} style={i.active ? undefined : { opacity: .55 }}>
             <td><b>{i.name}</b><div className="tiny mute">{[i.category, i.kind === 'unit' ? 'fleet unit' : i.kind === 'item' ? `stock ${i.item_sku ?? ''}` : i.asset_code ? `tag ${i.asset_code}` : 'equipment', i.qty > 1 ? `${i.qty} in the fleet` : ''].filter(Boolean).join(' · ')}</div></td>
@@ -174,7 +174,7 @@ function ItemDialog({ item, onClose, onDone }: { item: any; onClose: () => void;
     <div className="stack">
       <div className="row"><EditedMark tbl="rental_items" id={item.id} bump={item.updated_at} current={item} onRestore={onDone} /></div>
       <div className="field"><label>Name customers see</label><input className="input" value={f.name ?? ''} onChange={set('name')} /></div>
-      <div className="two"><div className="field"><label>Category</label><input className="input" value={f.category ?? ''} onChange={set('category')} placeholder={ow('Trucks, Tanks, Tools…', 'Tents, Cameras, Tools…')} /></div>
+      <div className="two"><div className="field"><label>Category</label><input className="input" value={f.category ?? ''} onChange={set('category')} placeholder="Tents, Cameras, Tools…" /></div>
         <div className="field"><label>How many {fixed ? '(one unit)' : ''}</label><input className="input" inputMode="numeric" disabled={fixed} value={f.qty ?? 1} onChange={set('qty')} /></div></div>
       <div className="field"><label>Description on the booking page</label><textarea className="input" rows={2} value={f.description ?? ''} onChange={set('description')} /></div>
       <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={!!f.rent} onChange={set('rent')} />Offer for rent</label>
@@ -203,8 +203,8 @@ function AddDialog({ onClose, onDone }: { onClose: () => void; onDone: () => voi
   return <Modal title="Add an item to rent or sell" onClose={onClose} foot={<><span style={{ flex: 1 }} /><button className="btn ghost" onClick={onClose}>Close</button><button className="btn" disabled={src === 'hand' ? !name.trim() : !pick} onClick={add}>Add</button></>}>
     <div className="stack">
       <div className="seg" role="tablist">{([['unit', 'Fleet unit'], ['asset', 'Tagged equipment'], ['item', 'Stock item'], ['hand', 'Type it in']] as const).map(([k, l]) => <button key={k} className={src === k ? 'on' : ''} onClick={() => { setSrc(k); setPick(''); }}>{l}</button>)}</div>
-      {src === 'hand' ? <div className="field"><label>Name</label><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder={`e.g. ${ow('Indirect-fired heater, 500k BTU', 'Folding table, 6 ft')}`} /></div>
-        : !o ? <p className="small mute">Loading…</p> : <div className="field"><label>{src === 'unit' ? ow('Truck, trailer or tank', 'Vehicle or unit') : src === 'asset' ? 'Labelled equipment' : 'Stock item'}</label>
+      {src === 'hand' ? <div className="field"><label>Name</label><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder={`e.g. ${'Folding table, 6 ft'}`} /></div>
+        : !o ? <p className="small mute">Loading…</p> : <div className="field"><label>{src === 'unit' ? 'Vehicle or unit' : src === 'asset' ? 'Labelled equipment' : 'Stock item'}</label>
           <select className="select" value={pick} onChange={e => setPick(e.target.value)}><option value="">Pick one</option>{list.map(([id, label, listed]: any) => <option key={id} value={id} disabled={listed && src !== 'item'}>{label}{listed ? ' · already listed' : ''}</option>)}</select></div>}
       <p className="tiny mute" style={{ margin: 0 }}>Units and labelled equipment keep the status they have in Fleet and Equipment: one that is down is never offered as available.</p>
     </div>
@@ -236,7 +236,7 @@ function RequestDialog({ items, customers, today, onClose, onDone }: { items: an
       <div className="field"><label>Customer</label><select className="select" value={f.customer_id} onChange={set('customer_id')}><option value="">Someone new (type below)</option>{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
       <div className="two"><div className="field"><label>Contact name</label><input className="input" value={f.contact_name} onChange={set('contact_name')} /></div><div className="field"><label>Phone</label><input className="input" type="tel" value={f.contact_phone} onChange={set('contact_phone')} /></div></div>
       <div className="seg"><button className={f.handoff === 'pickup' ? 'on' : ''} onClick={() => setF({ ...f, handoff: 'pickup' })}>Pickup at the {vw().yard}</button><button className={f.handoff === 'delivery' ? 'on' : ''} onClick={() => setF({ ...f, handoff: 'delivery' })}>Deliver</button></div>
-      {f.handoff === 'delivery' && <div className="field"><label>Deliver to ({ow('site, LSD or address', 'site or address')})</label><input className="input" value={f.place} onChange={set('place')} /></div>}
+      {f.handoff === 'delivery' && <div className="field"><label>Deliver to ({'site or address'})</label><input className="input" value={f.place} onChange={set('place')} /></div>}
       <div className="field"><label>Note</label><input className="input" value={f.message} onChange={set('message')} /></div>
     </div>
   </Modal>;

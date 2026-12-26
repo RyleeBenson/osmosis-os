@@ -9,7 +9,7 @@
 // - A form makes a new record in one list, or asks for a change to the linked record that a person here accepts.
 // - Checks before a form (insurance not expired) run here against the record, not in the visitor's browser.
 import { Hono } from 'hono';
-import { PLAIN, NO_TRADE } from './words';
+import { PLAIN, ownWords } from './words';
 import type { Env, User } from '../env';
 import { need, isClosed, type Tenant } from './tenant';
 import { recordFor, visibleCategories, titleOf, noGuest, callTool, readFields, readValues } from './custom';
@@ -304,8 +304,8 @@ ${[...ctx.cats].map(([id, v]) => `- ${id} "${v.name}": ${v.fields.map(f => `${f.
 If the page needs a list that is not here, add it to new_lists with ref new:1 and fields {key, label, type, options?, required?, formula?, shows?}. Reuse a list that fits before making one. A field of type calc is worked out by ${PRODUCT} and is for the company only (a margin on a bid): it can be in a new list, but never on the page. ${CALC_HELP}.
 Access: "public" only when anyone should be able to open it (a quote request, a booking, a review). Anything about one customer, contractor or job is "private": each person gets their own link about one job or one record, so set about.
 Show outsiders the least that does the job. Never show costs, targets, margins, notes meant for staff, other customers or other bidders' answers, and say nothing on the page about them. A form must ask for every required field of its list unless fill sets it. Never ask for passwords, card, bank or government numbers.
-When someone must qualify first (insurance, WCB, licence), make the page private about their record and put gates on the form.
-${PLAIN} ${NO_TRADE} Never promise a booking, price or time: a person at the company confirms.`;
+When someone must qualify first (insurance, workers' compensation, licence), make the page private about their record and put gates on the form.
+${PLAIN} ${ownWords(t.settings)} Never promise a booking, price or time: a person at the company confirms.`;
   const held = await holdBuild(c, b.model); let cost = 0, err = '', out: any = null;
   for (let i = 0; i < 2 && !out; i++) {
     const q = `${ask}${was ? `\n\nChange this page and give the whole page back: ${JSON.stringify(was)}` : ''}${i ? `\n\nYour last page was refused: ${err}. Fix that and call the page tool again.` : ''}`;
@@ -428,8 +428,8 @@ outsidePage.post('/link/:token', async c => send(c, await openPrivate(c.env, c.r
 outsidePage.post('/pub/:co/:slug', async c => send(c, await openPublic(c.env, c.req.param('co'), c.req.param('slug'))));
 
 /** The demo's one example: a draft, so nothing on the demo is open to the outside. Run by the nightly roll. */
-export async function ensureSamplePage(db: D1Database, companyId: string, coName = 'Northbound') {
-  const now = nowIso(), draft = { access: 'private', about: 'job', heading: `Your job with ${coName.split(' ')[0]}`, intro: 'This page shows where your job stands. It stays up to date as the crew moves along.', blocks: [
+export async function ensureSamplePage(db: D1Database, companyId: string, coName: string) {
+  const now = nowIso(), draft = { access: 'private', about: 'job', heading: `Your job with ${coName}`, intro: 'This page shows where your job stands. It stays up to date as the team moves along.', blocks: [
     { id: 'job', type: 'facts', heading: 'Your job', fields: ['number', 'work', 'status', 'date', 'site'] },
     { id: 'help', type: 'text', heading: 'Need to change something?', text: 'Call the office and give them the job number above.' }] };
   await db.prepare(`INSERT INTO outside_pages (id,company_id,slug,name,draft,asked,created_by,created_by_name,created_at,updated_at) VALUES ('op-sample-job',?,'job-status','Job status for a customer',?,'Give a customer a link to see how their job is going','sample','Sample',?,?) ON CONFLICT DO NOTHING`).bind(companyId, JSON.stringify(draft), now, now).run();

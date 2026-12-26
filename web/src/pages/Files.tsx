@@ -22,7 +22,7 @@ const Exp = ({ on }: { on: string }) => <span className={`pill ${on < today() ? 
 const TYPE: Record<Entry['type'], string> = { photo: 'IMG', pdf: 'PDF', video: 'VID', audio: 'AUD', file: 'FILE' };
 const extOf = (name: string) => /\.([a-z0-9]{1,5})$/i.exec(name)?.[1]?.toUpperCase();
 const Folder = () => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" /></svg>;
-const GROUP_WORD: Record<string, string> = { dispatcher: 'Dispatch', office: 'Office', manager: 'Managers', supervisor: 'Supervisors', field: 'Field staff', sales: 'Sales' };
+const GROUP_WORD: Record<string, string> = { dispatcher: 'Schedulers', office: 'Office', manager: 'Managers', supervisor: 'Supervisors', field: 'Staff', sales: 'Sales' };
 const setUrl = (p: Record<string, string>) => { const s = new URLSearchParams(Object.entries(p).filter(([, v]) => v)); history.replaceState(null, '', `/files${s.toString() ? `?${s}` : ''}`); };
 
 export default function Files() {

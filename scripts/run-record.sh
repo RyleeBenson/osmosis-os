@@ -1,5 +1,5 @@
 #!/bin/sh
-# One command for a writable local Northbound to record against: starts the local database (scripts/local-db.sh)
+# One command for a writable local demo company to record against: starts the local database (scripts/local-db.sh)
 # and the app on http://localhost:8793 with the nightly jobs off. Build first: npm run build && npm run build:server.
 cd "$(dirname "$0")/.."
 scripts/local-db.sh start >/dev/null || exit 1

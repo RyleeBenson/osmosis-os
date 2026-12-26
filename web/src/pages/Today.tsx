@@ -20,7 +20,7 @@ export default function Today() {
           <h1 style={{ marginTop: 6 }}>Market activity</h1>
           <p>What's moving in the Alberta patch, from this morning's AER files.</p>
         </div>
-        <Link to="/dispatch" className="btn">{Icon.ask} Plan a dispatch</Link>
+        <Link to="/dispatch" className="btn">{Icon.ask} Plan a visit</Link>
       </div>
 
       {!pushOn && <div className="note" style={{ marginBottom: 14 }}>Get reports on your phone: <Link to="/settings"><b>turn on notifications</b></Link>. On iPhone, add this page to your Home Screen first (Share → Add to Home Screen).</div>}

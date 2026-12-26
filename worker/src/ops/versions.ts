@@ -5,8 +5,8 @@ const nowIso = () => new Date().toISOString();
 
 const TABLES = new Set(['alerts', 'builder_records', 'builder_tools', 'outside_pages', 'team_agents', 'ad_drafts', 'ad_claims', 'inspections', 'field_tickets', 'dispatch_offers', 'jobs', 'tickets', 'invoices', 'load_checks', 'loadout_items', 'bookings', 'units', 'people', 'customers', 'quotes', 'timesheets', 'sites', 'contacts', 'documents', 'job_photos', 'job_reports', 'opportunities', 'rental_items', 'safety_actions', 'tasks', 'ticket_photos', 'certifications', 'time_off', 'job_log', 'attachments', 'posts', 'yards', 'report_schedules', 'calculators', 'price_items', 'dashboards', 'projects', 'project_budget', 'project_crew', 'divisions', 'suppliers', 'purchase_orders', 'po_lines', 'on_call', 'custom_categories', 'custom_records', 'custom_views', 'items', 'usual_parts', 'vault_folders', 'vault_files']);
 // Older versions of these can be seen but not put back from history: their state lives in other rows too
-// (invoice and ticket lines, a booking's crew, call-out offers). Change them on their own screen.
-// Invoices, field tickets and bookings are put back by their own code (tickets.ts, routes.ts), with their lines and crew.
+// (invoice and work order lines, a booking's staff, call-out offers). Change them on their own screen.
+// Invoices, work orders and bookings are put back by their own code (work orders.ts, routes.ts), with their lines and staff.
 export const OWN_RESTORE = new Set(['invoices', 'field_tickets', 'bookings']);
 export const NO_RESTORE_EDIT = new Set(['dispatch_offers', 'load_checks', 'tickets', 'purchase_orders', 'po_lines']);
 // Rows kept alongside a removed record that come back with it.
@@ -76,7 +76,7 @@ export async function restoreVersion(db: D1Database, vid: string, actor: string,
       if (data.code !== cur.code && await db.prepare('SELECT 1 x FROM price_items WHERE active=1 AND COALESCE(customer_id,\'\')=COALESCE(?,\'\') AND code=? AND id<>?').bind(cur.customer_id, data.code, cur.id).first()) throw fail(`${data.code} already has an active rate. Change that one first.`);
       if (Number(data.rate) !== Number(cur.rate)) {
         const tz = await db.prepare("SELECT 1 x FROM price_rates WHERE price_item_id=? LIMIT 1").bind(cur.id).first().catch(() => null);
-        if (tz) throw fail('This rate has dated changes, so its base rate is not put back from history. Add a dated rate instead, so tickets before and after keep the right rate.');
+        if (tz) throw fail('This rate has dated changes, so its base rate is not put back from history. Add a dated rate instead, so work orders before and after keep the right rate.');
       }
     }
     // A page for people outside comes back as a draft only. What visitors see, and whether it is open, changes when an owner publishes or closes it.

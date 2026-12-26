@@ -131,13 +131,13 @@ parts.get('/used', async c => {
 
 // ---------------- labels, barcodes and the part itself ----------------
 parts.post('/labels', async c => {
-  const t = c.get('tenant'); if (!office(t)) throw fail('Only the owner, dispatch and office make labels.', 403);
+  const t = c.get('tenant'); if (!office(t)) throw fail('Only the owner, schedulers and office make labels.', 403);
   const rows = await all(t, "SELECT id FROM items WHERE code=''"); let made = 0;
   for (const i of rows) made += (await t.db.prepare("UPDATE items SET code=? WHERE id=? AND code=''").bind(await freeCode(t), i.id).run()).meta.changes;
   return c.json({ made, items: await all(t, 'SELECT id, sku, name, code FROM items ORDER BY name') });
 });
 parts.post('/items/:id/barcode', async c => {
-  const t = c.get('tenant'); if (!office(t)) throw fail('Only the owner, dispatch and office link a barcode to a part.', 403);
+  const t = c.get('tenant'); if (!office(t)) throw fail('Only the owner, schedulers and office link a barcode to a part.', 403);
   const it = await itemBy(t, c.req.param('id')), code = scanned((await c.req.json<any>()).barcode); if (code.length < 4) throw fail('That barcode is too short.');
   const had = await t.db.prepare('SELECT b.item_id, i.name FROM item_barcodes b JOIN items i ON i.id=b.item_id WHERE b.barcode=?').bind(code).first<any>();
   if (had && had.item_id !== it.id) throw fail(`That barcode is already on ${had.name}.`, 409);
@@ -145,7 +145,7 @@ parts.post('/items/:id/barcode', async c => {
   return c.json({ ok: true, item: await itemCard(t, it) });
 });
 parts.patch('/items/:id', async c => {
-  const t = c.get('tenant'); if (!office(t)) throw fail('Only the owner, dispatch and office change a part.', 403);
+  const t = c.get('tenant'); if (!office(t)) throw fail('Only the owner, schedulers and office change a part.', 403);
   const it = await itemBy(t, c.req.param('id')), b = await c.req.json<any>(), n = (v: unknown, d: number) => { if (v === undefined) return d; const x = Number(String(v).replace(/[$,\s]/g, '') || 0); if (!Number.isFinite(x) || x < 0 || x > 1e6) throw fail('Use a number, zero or more.'); return r2(x); };
   const name = b.name === undefined ? it.name : str(b.name, 120); if (!name) throw fail('Name the part.');
   const v = [str(b.sku ?? it.sku, 40), name, str(b.uom ?? it.uom, 20) || 'each', n(b.min_qty, it.min_qty), n(b.reorder_qty, it.reorder_qty), n(b.unit_cost, it.unit_cost), str(b.supplier ?? it.supplier, 120)];
@@ -160,7 +160,7 @@ parts.get('/usual', async c => {
   return c.json({ usual: await all(t, 'SELECT p.*, i.name item, i.sku, i.uom, ut.label type_label FROM usual_parts p JOIN items i ON i.id=p.item_id LEFT JOIN unit_types ut ON ut.code=p.unit_type ORDER BY ut.label, i.name'), types: await all(t, 'SELECT code, label FROM unit_types ORDER BY sort, label'), can_edit: office(t) });
 });
 parts.put('/usual', async c => {
-  const t = c.get('tenant'); if (!office(t)) throw fail('Only the owner, dispatch and office set the usual parts.', 403);
+  const t = c.get('tenant'); if (!office(t)) throw fail('Only the owner, schedulers and office set the usual parts.', 403);
   const b = await c.req.json<any>(), it = await itemBy(t, b.item_id); const type = await t.db.prepare('SELECT code FROM unit_types WHERE code=?').bind(str(b.unit_type, 60)).first<any>(); if (!type) throw fail('Pick a type of unit.');
   const id = `${type.code}|${it.id}`, had = await t.db.prepare('SELECT id FROM usual_parts WHERE id=?').bind(id).first();
   if (had) await keepVersion(t.db, 'usual_parts', id, Number(b.qty) === 0 ? 'remove' : 'edit', t.actor);
@@ -262,10 +262,10 @@ parts.post('/orders', async c => {
 // ---------------- the sample ----------------
 // Made-up suppliers; sku, price, on hand, days. The third column of one is short on purpose: cheapest is not always enough.
 const SAMPLE_SHEETS: [string, string, [string, number, number, number][]][] = [
-  ['doc-sample-prices-1', 'Norvane Parts Depot', [['HOS-2SUC', 189.5, 14, 2], ['CAM-2', 17.2, 60, 2], ['FLT-OIL', 43.9, 30, 1], ['FLT-AIR', 98.4, 12, 1], ['ABS-PAD', 66.1, 20, 2], ['ABS-BOOM', 47.25, 24, 2], ['DEF-20', 23.4, 40, 1], ['GLV-NIT', 15.8, 90, 1], ['H2S-CAL', 219, 6, 3], ['LC-SHEAR', 655, 4, 5], ['LC-CABLE', 118, 10, 2], ['JBOX-4', 192, 6, 3], ['GAUGE-100', 46.5, 40, 1], ['FIT-NPT', 34.9, 25, 1], ['RTD-PT100', 96, 8, 3], ['PH-BUF', 61, 20, 2], ['LBL-CAL', 44, 15, 2]]],
-  ['doc-sample-prices-2', 'Kestrun Field Supply', [['HOS-2SUC', 178.75, 2, 4], ['CAM-2', 18.9, 35, 3], ['FLT-OIL', 38.6, 5, 2], ['FLT-AIR', 93.1, 16, 2], ['ABS-PAD', 61.4, 12, 3], ['ABS-BOOM', 49.9, 10, 1], ['DEF-20', 21.95, 64, 2], ['GLV-NIT', 16.6, 50, 2], ['H2S-CAL', 204.5, 8, 4], ['LC-SHEAR', 619, 2, 7], ['LC-CABLE', 126, 6, 3], ['JBOX-4', 179.5, 3, 4], ['GAUGE-100', 49.9, 22, 2], ['FIT-NPT', 37.5, 12, 2], ['RTD-PT100', 88.4, 5, 4], ['PH-BUF', 57.25, 30, 1], ['LBL-CAL', 39.9, 40, 1]]],
+  ['doc-sample-prices-1', 'Norvane Parts Depot', [['GLV-NIT', 15.8, 90, 1], ['LC-SHEAR', 655, 4, 5], ['LC-CABLE', 118, 10, 2], ['JBOX-4', 192, 6, 3], ['GAUGE-100', 46.5, 40, 1], ['FIT-NPT', 34.9, 25, 1], ['RTD-PT100', 96, 8, 3], ['PH-BUF', 61, 20, 2], ['LBL-CAL', 44, 15, 2]]],
+  ['doc-sample-prices-2', 'Kestrun Field Supply', [['GLV-NIT', 16.6, 50, 2], ['LC-SHEAR', 619, 2, 7], ['LC-CABLE', 126, 6, 3], ['JBOX-4', 179.5, 3, 4], ['GAUGE-100', 49.9, 22, 2], ['FIT-NPT', 37.5, 12, 2], ['RTD-PT100', 88.4, 5, 4], ['PH-BUF', 57.25, 30, 1], ['LBL-CAL', 39.9, 40, 1]]],
 ];
-/** Sample stock gets labels, two price sheets to compare and what a hydrovac or vac truck usually goes through. Adds only what is missing. */
+/** Sample stock gets labels, two price sheets to compare and what each vehicle type usually goes through. Adds only what is missing. */
 export async function ensureSampleParts(db: D1Database) {
   const items = (await db.prepare('SELECT id, sku, name, code FROM items WHERE sample=1').all<any>()).results; if (!items.length) return;
   for (const i of items) if (!i.code) await db.prepare("UPDATE items SET code=? WHERE id=? AND code=''").bind(await freeCode({ db } as Tenant), i.id).run();
@@ -273,8 +273,8 @@ export async function ensureSampleParts(db: D1Database) {
   for (const [id, who, rows] of SAMPLE_SHEETS) await db.prepare('INSERT INTO documents (id,title,kind,source,file_id,body,job_id,unit_id,person_id,customer_id,roles,created_by,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?) ON CONFLICT DO NOTHING')
     .bind(id, `${who} price sheet (sample)`, 'document', 'upload', null, ['sku,name,price,in_stock,lead_days', ...rows.filter(r => name(r[0])).map(r => `${r[0]},"${String(name(r[0])).replace(/"/g, '""')}",${r[1]},${r[2]},${r[3]}`)].join('\n'), null, null, null, null, 'owner,office,dispatcher,manager', 'Office', now).run();
   if (await db.prepare('SELECT 1 FROM usual_parts LIMIT 1').first()) return;
-  const types = (await db.prepare("SELECT code FROM unit_types WHERE code IN ('hydrovac','vac','van','scaletruck')").all<any>()).results.map(r => r.code);
-  for (const ty of types) for (const [sku, qty, per] of (['van', 'scaletruck'].includes(ty) ? [['GLV-NIT', 1, 'job'], ['LBL-CAL', 1, 'day'], ['FIT-NPT', 1, 'job']] : [['GLV-NIT', 1, 'job'], ['ABS-PAD', 1, 'job'], ['DEF-20', 1, 'day']]) as [string, number, string][]) {
+  const types = (await db.prepare("SELECT code FROM unit_types WHERE code IN ('van','scaletruck')").all<any>()).results.map(r => r.code);
+  for (const ty of types) for (const [sku, qty, per] of [['GLV-NIT', 1, 'job'], ['LBL-CAL', 1, 'day'], ['FIT-NPT', 1, 'job']] as [string, number, string][]) {
     const it = items.find(i => i.sku === sku); if (it) await db.prepare('INSERT INTO usual_parts (id,unit_type,item_id,qty,per,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING').bind(`${ty}|${it.id}`, ty, it.id, qty, per, 'Office', now, now).run();
   }
 }

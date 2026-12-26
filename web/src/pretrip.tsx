@@ -1,4 +1,4 @@
-// The pre-trip panel, opened from My day, from a check-in or from Ask. Who, which truck, the job and the last reading are
+// The pre-trip panel, opened from My day, from a check-in or from Ask. Who, which vehicle, the job and the last reading are
 // already filled in from the records; the checks are the person's own (worker/src/ops/pretrip.ts).
 import { useEffect, useState } from 'react';
 import { api } from './api';
@@ -26,20 +26,20 @@ export function Pretrip({ unit, onClose, onDone }: { unit: { id: string; unit_no
   const bad = items.filter(i => i.ok === false);
   const all = items.length > 0 && items.every(i => i.ok !== null);
   async function submit() {
-    if (bad.length && !confirm(`${unit.unit_no} will be taken out of service and dispatch told. Continue?`)) return;
+    if (bad.length && !confirm(`${unit.unit_no} will be taken out of service and the office told. Continue?`)) return;
     setBusy(true);
-    try { const r = await api(`/api/ops/units/${unit.id}/inspection`, { method: 'POST', json: { kind: 'pretrip', items: items.map(i => ({ item: i.item, ok: !!i.ok, note: i.note })), odometer_km: km ? Number(km.replace(/\D/g, '')) : undefined, photo: photo || undefined, sides: Object.keys(sides).length ? sides : undefined } }); toast(r.passed ? `${unit.unit_no} passed. Safe trip.` : r.needs ? `${unit.unit_no} is out of service. Dispatch has been told: ${r.needs}.` : `${unit.unit_no} is out of service. Dispatch has been told.`); onDone(); }
+    try { const r = await api(`/api/ops/units/${unit.id}/inspection`, { method: 'POST', json: { kind: 'pretrip', items: items.map(i => ({ item: i.item, ok: !!i.ok, note: i.note })), odometer_km: km ? Number(km.replace(/\D/g, '')) : undefined, photo: photo || undefined, sides: Object.keys(sides).length ? sides : undefined } }); toast(r.passed ? `${unit.unit_no} passed. Safe trip.` : r.needs ? `${unit.unit_no} is out of service. The office has been told: ${r.needs}.` : `${unit.unit_no} is out of service. The office has been told.`); onDone(); }
     catch (e: any) { toastErr(e.message); } finally { setBusy(false); }
   }
   return (
     <>
       <div className="panel-back" onClick={onClose} />
       <div className="panel" role="dialog" aria-label="Pre-trip inspection">
-        <div className="panel-h"><div><div className="eyebrow">Pre-trip inspection</div><h2>{unit.unit_no}</h2><div className="tiny mute">{PRODUCT} filled in what it knows. Look at each item and mark it yourself. A defect takes the truck out of service and tells dispatch.</div></div><button className="x" onClick={onClose}>×</button></div>
+        <div className="panel-h"><div><div className="eyebrow">Pre-trip inspection</div><h2>{unit.unit_no}</h2><div className="tiny mute">{PRODUCT} filled in what it knows. Look at each item and mark it yourself. A defect takes the vehicle out of service and tells the office.</div></div><button className="x" onClick={onClose}>×</button></div>
         <div className="panel-b">
           {fill && <dl className="facts pt-fill">
             <dt>Driver</dt><dd>{fill.driver}</dd>
-            <dt>Truck</dt><dd>{fill.unit_no} <span className="mute small">{[fill.type, fill.plate].filter(Boolean).join(' · ')}</span></dd>
+            <dt>Vehicle</dt><dd>{fill.unit_no} <span className="mute small">{[fill.type, fill.plate].filter(Boolean).join(' · ')}</span></dd>
             <dt>When</dt><dd>{dayLabel(fill.when.slice(0, 10))}, {hm(fill.when)}</dd>
             {fill.job && <><dt>Job</dt><dd>{fill.job}</dd></>}
             <dt>Last check</dt><dd>{!fill.last_check ? 'None on record' : fill.last_check.passed ? `Passed ${dayLabel(fill.last_check.date)}, ${fill.last_check.by}` : <><b>Failed {dayLabel(fill.last_check.date)}</b>{fill.last_check.failed.length ? `: ${fill.last_check.failed.join('; ')}` : ''}</>}</dd>
@@ -54,7 +54,7 @@ export function Pretrip({ unit, onClose, onDone }: { unit: { id: string; unit_no
             </div>
           ))}
           <div className="field"><label>Odometer (km)</label><input className="input" inputMode="numeric" value={km} onChange={e => setKm(e.target.value)} placeholder={fill?.last_km ? `Last ${Number(fill.last_km).toLocaleString('en-CA')}` : 'e.g. 214350'} /></div>
-          <div className="field"><label>{need4 ? 'Four photos of the truck (required)' : 'Photos of the truck (optional)'}</label>
+          <div className="field"><label>{need4 ? 'Four photos of the vehicle (required)' : 'Photos of the vehicle (optional)'}</label>
             <div className="pt-sides">{SIDES.map(sd => (
               <label key={sd} className={`pt-side ${sides[sd] ? 'has' : ''}`}>{sides[sd] ? <img src={sides[sd]} alt={`${sd} of ${unit.unit_no}`} /> : <span aria-hidden="true">+</span>}<b>{sd[0].toUpperCase() + sd.slice(1)}</b>
                 <input type="file" accept="image/*" capture="environment" hidden aria-label={`Photo of the ${sd}`} onChange={async e => { const f = e.target.files?.[0]; if (f) { const d = await shrink(f); setSides(cur => ({ ...cur, [sd]: d })); } e.target.value = ''; }} /></label>))}</div></div>

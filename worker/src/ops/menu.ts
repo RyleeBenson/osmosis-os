@@ -1,5 +1,5 @@
 // The short menu on the server (screens.ts has the lists). Two jobs:
-//   settleMenu   a screen that has real records in it comes onto the menu by itself, so a safety form a crew member files or a
+//   settleMenu   a screen that has real records in it comes onto the menu by itself, so a safety form a team member files or a
 //                voicemail that lands is never sitting somewhere the owner can't see. A screen an owner took off stays off.
 //   tidyMenus    the one-off move for companies that had the full menu: keep the core and everything they use, put the rest
 //                under Add, and tell the owner (Home shows the list with a way to put it all back).

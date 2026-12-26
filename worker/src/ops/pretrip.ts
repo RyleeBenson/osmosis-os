@@ -1,29 +1,31 @@
 // Who needs a pre-trip today, what is on it, and what Ops already knows about it (Rylee, 2026-12-16).
-// The truck's type decides, one unit can go against its type, and a person in their own vehicle has none to do.
-// Ops fills in everything on record: driver, truck, plate, job, last odometer, what the last check found. The person
+// The vehicle's type decides, one unit can go against its type, and a person in their own vehicle has none to do.
+// Ops fills in everything on record: driver, vehicle, plate, job, last odometer, what the last check found. The person
 // still marks each check, because a pre-trip that passes itself would be a false safety record.
 import { isOilfield } from './words';
+import { ENERGY_PRETRIP } from '../energy/safety';
 import type { Tenant } from './tenant';
 import { utcToLocal, localToUtc } from './safety';
 import { localToday } from './sample';
 
-export const PRETRIP = ['Engine start and gauges', 'Lights and signals', 'Brakes and air system', 'Tires and wheels', 'Steering', 'Fluid leaks', 'Vac / pump system and hoses', 'H2S monitor (bump tested)', 'Fire extinguisher', 'First aid and spill kit', 'Registration, insurance, CVIP decal'];
+export const PRETRIP = ['Engine start and gauges', 'Lights and signals', 'Brakes and air system', 'Tires and wheels', 'Steering', 'Fluid leaks', 'Fire extinguisher', 'First aid kit', 'Registration, insurance, inspection decal'];
 const PUMPED = /vac|pressure|flush|pump|steam|combo|tank|coil|acid|frac|water|fuel/i;
 const parse = (s: unknown): string[] => { try { const a = JSON.parse(String(s || '[]')); return Array.isArray(a) ? a.map(x => String(x).trim()).filter(Boolean) : []; } catch { return []; } };
 /** A checklist someone typed: one check per line, 80 letters each, 30 at most, no repeats. */
 export const cleanItems = (v: unknown) => [...new Set((Array.isArray(v) ? v : String(v ?? '').split('\n')).map(x => String(x).trim().slice(0, 300)).filter(Boolean))].slice(0, 300);
 
-/** The checks for a unit: its type's own list when there is one, else the standard list without what the type can't have. */
+/** The checks for a unit: its type's own list when there is one, else the standard list, with what the company's trade adds. */
 export function itemsFor(t: Tenant, u: { type?: string; type_label?: string; pretrip_items?: string } | null) {
   const own = parse(u?.pretrip_items); if (own.length) return own;
-  const oilfield = isOilfield(t.settings);   // picked oilfield only (2026-12-19)
-  return PRETRIP.filter(x => (x !== PRETRIP[6] || !u || PUMPED.test(`${u.type ?? ''} ${u.type_label ?? ''}`)) && (x !== PRETRIP[7] || oilfield));
+  if (!isOilfield(t.settings)) return PRETRIP;
+  const at = PRETRIP.indexOf('Fire extinguisher'), pump = !u || PUMPED.test(`${u.type ?? ''} ${u.type_label ?? ''}`);
+  return [...PRETRIP.slice(0, at), ...(pump ? [ENERGY_PRETRIP.pump] : []), ENERGY_PRETRIP.monitor, ...PRETRIP.slice(at)];
 }
 export const needsPretrip = (u: { pretrip?: string; type_pretrip?: number | null }) => u.pretrip === 'yes' || (u.pretrip !== 'no' && Number(u.type_pretrip ?? 1) !== 0);
 
 export const unitRow = (t: Tenant, idOrNo: string) => t.db.prepare(`SELECT u.*, ut.label type_label, ut.pretrip type_pretrip, ut.pretrip_items FROM units u LEFT JOIN unit_types ut ON ut.code=u.type WHERE u.id=? OR UPPER(REPLACE(u.unit_no,' ',''))=UPPER(REPLACE(?,' ','')) LIMIT 1`).bind(idOrNo, idOrNo).first<any>();
 
-/** The units checked today (a pre-trip on record since midnight, yard time), with how each one went. */
+/** The units checked today (a pre-trip on record since midnight, location time), with how each one went. */
 export async function checkedToday(t: Tenant, date = localToday(t.company.timezone)) {
   const from = localToUtc(`${date}T00:00`, t.company.timezone);
   const rows = (await t.db.prepare(`SELECT unit_id, passed, at, author FROM inspections WHERE kind='pretrip' AND at >= ? AND at <= ? ORDER BY at`).bind(from, new Date().toISOString()).all<any>()).results;

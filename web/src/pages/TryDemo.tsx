@@ -1,6 +1,7 @@
+import { zoneHere } from '../zonepick';
 import { BigMark, Wordmark } from '../mark';
-// /try: look around the made-up Fairmeasure Instruments with no sign-up (Northbound before 2026-12-18:
-// Rylee, nothing oilfield on public surfaces). The company itself is the one marked guestDemo (worker/src/ops/guestco.ts).
+// /try: look around the made-up Fairmeasure Instruments with no sign-up.
+// The company itself is the one marked guestDemo (worker/src/ops/guestco.ts).
 // Picks a role, starts a read-only guest session (worker/src/guest.ts), then opens the app.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
@@ -8,11 +9,11 @@ import { AGENT } from '../../../worker/src/brand';
 
 const ROLES = [
   { id: 'owner', title: 'Owner', line: `Home, money, profit by job, reports and Ask ${AGENT}.`, start: '/home' },
-  { id: 'dispatcher', title: 'Dispatcher', line: 'The board, people, vehicles and today’s jobs.', start: '/board' },
+  { id: 'dispatcher', title: 'Scheduler', line: 'The board, teams, vehicles and today’s jobs.', start: '/board' },
   { id: 'sales', title: 'Sales', line: 'The pipeline, follow-ups and quotes.', start: '/sales/pipeline' },
   { id: 'office', title: 'Office', line: 'Work orders, invoices, timesheets and the inbox.', start: '/tickets' },
-  { id: 'field', title: 'Technician, on a phone', line: 'My day, the clock, hazard assessments and service tickets.', start: '/sheets' },
-  { id: 'customer', title: 'Customer', line: 'Their jobs, who’s coming, tickets to approve and invoices.', start: '/portal' },
+  { id: 'field', title: 'Technician, on a phone', line: 'My day, the clock, safety checks and service work orders.', start: '/sheets' },
+  { id: 'customer', title: 'Customer', line: 'Their jobs, who’s coming, work orders to approve and invoices.', start: '/portal' },
 ] as const;
 
 export default function TryDemo() {
@@ -39,7 +40,7 @@ export default function TryDemo() {
           <h1 style={{ marginTop: 10 }}>Look around a whole company.</h1>
           <ul>
             <li><span><b>Fairmeasure Instruments is made up.</b> It calibrates, repairs and rents scales and instruments. The app is real.</span></li>
-            <li><span><b>Dates move to today</b> every night, so the board, tickets and inbox are always current.</span></li>
+            <li><span><b>Dates move to today</b> every night, so the board, work orders and inbox are always current.</span></li>
             <li><span><b>This look around is read-only.</b> Open anything your role allows. Nothing you click is saved or sent. Sign in to change things.</span></li>
           </ul>
         </div>

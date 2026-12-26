@@ -1,6 +1,6 @@
-// Safety: field-level hazard assessments (FLHA) signed by the whole crew before work starts, tailgate meetings,
-// near-miss and incident reports with corrective actions, and journey management: every trip to a remote site
-// has an ETA and check-in times; a missed check-in reminds the person, then alerts dispatch and #safety.
+// Safety: safety checks signed by the whole team before work starts, safety meetings,
+// near-miss and incident reports with corrective actions, and trip management: every trip to a remote site
+// has an ETA and check-in times; a missed check-in reminds the person, then alerts the office and #safety.
 import { Hono, type Context } from 'hono';
 import { keepVersion } from './versions';
 import type { Env, User } from '../env';
@@ -12,7 +12,7 @@ import { pushToUser } from '../push';
 import { tapTime, lateNote, auditNote } from './taptime';
 import { ensureChannels } from './space';
 import { companyDb } from '../db/companies';
-import { truckKind } from './unitneeds';
+import { ENERGY_SAFETY, energyHazards } from '../energy/safety';
 import { isOilfield } from './words';
 import { typed, words } from '../asktext';
 
@@ -49,50 +49,15 @@ export function utcToLocal(iso: string, tz: string) {
 }
 
 // ---------------- templates ----------------
-export const KIND_LABEL: Record<string, string> = { flha: 'Hazard assessment (FLHA)', tailgate: 'Tailgate meeting', near_miss: 'Near miss', incident: 'Incident' };
-const PREFIX: Record<string, string> = { flha: 'FLHA', tailgate: 'TG', near_miss: 'NM', incident: 'INC' };
+export const KIND_LABEL: Record<string, string> = { flha: 'Safety check', tailgate: 'Safety meeting', near_miss: 'Near miss', incident: 'Incident' };
+const PREFIX: Record<string, string> = { flha: 'SC', tailgate: 'SM', near_miss: 'NM', incident: 'INC' };
 export const SEVERITY: Record<string, string> = { first_aid: 'First aid', medical_aid: 'Medical aid', lost_time: 'Lost time', property: 'Property or equipment damage', spill: 'Spill or release', vehicle: 'Vehicle incident' };
 const RECORDABLE = ['medical_aid', 'lost_time'];
-// hazard → the controls a crew usually puts in place (pre-filled, editable)
-export const HAZARDS: [string, string][] = [
-  ['H2S / sour gas', 'Personal H2S monitors on and bump tested; wind direction checked; muster point upwind'],
-  ['Buried lines / ground disturbance', 'Locates and crossing agreement on site; expose by hydrovac or hand near lines; ground disturbance supervisor present'],
-  ['Overhead power lines', 'Spotter; keep 7 m clear; boom down while moving'],
-  ['Pressure / stored energy', 'Isolate, bleed off and lock out; confirm zero pressure before opening'],
-  ['Flammable atmosphere / static', 'Bond and ground the truck; LEL check; no ignition sources'],
-  ['Hot or hazardous fluids', 'Face shield and gloves; check fluid temperature; stay clear of the discharge'],
-  ['Hoses, fittings and pinch points', 'Whip checks on hoses; inspect fittings; hands clear of pinch points'],
-  ['Confined space', 'Entry permit; gas test; attendant posted; rescue plan before entry'],
-  ['Open excavation', 'Barricade the hole; no one in the hole without sloping or shoring'],
-  ['Backing and spotting', 'Walk-around first; spotter when backing; horn before reversing'],
-  ['Lease road traffic', '30 km/h on lease roads; lights on; radio calls at blind corners'],
-  ['Slips, trips and ice', 'Three-point contact; ice cleats or sand; clear walkways'],
-  ['Cold or severe weather', 'Cold weather gear; warm-up breaks; forecast checked'],
-  ['Noise', 'Hearing protection near pumps and blowers'],
-  ['Chemicals / hydrocarbons', 'SDS reviewed; nitrile gloves; spill kit ready'],
-  ['Lifting and manual handling', 'Two-person lift or mechanical aid; keep the load close'],
-  ['Working alone / remote site', 'Journey check-in set; phone or radio coverage checked'],
-  ['Fatigue', 'Hours checked; breaks taken; speak up if not fit for duty'],
-  ['Wildlife', 'Bear spray in the truck; make noise; stay near the truck'],
-];
-export const PPE = ['Hard hat', 'Safety glasses', 'FR coveralls', 'Steel-toe boots', 'Gloves', 'Hearing protection', 'H2S monitor', 'Face shield', 'Hi-vis', 'SCBA / SABA', 'Fall protection'];
-export const CHECKS = [
-  'Operator’s safe work permit received and reviewed',
-  'Line locates / ground disturbance permit on site (if digging)',
-  'H2S monitors bump tested today',
-  'Muster point and wind direction known',
-  'Emergency plan reviewed: site LSD, nearest hospital, 911 / STARS',
-  'Fire extinguisher, first aid and spill kit on the truck',
-  'Everyone is fit for duty',
-  'Everyone knows they can stop work if it’s unsafe',
-];
-export const TOPICS = ['H2S awareness and bump testing', 'Backing and spotting', 'Ground disturbance and locates', 'Cold weather and frostbite', 'Hose and fitting failures', 'Lease road driving', 'Spill response', 'Fatigue and hours of service', 'Stop work authority', 'Static and bonding at tanks'];
-
-// The same lists for every company that is not oilfield (Rylee, 2026-12-18: oilfield words only for oilfield companies).
+// hazard → the controls a team usually puts in place (pre-filled, editable). A company's trade can bring its own lists: ../energy/safety.
 export const GEN_HAZARDS: [string, string][] = [
   ['Traffic on site', 'Hi-vis on; cones around the work; eye contact with forklift and loader drivers'],
   ['Backing and spotting', 'Walk-around first; spotter when backing; horn before reversing'],
-  ['Heavy lifting and test weights', 'Boom inspected; load chart checked; nobody under a suspended weight; tag line'],
+  ['Heavy lifting', 'Gear inspected; load limit checked; nobody under a hanging load; tag line'],
   ['Overhead power lines', 'Spotter; keep 7 m clear; boom down while moving'],
   ['Electrical', 'Isolate and lock out; test for dead before touching; insulated tools'],
   ['Stored pressure', 'Isolate, bleed off and lock out; confirm zero pressure before opening'],
@@ -103,47 +68,38 @@ export const GEN_HAZARDS: [string, string][] = [
   ['Cold or severe weather', 'Cold weather gear; warm-up breaks; forecast checked'],
   ['Noise', 'Hearing protection near running equipment'],
   ['Chemicals', 'SDS reviewed; gloves and glasses; spill kit ready'],
-  ['Food plant and lab rules', "Customer's hygiene rules followed: hairnet, lab coat, clean tools, sign-in"],
+  ['Clean areas: food, lab and medical', "Customer's hygiene rules followed: clean tools and clothing, sign-in"],
   ['Working alone', 'Check-in set; phone coverage checked'],
   ['Fatigue', 'Hours checked; breaks taken; speak up if not fit for duty'],
 ];
-export const GEN_PPE = ['Hard hat', 'Safety glasses', 'Steel-toe boots', 'Gloves', 'Hi-vis', 'Hearing protection', 'Face shield', 'Fall protection', 'Hairnet and lab coat'];
+export const GEN_PPE = ['Hard hat', 'Safety glasses', 'Steel-toe boots', 'Gloves', 'Hi-vis', 'Hearing protection', 'Face shield', 'Fall protection', 'Hairnet and clean coat'];
 export const GEN_CHECKS = [
   'Signed in with the customer and had their site orientation',
   'Lockout done and checked before touching equipment',
-  'Weights, tools and cords inspected',
+  'Tools, cords and lifting gear inspected',
   'Emergency plan reviewed: site address, nearest hospital, 911',
   'Fire extinguisher and first aid kit in the vehicle',
   'Everyone is fit for duty',
   'Everyone knows they can stop work if it’s unsafe',
 ];
-export const GEN_TOPICS = ['Backing and spotting', 'Lockout and stored energy', 'Lifting test weights safely', 'Cold weather and frostbite', 'Working around forklifts and loaders', 'Ladders and working at heights', 'Chemicals and SDS', 'Fatigue and driving', 'Stop work authority', 'Food plant and lab hygiene'];
-export const safetyLists = (s?: { industry?: string; presentation?: boolean }) => isOilfield(s) ? { hazards: HAZARDS, ppe: PPE, checks: CHECKS, topics: TOPICS } : { hazards: GEN_HAZARDS, ppe: GEN_PPE, checks: GEN_CHECKS, topics: GEN_TOPICS };
+export const GEN_TOPICS = ['Backing and spotting', 'Lockout and stored energy', 'Lifting safely', 'Cold weather and frostbite', 'Working around forklifts and loaders', 'Ladders and working at heights', 'Chemicals and SDS', 'Fatigue and driving', 'Stop work authority', 'Hygiene rules at food, lab and medical sites'];
+export const safetyLists = (s?: { industry?: string; presentation?: boolean }) => isOilfield(s) ? ENERGY_SAFETY : { hazards: GEN_HAZARDS, ppe: GEN_PPE, checks: GEN_CHECKS, topics: GEN_TOPICS };
 
-/** Hazards a crew is likely to face on this job, from the unit type, scope and site notes. */
-function likelyHazards(x: any, oil = true) {
+/** Hazards a team is likely to face on this job, from the unit type, scope and site notes. */
+function likelyHazards(x: any, oil: boolean) {
   const text = `${x.title ?? ''} ${x.scope ?? ''} ${x.jnotes ?? ''} ${x.access_notes ?? ''} ${x.site_name ?? ''}`.toLowerCase();
-  if (!oil) {
-    const g = new Set<string>(['Traffic on site', 'Backing and spotting', 'Slips, trips and ice']);
-    if (x.type === 'scaletruck' || /truck scale|test weight|boom|crane/.test(text)) { g.add('Heavy lifting and test weights'); g.add('Overhead power lines'); }
-    if (/pressure|gauge/.test(text)) g.add('Stored pressure');
-    if (/electr|meter|load cell|indicator|wire|probe/.test(text)) g.add('Electrical');
-    if (/confined|pit|vessel/.test(text)) g.add('Confined space');
-    if (/install|platform|deliver|set up/.test(text)) g.add('Lifting and manual handling');
-    if (/lab|dairy|food|brew|plant|medical/.test(text)) g.add('Food plant and lab rules');
-    return GEN_HAZARDS.filter(([h]) => g.has(h)).map(([hazard, controls]) => ({ hazard, controls, risk: 'low' }));
-  }
-  const kind = truckKind(x.type);
-  const out = new Set<string>(['Backing and spotting', 'Lease road traffic', 'Hoses, fittings and pinch points', 'Slips, trips and ice']);
-  if (/sour|h2s|battery|well|tank|separator|wellsite/.test(text) || ['vac', 'flushby', 'pressure'].includes(kind)) out.add('H2S / sour gas');
-  if (kind === 'hydrovac' || /excavat|daylight|locate|dig|expos|pipeline|line/.test(text)) { out.add('Buried lines / ground disturbance'); out.add('Open excavation'); }
-  if (kind === 'pressure' || /pressure|test|flush|bleed/.test(text)) out.add('Pressure / stored energy');
-  if (['vac', 'flushby'].includes(kind) || /tank|crude|oil|condensate|fluid|emulsion/.test(text)) { out.add('Flammable atmosphere / static'); out.add('Chemicals / hydrocarbons'); }
-  if (/spill|release/.test(text)) out.add('Chemicals / hydrocarbons');
-  if (/power|overhead|line/.test(text) || kind === 'picker') out.add('Overhead power lines');
-  if (/confined|vessel|entry/.test(text)) out.add('Confined space');
-  if (/remote|lone|alone/.test(text)) out.add('Working alone / remote site');
-  return HAZARDS.filter(([h]) => out.has(h)).map(([hazard, controls]) => ({ hazard, controls, risk: 'low' }));
+  if (oil) return energyHazards(x.type, text);
+  const g = new Set<string>(['Traffic on site', 'Slips, trips and ice']);
+  if (x.unit_id) g.add('Backing and spotting');
+  if (/\b(lift|boom|crane|hoist|rig|truck scale|test weight)/.test(text)) { g.add('Heavy lifting'); g.add('Overhead power lines'); }
+  if (/pressure|gauge|boiler|compress/.test(text)) g.add('Stored pressure');
+  if (/electr|meter|load cell|indicator|wir(e|ing)|probe|panel|breaker/.test(text)) g.add('Electrical');
+  if (/confined|\bpit\b|vessel|manhole|crawl/.test(text)) g.add('Confined space');
+  if (/roof|ladder|scaffold|gutter|height/.test(text)) g.add('Working at heights');
+  if (/install|platform|deliver|set up|move|carry/.test(text)) g.add('Lifting and manual handling');
+  if (/\blab\b|dairy|food|brew|kitchen|medical|clinic|hospital/.test(text)) g.add('Clean areas: food, lab and medical');
+  if (/clean|paint|solvent|chemical|spray|\bpest/.test(text)) g.add('Chemicals');
+  return GEN_HAZARDS.filter(([h]) => g.has(h)).map(([hazard, controls]) => ({ hazard, controls, risk: 'low' }));
 }
 
 // ---------------- helpers ----------------
@@ -205,7 +161,7 @@ export async function createForm(env: Env, t: Tenant, b: any, sample = false) {
   const data = typeof b.data === 'object' && b.data ? JSON.parse(JSON.stringify(b.data).slice(0, 20000)) : {};
   if (kind === 'flha') {
     if (!hazards.length) throw new Error('Pick at least one hazard and how you’re controlling it.');
-    if (!crew.some((c: any) => c.signature)) throw new Error('At least one person on the crew has to sign.');
+    if (!crew.some((c: any) => c.signature)) throw new Error('At least one person on the team has to sign.');
   }
   if (kind === 'tailgate' && !words(data.topic)) throw new Error('What was the meeting about?');
   if (['near_miss', 'incident'].includes(kind) && !words(data.what)) throw new Error('Say what happened.');
@@ -223,7 +179,7 @@ export async function createForm(env: Env, t: Tenant, b: any, sample = false) {
   await logEvent(db, { kind: 'safety', actor: t.actor, title: `${KIND_LABEL[kind]} ${number}${where ? ` · ${where}` : ''}`, body: kind === 'flha' ? `${crew.filter((c: any) => c.signature).length} signed · ${hazards.map((h: any) => h.hazard).join(', ')}` : title, links: [['job', ctx?.job_id ?? job?.id], ['unit', ctx?.unit_id], ['person', t.personId], ['customer', ctx?.customer_id ?? job?.customer_id]] });
   if (['near_miss', 'incident'].includes(kind) && !t.viewing) {
     const head = kind === 'incident' ? `Incident (${SEVERITY[severity]})` : 'Near miss';
-    const who = data.anonymous && kind === 'near_miss' ? 'Someone on the crew' : t.actor;
+    const who = data.anonymous && kind === 'near_miss' ? 'Someone on the team' : t.actor;
     for (const u of await staffUsers(env, t, ['owner', 'dispatcher', 'office'])) await pushToUser(env, u, { title: `${head} reported`, body: `${who}: ${title}`.slice(0, 140), url: `/safety/${id}` }).catch(() => 0);
     await postSafety(db, 'Safety', 'owner', `${head} ${number} reported by ${who}${where ? ` at ${where}` : ''}: ${title}. Open it to add the fix.`, ctx?.job_id ? `job:${ctx.job_id}` : '');
   }
@@ -234,7 +190,7 @@ export async function safetyFacts(t: Tenant, env?: Env) {
   const db = t.db; const tz = t.company.timezone; const today = localToday(tz); const nowLocal = utcToLocal(nowIso(), tz);
   if (t.settings.presentation) await simulateDemoJourneys(db, tz).catch(() => {});
   const [missing, open, actions, lastRec, done30, total30, journeys] = await Promise.all([
-    // Crews at work today with no hazard assessment on file for that booking.
+    // Teams at work today with no safety check on file for that booking.
     db.prepare(`SELECT b.id booking_id, j.id job_id, j.number, c.name customer, u.unit_no, b.start_at, (SELECT GROUP_CONCAT(p.name, ', ') FROM crew cr JOIN people p ON p.id=cr.person_id WHERE cr.booking_id=b.id) crew
       FROM bookings b JOIN jobs j ON j.id=b.job_id JOIN customers c ON c.id=j.customer_id JOIN units u ON u.id=b.unit_id
       WHERE b.kind='job' AND b.start_at < ? AND b.start_at >= ? AND j.status IN ('dispatched','on_site','complete','ticketed')
@@ -276,18 +232,18 @@ safety.get('/', async c => {
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY f.form_date DESC, f.created_at DESC LIMIT 300`).bind(...args).all<any>()).results;
   return c.json({ forms: rows.map(r => { const crew = JSON.parse(r.crew || '[]'); const hz = JSON.parse(r.hazards || '[]'); return { ...r, crew: undefined, hazards: undefined, signed: crew.filter((x: any) => x.signature).length, crew_names: crew.map((x: any) => x.name), hazard_count: hz.length, high: hz.filter((h: any) => h.risk === 'high').length, kind_label: KIND_LABEL[r.kind], severity_label: SEVERITY[r.severity] ?? '' }; }) });
 });
-/** Everything a new FLHA needs, pre-filled from the booking: job, site, crew, likely hazards, and last time at this site. */
+/** Everything a new safety check needs, pre-filled from the booking: job, site, staff, likely hazards, and last time at this site. */
 safety.get('/context/:booking', async c => {
   const t = need(c, 'safety.write');
   const x = await stopContext(t.db, c.req.param('booking')); if (!x) throw new Error('Booking not found');
   if (isCrew(t.role) && !x.crew.some((m: any) => m.person_id === t.personId)) throw Object.assign(new Error('You’re not on this booking.'), { status: 403 });
   const last = x.site_id ? await t.db.prepare(`SELECT number, form_date, hazards, data FROM safety_forms WHERE kind='flha' AND site_id=? ORDER BY form_date DESC LIMIT 1`).bind(x.site_id).first<any>() : null;
   const existing = await t.db.prepare(`SELECT id, number FROM safety_forms WHERE kind='flha' AND booking_id=? LIMIT 1`).bind(x.bid).first<any>();
-  return c.json({ booking_id: x.bid, job_id: x.job_id, number: x.number, title: x.title, customer: x.customer, site_name: x.site_name, lsd: x.lsd, lat: x.lat, lon: x.lon, unit_no: x.unit_no, unit_type: x.type, yard: x.yard, start_at: x.start_at, crew: x.crew, suggested: likelyHazards(x), last: last ? { number: last.number, form_date: last.form_date, hazards: JSON.parse(last.hazards || '[]'), data: JSON.parse(last.data || '{}') } : null, existing });
+  return c.json({ booking_id: x.bid, job_id: x.job_id, number: x.number, title: x.title, customer: x.customer, site_name: x.site_name, lsd: x.lsd, lat: x.lat, lon: x.lon, unit_no: x.unit_no, unit_type: x.type, yard: x.yard, start_at: x.start_at, crew: x.crew, suggested: likelyHazards(x, isOilfield(t.settings)), last: last ? { number: last.number, form_date: last.form_date, hazards: JSON.parse(last.hazards || '[]'), data: JSON.parse(last.data || '{}') } : null, existing });
 });
 safety.post('/', async c => { const t = need(c, 'safety.write'); return c.json(await createForm(c.env, t, await c.req.json())); });
 safety.get('/:id', async c => { const t = need(c, 'safety.write'); const f = await full(t, c.req.param('id')); if (!f) return c.json({ error: 'Not found' }, 404); return c.json({ ...f, can_review: ['owner', 'dispatcher', 'office'].includes(t.role) }); });
-/** Someone who arrives later signs an FLHA or tailgate already on file. */
+/** Someone who arrives later signs a safety check or safety meeting already on file. */
 safety.post('/:id/sign', async c => {
   const t = need(c, 'safety.write'); const b = await c.req.json<any>();
   const f = await t.db.prepare('SELECT * FROM safety_forms WHERE id=?').bind(c.req.param('id')).first<any>(); if (!f || !(await mayRead(t, f))) throw new Error('Not found');
@@ -326,7 +282,7 @@ safety.patch('/actions/:aid', async c => {
   return c.json({ ok: true });
 });
 
-/** Customer portal: hazard assessments and tailgates for their own jobs, and incidents the company chose to share. */
+/** Customer portal: safety checks and safety meeting for their own jobs, and incidents the company chose to share. */
 export const portalSafety = new Hono<Ctx>();
 portalSafety.get('/', async c => {
   const t = need(c, 'portal');
@@ -335,7 +291,7 @@ portalSafety.get('/', async c => {
 });
 portalSafety.get('/:id', async c => { const t = need(c, 'portal'); const f = await full(t, c.req.param('id')); if (!f) return c.json({ error: 'Not found' }, 404); return c.json(f); });
 
-// ---------------- journeys ----------------
+// ---------------- trips ----------------
 const CHECK_MIN = 120, GRACE_MIN = 30, ESCALATE_MIN = 15;
 async function journeyList(db: D1Database, tz: string) {
   const since = localToUtc(localToday(tz) + 'T00:00', tz);
@@ -346,7 +302,7 @@ const driveMin = (x: any) => x.lat != null && x.ylat != null ? Math.round(km({ l
 async function active(db: D1Database, personId: string, bookingId?: string) {
   return db.prepare(`SELECT * FROM journeys WHERE person_id=? AND status<>'closed' ${bookingId ? 'AND booking_id=?' : ''} ORDER BY created_at DESC LIMIT 1`).bind(...(bookingId ? [personId, bookingId] : [personId])).first<any>();
 }
-/** Minutes to the site: the truck's road time where the map service knows it, from the phone's position when it was sent. */
+/** Minutes to the site: the vehicle's road time where the map service knows it, from the phone's position when it was sent. */
 async function tripMin(env: Env | undefined, x: any, pos?: { lat?: unknown; lon?: unknown }) {
   const to = x.lat != null ? { lat: Number(x.lat), lon: Number(x.lon) } : null, la = num(pos?.lat), lo = num(pos?.lon);
   const from = la != null && lo != null ? { lat: la, lon: lo } : x.ylat != null ? { lat: Number(x.ylat), lon: Number(x.ylon) } : null;
@@ -364,7 +320,7 @@ async function startJourney(t: Tenant, userId: string, bookingId: string, pos?: 
   const now = Date.now(), eta = new Date(now + await tripMin(env, x, pos) * MIN).toISOString();
   const id = nid('jr');
   await db.prepare(`INSERT INTO journeys (id,person_id,user_id,name,unit_id,job_id,booking_id,status,from_label,to_label,to_lat,to_lon,depart_at,eta_at,last_checkin_at,next_due_at,interval_min,lat,lon,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'travelling',?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .bind(id, t.personId, userId, t.actor, x.unit_id, x.job_id, x.bid, x.yard ?? 'Yard', [x.lsd, x.customer].filter(Boolean).join(' · ') || x.site_name || 'Site', x.lat ?? null, x.lon ?? null, new Date(now).toISOString(), eta, new Date(now).toISOString(), new Date(Date.parse(eta) + GRACE_MIN * MIN).toISOString(), CHECK_MIN, num(pos?.lat), num(pos?.lon), nowIso(), nowIso()).run();
+    .bind(id, t.personId, userId, t.actor, x.unit_id, x.job_id, x.bid, x.yard ?? 'Our location', [x.lsd, x.customer].filter(Boolean).join(' · ') || x.site_name || 'Site', x.lat ?? null, x.lon ?? null, new Date(now).toISOString(), eta, new Date(now).toISOString(), new Date(Date.parse(eta) + GRACE_MIN * MIN).toISOString(), CHECK_MIN, num(pos?.lat), num(pos?.lon), nowIso(), nowIso()).run();
   return id;
 }
 async function step(t: Tenant, j: any, what: 'arrive' | 'checkin' | 'leave' | 'close' | 'safe', pos?: { lat?: unknown; lon?: unknown; note?: unknown; at?: unknown }, userId?: string, c?: Context<any>) {
@@ -396,7 +352,7 @@ async function step(t: Tenant, j: any, what: 'arrive' | 'checkin' | 'leave' | 'c
   if (!stillDue && (what === 'safe' || (j.alert_level >= 2 && what !== 'close'))) await postSafety(db, 'Safety', 'dispatcher', `${j.name} is OK${what === 'safe' ? ` (confirmed by ${t.actor})` : ' (checked in)'}.`).catch(() => {});
   return { status, next_due_at: nextDue };
 }
-/** Called when the crew taps On my way / On site / Job done on My day. */
+/** Called when the team taps On my way / On site / Job done on My day. */
 export async function journeyFromStatus(t: Tenant, userId: string, jobId: string, status: string, env?: Env, pos?: { lat?: any; lon?: any }) {
   if (!isCrew(t.role) || !t.personId || t.viewing) return;
   const db = t.db; const today = localToday(t.company.timezone);
@@ -425,7 +381,7 @@ journeys.get('/mine', async c => {
   return c.json({ journey: j ? { ...j, overdue: Date.parse(j.next_due_at) < Date.now() } : null });
 });
 journeys.post('/start', async c => { const t = need(c, 'safety.write'); const b = await c.req.json<any>(); return c.json({ id: await startJourney(t, (c.get('user') as User).id, str(b.booking_id, 40), b, c.env) }); });
-/** A new arrival time, in minutes from now or as a clock time. The driver saying it is also a check-in; dispatch changing it
+/** A new arrival time, in minutes from now or as a clock time. The driver saying it is also a check-in; the office changing it
  *  is not, so a driver nobody has heard from still sets off the alert on time. */
 export async function setEta(c: Context<any>, t: Tenant, j: any, b: { minutes?: unknown; at?: unknown }) {
   if (j.status !== 'travelling') throw Object.assign(new Error('Only a trip on its way to a job has an arrival time to change.'), { status: 409 });
@@ -447,7 +403,7 @@ export const drivingNow = (t: Tenant) => t.db.prepare(`SELECT * FROM journeys WH
 journeys.post('/:id/eta', async c => {
   const t = need(c, 'safety.write'); const j = await t.db.prepare('SELECT * FROM journeys WHERE id=?').bind(c.req.param('id')).first<any>(); if (!j) throw Object.assign(new Error('Trip not found'), { status: 404 });
   if (t.viewing) throw Object.assign(new Error('You are viewing as another role. Switch back to change this.'), { status: 403 });
-  if (j.person_id !== t.personId && !['owner', 'dispatcher', 'office'].includes(t.role)) throw Object.assign(new Error('Only the driver or dispatch can update this trip.'), { status: 403 });
+  if (j.person_id !== t.personId && !['owner', 'dispatcher', 'office'].includes(t.role)) throw Object.assign(new Error('Only the driver or a scheduler can update this trip.'), { status: 403 });
   return c.json(await setEta(c, t, j, await c.req.json<any>().catch(() => ({}))));
 });
 journeys.post('/:id/:what', async c => {
@@ -455,12 +411,12 @@ journeys.post('/:id/:what', async c => {
   if (!['arrive', 'checkin', 'leave', 'close', 'safe'].includes(what)) throw new Error('Unknown step');
   const j = await t.db.prepare('SELECT * FROM journeys WHERE id=?').bind(c.req.param('id')).first<any>(); if (!j) throw new Error('Trip not found');
   const mine = j.person_id === t.personId;
-  if (!mine && !['owner', 'dispatcher', 'office'].includes(t.role)) throw Object.assign(new Error('Only the driver or dispatch can update this trip.'), { status: 403 });
+  if (!mine && !['owner', 'dispatcher', 'office'].includes(t.role)) throw Object.assign(new Error('Only the driver or a scheduler can update this trip.'), { status: 403 });
   if (what === 'safe' && mine) throw new Error('Use Check in.');
   return c.json(await step(t, j, what, await c.req.json<any>().catch(() => ({})), (c.get('user') as User).id, c));
 });
 
-/** Every 5 minutes: a missed check-in reminds the person; 15 minutes later it alerts dispatch and #safety. */
+/** Every 5 minutes: a missed check-in reminds the person; 15 minutes later it alerts the office and #safety. */
 export async function journeyWatch(env: Env) {
   const cos = (await env.DB.prepare('SELECT id, name, timezone, db_binding, settings FROM companies').all<any>()).results;
   for (const co of cos) {
@@ -477,7 +433,7 @@ export async function journeyWatch(env: Env) {
         const pos = j.lat != null ? ` Last phone position ${Number(j.lat).toFixed(4)}, ${Number(j.lon).toFixed(4)}.` : '';
         const users = (await env.DB.prepare(`SELECT user_id FROM memberships WHERE company_id=? AND role IN ('owner','dispatcher')`).bind(co.id).all<any>()).results;
         for (const u of users) await pushToUser(env, u.user_id, { title: `OVERDUE: ${j.name}`, body: `${mins} min past check-in, ${where}. Call them now.`, url: '/safety/journeys' }).catch(() => 0);
-        await postSafety(db, 'Safety', 'dispatcher', `${j.name} is ${mins} min overdue checking in, ${where}.${pos} Dispatch has been alerted. Reply here once someone has reached them.`, j.job_id ? `job:${j.job_id}` : '').catch(() => {});
+        await postSafety(db, 'Safety', 'dispatcher', `${j.name} is ${mins} min overdue checking in, ${where}.${pos} The office has been alerted. Reply here once someone has reached them.`, j.job_id ? `job:${j.job_id}` : '').catch(() => {});
         await db.prepare('UPDATE journeys SET alert_level=2, escalated_at=?, updated_at=? WHERE id=?').bind(nowIso(), nowIso(), j.id).run();
       }
     }
@@ -507,29 +463,28 @@ export async function simulateDemoJourneys(db: D1Database, tz: string) {
     else if (now < end) {
       status = 'on_site'; arrived = iso(start); seen.add(r.person_id);
       const k = Math.floor((now - start) / (CHECK_MIN * MIN)); last = iso(start + k * CHECK_MIN * MIN); next = iso(Date.parse(last) + CHECK_MIN * MIN);
-      if (!overdueSet && now - start > 3 * 3600_000 && /hydrovac|vac|scaletruck/.test(r.type)) { overdueSet = true; last = iso(now - (CHECK_MIN + 22) * MIN); next = iso(now - 22 * MIN); level = 2; }
+      if (!overdueSet && now - start > 3 * 3600_000 && r.type === 'scaletruck') { overdueSet = true; last = iso(now - (CHECK_MIN + 22) * MIN); next = iso(now - 22 * MIN); level = 2; }
     } else if (now < back) { status = 'returning'; arrived = iso(start); left = iso(end); eta = iso(back); last = iso(end); next = iso(back + GRACE_MIN * MIN); seen.add(r.person_id); }
     else { arrived = iso(start); left = iso(end); closed = iso(back); last = iso(back); next = iso(back); }
     out.push(db.prepare(`INSERT INTO journeys (id,person_id,user_id,name,unit_id,job_id,booking_id,status,from_label,to_label,to_lat,to_lon,depart_at,eta_at,arrived_at,left_at,closed_at,last_checkin_at,next_due_at,interval_min,lat,lon,alert_level,escalated_at,sample,created_at,updated_at) VALUES (?,?,'',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`)
-      .bind(nid('jr'), r.person_id, r.name, r.unit_id, r.job_id, r.bid, status, r.yard ?? 'Yard', [r.lsd, r.customer].filter(Boolean).join(' · '), r.lat, r.lon, iso(dep), eta, arrived, left, closed, last, next, CHECK_MIN, status === 'on_site' ? r.lat : null, status === 'on_site' ? r.lon : null, level, level ? iso(now - 7 * MIN) : '', iso(dep), iso(now)));
+      .bind(nid('jr'), r.person_id, r.name, r.unit_id, r.job_id, r.bid, status, r.yard ?? 'Our location', [r.lsd, r.customer].filter(Boolean).join(' · '), r.lat, r.lon, iso(dep), eta, arrived, left, closed, last, next, CHECK_MIN, status === 'on_site' ? r.lat : null, status === 'on_site' ? r.lon : null, level, level ? iso(now - 7 * MIN) : '', iso(dep), iso(now)));
   }
   for (let i = 0; i < out.length; i += 100) await db.batch(out.slice(i, i + 100));
 }
 
-/** Sample safety records for the demo company: FLHAs on most past jobs (a few missing), tailgates, near misses, one first-aid incident. */
+/** Sample safety records for the demo company: safety checks on most past jobs (a few missing), safety meeting, near misses, one first-aid incident. */
 export async function seedSampleSafety(t: Tenant, env: Env) {
   const db = t.db;
   if (((await db.prepare('SELECT COUNT(*) n FROM safety_forms WHERE sample=1').first<{ n: number }>())?.n ?? 0) > 0) return;
   const today = localToday(t.company.timezone);
   const bks = (await db.prepare(`SELECT b.id, b.start_at FROM bookings b JOIN jobs j ON j.id=b.job_id WHERE b.kind='job' AND j.sample=1 AND b.start_at >= ? AND b.start_at < ? AND j.status IN ('complete','ticketed','invoiced','on_site','dispatched') ORDER BY b.start_at`).bind(addDays(today, -21) + 'T00:00', today + 'T00:00').all<any>()).results;
   const sys = (name: string, personId: string | null): Tenant => ({ ...t, actor: name, personId } as Tenant);
-  let i = 0; const oil = isOilfield(t.settings), L = safetyLists(t.settings);
+  let i = 0; const L = safetyLists();
   for (const b of bks) {
-    i++; if (i % 9 === 0) continue;   // a few jobs nobody did a hazard assessment for
+    i++; if (i % 9 === 0) continue;   // a few jobs nobody did a safety check for
     const x = await stopContext(db, b.id); if (!x || !x.crew.length) continue;
-    const hz = likelyHazards(x, oil).map((h, k) => ({ ...h, risk: k === 0 && /H2S/.test(h.hazard) ? 'medium' : 'low' }));
-    const r = await createForm(env, sys(x.crew[0].name, x.crew[0].person_id), { kind: 'flha', booking_id: b.id, form_date: b.start_at.slice(0, 10), hazards: hz, crew: x.crew.map((m: any) => ({ person_id: m.person_id, name: m.name, signature: sampleSig(m.name), signed_at: localToUtc(b.start_at, t.company.timezone) })), data: oil ? { task: x.title ?? '', ppe: ['Hard hat', 'Safety glasses', 'FR coveralls', 'Steel-toe boots', 'Gloves', 'H2S monitor'], checks: Object.fromEntries(CHECKS.map(q => [q, 'yes'])), muster: 'Upwind at the lease entrance', hospital: 'Nearest hospital per the site ERP; STARS landing at the lease entrance', wind: ['NW', 'W', 'SW', 'N'][i % 4] }
-      : { task: x.title ?? '', ppe: ['Safety glasses', 'Steel-toe boots', 'Gloves', 'Hi-vis'], checks: Object.fromEntries(GEN_CHECKS.map(q => [q, 'yes'])), muster: "The customer's muster point from the site orientation", hospital: 'Nearest hospital from the site orientation; 911' } }, true);
+    const hz = likelyHazards(x, false).map(h => ({ ...h, risk: 'low' }));
+    const r = await createForm(env, sys(x.crew[0].name, x.crew[0].person_id), { kind: 'flha', booking_id: b.id, form_date: b.start_at.slice(0, 10), hazards: hz, crew: x.crew.map((m: any) => ({ person_id: m.person_id, name: m.name, signature: sampleSig(m.name), signed_at: localToUtc(b.start_at, t.company.timezone) })), data: { task: x.title ?? '', ppe: ['Safety glasses', 'Steel-toe boots', 'Gloves', 'Hi-vis'], checks: Object.fromEntries(GEN_CHECKS.map(q => [q, 'yes'])), muster: "The customer's muster point from the site orientation", hospital: 'Nearest hospital from the site orientation; 911' } }, true);
     const at = localToUtc(b.start_at, t.company.timezone);
     await db.prepare(`UPDATE safety_forms SET created_at=?, updated_at=?, status=? WHERE id=?`).bind(at, at, i % 3 ? 'reviewed' : 'submitted', r.id).run();
   }
@@ -538,28 +493,25 @@ export async function seedSampleSafety(t: Tenant, env: Env) {
   const site = cust ? await db.prepare(`SELECT id, CASE WHEN lsd<>'' THEN lsd ELSE name END lsd FROM sites WHERE customer_id=? LIMIT 1`).bind(cust.id).first<any>() : null;
   for (let k = 0; k < 3; k++) {
     const d = addDays(today, -[2, 9, 16][k]);
-    const r = await createForm(env, sys('Dispatch', null), { kind: 'tailgate', form_date: d, crew: people.slice(0, 6).map(p => ({ person_id: p.id, name: p.name, signature: sampleSig(p.name), signed_at: d + 'T13:05:00Z' })), data: { topic: L.topics[k * 3], notes: (oil ? null : ['Walk around before you back up, and use a spotter at every dock and scale deck.', 'Frostbite signs and warm-up schedule below −20 °C. Check each other.', 'Read the SDS before you use any cleaner on a customer’s equipment. Gloves and glasses on.'])?.[k] ?? ['Bump test every monitor before leaving the yard. Clip it on the collar, not the belt.', 'Frostbite signs and warm-up schedule below −20 °C. Check each other.', 'Hose restraints on every connection. Two whip-check failures this year across the industry in our area.'][k], questions: k === 1 ? 'Asked for more hand warmers in the trucks; ordered.' : '' }, share_customer: false }, true);
+    const r = await createForm(env, sys('Office', null), { kind: 'tailgate', form_date: d, crew: people.slice(0, 6).map(p => ({ person_id: p.id, name: p.name, signature: sampleSig(p.name), signed_at: d + 'T13:05:00Z' })), data: { topic: L.topics[k * 3], notes: ['Walk around before you back up, and use a spotter at every dock and scale deck.', 'Frostbite signs and warm-up schedule below −20 °C. Check each other.', 'Read the SDS before you use any cleaner on a customer’s equipment. Gloves and glasses on.'][k], questions: k === 1 ? 'Asked for more hand warmers in the trucks; ordered.' : '' }, share_customer: false }, true);
     await db.prepare(`UPDATE safety_forms SET created_at=?, updated_at=?, status='reviewed' WHERE id=?`).bind(d + 'T13:00:00Z', d + 'T13:00:00Z', r.id).run();
   }
-  const nm = !oil ? [
+  const nm = [
     { d: -1, who: people[3], what: 'A loader backed toward the test weights while we were setting them on the scale deck. Spotter waved him off.', could: 'Could have hit the spotter or tipped a weight.', fix: 'Ask every site for a cone line and a radio call before loaders cross the scale.', loc: site?.lsd ?? 'Customer site', open: true },
     { d: -6, who: people[1], what: 'Strap on the weight cart let go on the van ramp. The cart rolled back but the wheel chock held it.', could: 'Cart could have run over the technician’s foot.', fix: 'Replace worn ratchet straps; add a strap check to the pre-trip.', loc: 'Shop', open: false },
-  ] : [
-    { d: -1, who: people[3], what: 'Pickup came around the blind corner on the lease road doing about 60 while we were backing in. Spotter waved him down.', could: 'Could have hit the spotter or the truck.', fix: 'Ask the operator for a speed sign and a radio call at the corner.', loc: site?.lsd ?? 'Lease road', open: true },
-    { d: -6, who: people[1], what: 'Hose fitting on the vac truck let go when pressure came up. Whip check held it.', could: 'Hose could have struck the operator.', fix: 'Replace worn cam-lock gaskets; add fitting check to the pre-trip.', loc: 'Yard', open: false },
   ];
   for (const n of nm) {
     const d = addDays(today, n.d);
     const r = await createForm(env, sys(n.who?.name ?? 'Crew', n.who?.id ?? null), { kind: 'near_miss', form_date: d, happened_at: d + 'T10:40', location: n.loc, data: { what: n.what, could: n.could, immediate: 'Stopped work and talked it through with the crew.', fix: n.fix } }, true);
     await db.prepare(`UPDATE safety_forms SET created_at=?, updated_at=?, status=?, job_id=NULL WHERE id=?`).bind(d + 'T17:00:00Z', d + 'T17:00:00Z', n.open ? 'open' : 'closed', r.id).run();
-    if (!n.open) await db.prepare('INSERT INTO safety_actions (id,form_id,what,owner,due_date,done_at,done_by,sample,created_at) VALUES (?,?,?,?,?,?,?,1,?)').bind(nid('sa'), r.id, oil ? 'Replace cam-lock gaskets on all vac trucks' : 'Replace ratchet straps in every van', 'Shop', addDays(today, -3), addDays(today, -4) + 'T20:00:00Z', 'Shop', d + 'T18:00:00Z').run();
+    if (!n.open) await db.prepare('INSERT INTO safety_actions (id,form_id,what,owner,due_date,done_at,done_by,sample,created_at) VALUES (?,?,?,?,?,?,?,1,?)').bind(nid('sa'), r.id, 'Replace ratchet straps in every van', 'Shop', addDays(today, -3), addDays(today, -4) + 'T20:00:00Z', 'Shop', d + 'T18:00:00Z').run();
   }
   const d = addDays(today, -12);
-  const inc = await createForm(env, sys(people[2]?.name ?? 'Crew', people[2]?.id ?? null), { kind: 'incident', severity: 'first_aid', form_date: d, happened_at: d + 'T14:15', location: site?.lsd ?? (oil ? 'Wellsite' : 'Customer site'), data: !oil ? { what: 'Apprentice cut the back of a hand on a sharp edge of the load cell cover while closing it.', people: people[4]?.name ?? '', injury: 'Small cut, back of left hand', treatment: 'Cleaned and bandaged on site from the first aid kit. Back to work.', operator_told: 'yes', immediate: 'Taped the cover edge; reminded the crew to wear cut-resistant gloves at covers.', root_cause: 'Not wearing cut-resistant gloves; burr on the cover edge.' } : { what: 'Swamper cut the back of a hand on a sharp edge of the tank hatch while closing it.', people: people[4]?.name ?? '', injury: 'Small cut, back of left hand', treatment: 'Cleaned and bandaged on site from the first aid kit. Back to work.', operator_told: 'yes', immediate: 'Taped the hatch edge; reminded crew to wear cut-resistant gloves at hatches.', root_cause: 'Not wearing cut-resistant gloves; burr on the hatch lip.' } }, true);
+  const inc = await createForm(env, sys(people[2]?.name ?? 'Crew', people[2]?.id ?? null), { kind: 'incident', severity: 'first_aid', form_date: d, happened_at: d + 'T14:15', location: site?.lsd ?? 'Customer site', data: { what: 'Apprentice cut the back of a hand on a sharp edge of the load cell cover while closing it.', people: people[4]?.name ?? '', injury: 'Small cut, back of left hand', treatment: 'Cleaned and bandaged on site from the first aid kit. Back to work.', operator_told: 'yes', immediate: 'Taped the cover edge; reminded the crew to wear cut-resistant gloves at covers.', root_cause: 'Not wearing cut-resistant gloves; burr on the cover edge.' } }, true);
   await db.prepare(`UPDATE safety_forms SET created_at=?, updated_at=?, status='investigating', customer_id=?, site_id=?, share_customer=1 WHERE id=?`).bind(d + 'T21:00:00Z', d + 'T21:00:00Z', cust?.id ?? null, site?.id ?? null, inc.id).run();
   await db.batch([
-    db.prepare('INSERT INTO safety_actions (id,form_id,what,owner,due_date,done_at,done_by,sample,created_at) VALUES (?,?,?,?,?,?,?,1,?)').bind(nid('sa'), inc.id, oil ? 'Cut-resistant gloves in every truck' : 'Cut-resistant gloves in every van', 'Office', addDays(today, -5), addDays(today, -6) + 'T18:00:00Z', 'Office', d + 'T22:00:00Z'),
-    db.prepare('INSERT INTO safety_actions (id,form_id,what,owner,due_date,done_at,done_by,sample,created_at) VALUES (?,?,?,?,?,?,?,1,?)').bind(nid('sa'), inc.id, oil ? 'Ask the operator to grind the burr off the tank hatch' : 'Ask the customer to grind the burr off the load cell cover', 'Dispatch', addDays(today, -1), '', '', d + 'T22:00:00Z'),
+    db.prepare('INSERT INTO safety_actions (id,form_id,what,owner,due_date,done_at,done_by,sample,created_at) VALUES (?,?,?,?,?,?,?,1,?)').bind(nid('sa'), inc.id, 'Cut-resistant gloves in every van', 'Office', addDays(today, -5), addDays(today, -6) + 'T18:00:00Z', 'Office', d + 'T22:00:00Z'),
+    db.prepare('INSERT INTO safety_actions (id,form_id,what,owner,due_date,done_at,done_by,sample,created_at) VALUES (?,?,?,?,?,?,?,1,?)').bind(nid('sa'), inc.id, 'Ask the customer to grind the burr off the load cell cover', 'Dispatch', addDays(today, -1), '', '', d + 'T22:00:00Z'),
   ]);
 }
 export async function clearSampleSafety(db: D1Database) {

@@ -1,9 +1,9 @@
-// Customers: operators with their sites (linked to Petrinex facilities), contacts, jobs and one timeline.
+// Customers with their sites, contacts, jobs and one timeline.
 import { EditedMark } from '../history';
 import { useEffect, useState } from 'react';
 import { api, fmtInt } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, typeLabel, JOB_STATUS, ow, oil } from '../ops';
+import { useMeta, can, typeLabel, JOB_STATUS, oil } from '../ops';
 import { Timeline, KV, SampleTag } from '../entity';
 import { Conversation } from '../conversation';
 import { JobForm } from './Jobs';
@@ -11,7 +11,7 @@ import { Comments } from './Team';
 import { AccountCards, HEALTH } from './Accounts';
 import { Directions, placeTo } from '../place';
 
-const MSA: Record<string, { label: string; tone: string }> = { signed: { label: 'MSA signed', tone: 'green' }, pending: { label: 'MSA pending', tone: 'amber' }, none: { label: 'No MSA', tone: '' } };
+const MSA: Record<string, { label: string; tone: string }> = { signed: { label: 'service agreement signed', tone: 'green' }, pending: { label: 'service agreement pending', tone: 'amber' }, none: { label: 'No service agreement', tone: '' } };
 
 export default function Customers() {
   const { meta } = useMeta();
@@ -42,7 +42,7 @@ export default function Customers() {
       <div className="sheet scroll-x">
         {!d ? <Skeleton rows={8} /> : rows.length === 0 ? <div className="empty">No customers yet.</div> : (
           <table className="log cards">
-            <thead><tr><th>Customer</th><th>MSA</th>{Object.keys(health).length > 0 && <th>Health</th>}<th className="n">Sites</th><th className="n">Open jobs</th><th className="n">All jobs</th><th>Last job</th></tr></thead>
+            <thead><tr><th>Customer</th><th>service agreement</th>{Object.keys(health).length > 0 && <th>Health</th>}<th className="n">Sites</th><th className="n">Open jobs</th><th className="n">All jobs</th><th>Last job</th></tr></thead>
             <tbody>{rows.map((c: any) => (
               <tr key={c.id} className="click" onClick={() => go(`/customers/${c.id}`)}>
                 <td><NameLink to={`/customers/${c.id}`}><b>{c.name}</b></NameLink>{c.operator_key && <div className="tiny mute">{c.operator_key}</div>}</td>
@@ -113,12 +113,12 @@ export function CustomerPage({ id }: { id: string }) {
           <div className="sheet">
             <div className="sheet-h"><h2>Sites</h2><span className="tiny mute">{d.sites.length}</span></div>
             <table className="log"><tbody>{d.sites.map((s: any) => (
-              <tr key={s.id}><td><Link className="small" to={placeTo('site', s.id)}><b>{s.name}</b></Link><div className="tiny mono mute">{s.lsd}{s.facility_id ? ` · ${s.facility_id}` : ''}</div></td><td className="n">{s.lat != null && <Directions small lat={s.lat} lon={s.lon} />}{can(meta, 'admin') && <button className="btn ghost sm" style={{ marginLeft: 6 }} aria-label={`Remove site ${s.name}`} onClick={async () => { if (!confirm(`Remove the site ${s.name}? A site a job, ticket or quote uses stays.`)) return; try { await api(`/api/ops/sites/${s.id}`, { method: 'DELETE' }); toast(`${s.name} removed.`); load(); } catch (e: any) { toastErr(e.message); } }}>Remove</button>}</td></tr>))}</tbody></table>
+              <tr key={s.id}><td><Link className="small" to={placeTo('site', s.id)}><b>{s.name}</b></Link><div className="tiny mono mute">{s.lsd}{s.facility_id ? ` · ${s.facility_id}` : ''}</div></td><td className="n">{s.lat != null && <Directions small lat={s.lat} lon={s.lon} />}{can(meta, 'admin') && <button className="btn ghost sm" style={{ marginLeft: 6 }} aria-label={`Remove site ${s.name}`} onClick={async () => { if (!confirm(`Remove the site ${s.name}? A site a job, work order or quote uses stays.`)) return; try { await api(`/api/ops/sites/${s.id}`, { method: 'DELETE' }); toast(`${s.name} removed.`); load(); } catch (e: any) { toastErr(e.message); } }}>Remove</button>}</td></tr>))}</tbody></table>
             {write && <div className="sheet-b row wrap" style={{ gap: 6, borderTop: '1px solid var(--rule-2)' }}>
               {oil() && <input className="input" style={{ flex: 1, minWidth: 140 }} placeholder="Petrinex facility ID" value={site.facility_id} onChange={e => setSite({ ...site, facility_id: e.target.value })} />}
-              <input className="input" style={{ flex: 1, minWidth: 120 }} placeholder={ow('or name + LSD', 'or name + address')} value={site.name} onChange={e => setSite({ ...site, name: e.target.value })} />
+              <input className="input" style={{ flex: 1, minWidth: 120 }} placeholder="or name + address" value={site.name} onChange={e => setSite({ ...site, name: e.target.value })} />
               <button className="btn sm" onClick={addSite} disabled={!site.facility_id && !site.name}>Add site</button>
-              {oil() && <div className="tiny mute" style={{ width: '100%' }}>A facility ID (e.g. ABBT0012345) fills in the name, LSD and GPS from Petrinex.</div>}
+              {oil() && <div className="tiny mute" style={{ width: '100%' }}>A facility ID (e.g. ABBT0012345) fills in the name, address and GPS from Petrinex.</div>}
             </div>}
           </div>
           <AccountCards customerId={c.id} contacts={d.contacts} sites={d.sites} onChange={load} />

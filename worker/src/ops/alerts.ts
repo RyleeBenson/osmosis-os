@@ -1,4 +1,4 @@
-// Alerts and timed messages (Rylee, 2026-12-16): "text me at 6 with today's jobs", "tell me when a truck goes down",
+// Alerts and timed messages (Rylee, 2026-12-16): "text me at 6 with today's jobs", "tell me when a van goes down",
 // "if someone hasn't started their day half an hour after their job, text them". Set up by asking or on the Alerts screen.
 // - The AI only fills in the form. A person presses to turn one on, and the server checks it again then.
 // - Staff only: nothing here reaches a customer. Anyone can alert themselves; desk roles can alert other people.
@@ -31,7 +31,7 @@ const fail = (msg: string, status = 400) => Object.assign(new Error(msg), { stat
 const MIN = 60_000, HOUR = 60 * MIN;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/, DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const ROLE_WORDS: Record<string, string> = { owner: 'the owners', dispatcher: 'dispatch', office: 'the office', sales: 'sales', manager: 'the managers', supervisor: 'the supervisors', field: 'the field crew' };
+const ROLE_WORDS: Record<string, string> = { owner: 'the owners', dispatcher: 'whoever runs the schedule', office: 'the office', sales: 'sales', manager: 'the managers', supervisor: 'the supervisors', field: 'the people out on jobs' };
 /** Texts cost money and one line serves everyone, so alerts stop texting at these counts in a day. The app copy still arrives. */
 const TEXT_MAX = 1400;   // the phone company takes 1,600 in one message, with the company's name in front
 export const TEXT_CAPS = { person: 12, company: 40, all: 120 };
@@ -59,9 +59,9 @@ const unitMoved = (to: (s: string) => boolean, word: (s: string) => string) => a
 const dueAt = ({ a, here }: Scan) => { const m = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5)), past = m(here.slice(11)) - m(a.at_time || '07:00'); return past >= 0 && past <= 120; };
 
 export const EVENTS: Record<string, Ev> = {
-  unit_down: { label: 'A truck goes down', when: 'when a truck or other unit goes down', perm: 'ops.read', ref: 'unit', find: unitMoved(s => s in DOWN, s => DOWN[s]) },
-  unit_back: { label: 'A truck is back in service', when: 'when a truck or other unit is back in service', perm: 'ops.read', ref: 'unit', find: unitMoved(s => s === 'active', () => 'back in service') },
-  job_on_site: { label: 'Crew gets to a job', when: 'when the crew gets to site', perm: 'ops.read', ref: 'job', find: jobMoved(/^ on site\b/, 'crew on site') },
+  unit_down: { label: 'Something goes out of service', when: 'when a vehicle or piece of equipment goes out of service', perm: 'ops.read', ref: 'unit', find: unitMoved(s => s in DOWN, s => DOWN[s]) },
+  unit_back: { label: 'Something is back in service', when: 'when a vehicle or piece of equipment is back in service', perm: 'ops.read', ref: 'unit', find: unitMoved(s => s === 'active', () => 'back in service') },
+  job_on_site: { label: 'People get to a job', when: 'when the people booked get to site', perm: 'ops.read', ref: 'job', find: jobMoved(/^ on site\b/, 'people on site') },
   job_done: { label: 'A job is done', when: 'when a job is done', perm: 'ops.read', ref: 'job', find: jobMoved(/^ (done|complete)\b/, 'done') },
   work_request: { label: 'A customer asks for work', when: 'when a customer asks for work in their portal', perm: 'jobs.write', find: async ({ t, since }) => (await all(t.db.prepare(
     `SELECT e.id, e.title, e.body, l.entity_id job_id FROM events e JOIN event_links l ON l.event_id=e.id AND l.entity='job' WHERE e.sample=0 AND e.at > ? AND e.title LIKE '% requested by the customer%' ORDER BY e.id LIMIT 100`).bind(since)))
@@ -69,7 +69,7 @@ export const EVENTS: Record<string, Ev> = {
   missed_call: { label: 'A call is missed', when: 'when nobody picks up a call', perm: 'sms', find: async ({ env, t, since }) => (await all(env.DB.prepare(
     `SELECT id, phone, summary, status FROM calls WHERE company_id=? AND direction='in' AND status IN ('missed','voicemail') AND created_at > ? AND provider_call_id NOT LIKE 'sample:%' ORDER BY created_at LIMIT 100`).bind(t.company.id, since)))
     .map(x => ({ key: x.id, title: `Missed call from ${x.phone}`, body: String(x.summary ?? '').slice(0, 240) || (x.status === 'voicemail' ? 'They left a message.' : 'No message.'), url: '/calls' })) },
-  ticket_signed: { label: 'A field ticket is signed', when: 'when a customer signs a field ticket', perm: 'tickets.approve', find: async ({ t, since }) => (await all(t.db.prepare(
+  ticket_signed: { label: 'Finished work is signed', when: 'when a customer signs for finished work', perm: 'tickets.approve', find: async ({ t, since }) => (await all(t.db.prepare(
     `SELECT k.id, k.number, k.signed_name, c.name customer FROM field_tickets k JOIN customers c ON c.id=k.customer_id WHERE k.signed_at > ? AND k.sample=0 ORDER BY k.signed_at LIMIT 100`).bind(since)))
     .map(x => ({ key: x.id, title: `${x.number} signed by ${x.signed_name || 'the customer'}`, body: `${x.customer}. Ready to approve.`, url: `/tickets/${x.id}` })) },
   quote_opened: { label: 'A customer opens a quote', when: 'when a customer opens a quote for the first time', perm: 'quotes', find: async ({ t, since }) => (await all(t.db.prepare(
@@ -109,7 +109,7 @@ export const EVENTS: Record<string, Ev> = {
       by.set(r.person_id, [...(by.get(r.person_id) ?? []), r]);
     }
     return [...by].map(([id, l]) => ({ key: `${id}:${today}`, title: `${l[0].name} has ${l.length === 1 ? 'a timesheet' : `${l.length} timesheets`} to send in`, body: `For ${l.map(x => x.work_date).join(', ')}.`, url: '/timesheets', person: id })); } },
-  renewals_due: { label: 'Cards and certificates are running out', when: 'when a licence, ticket, CVIP, registration or a date on your lists is about to run out, with the reminder ready to send', perm: 'renewals', at: '07:00', find: async x => {
+  renewals_due: { label: 'Cards and certificates are running out', when: 'when a licence, certificate, inspection, registration or a date on your lists is about to run out, with the reminder ready to send', perm: 'renewals', at: '07:00', find: async x => {
     if (!dueAt(x)) return [];
     const n = await renewalsDue(x.t, x.today); if (!n.length) return [];
     // Told again only when something joins the list, not every morning about the same cards.
@@ -150,16 +150,16 @@ const dayWords = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('e
 function whenWords(a: any, refName = '') {
   if (a.kind === 'time') return a.cadence === 'once' ? `${dayWords(a.once_on)} at ${clock12(a.at_time)}` : `${a.cadence === 'daily' ? 'Every day' : a.cadence === 'weekdays' ? 'Weekdays' : `Every ${DOW[a.dow]}`} at ${clock12(a.at_time)}`;
   const e = EVENTS[a.event]; if (!e) return '';
-  const w = refName ? e.when.replace(/a truck or other unit|a job/, refName).replace('gets to site', `gets to ${refName}`) : e.when;
+  const w = refName ? e.when.replace(/a vehicle or piece of equipment|a job/, refName).replace('get to site', `get to ${refName}`) : e.when;
   const extra = a.event === 'not_started' ? `, ${a.minutes} minutes after their start time` : a.event === 'still_on' ? ` (${a.minutes / 60} hours)` : EVENTS[a.event].at ? `, checked at ${clock12(a.at_time)}` : '';
   return w[0].toUpperCase() + w.slice(1) + extra;
 }
 const whoWords = (a: any, ms: Member[], me: string) => {
   const l = ids(a).map(r => r.startsWith('r:') ? ROLE_WORDS[r.slice(2)] ?? r.slice(2) : r === `u:${me}` ? 'you' : ms.find(m => `u:${m.id}` === r)?.name ?? 'someone who left');
-  if (a.about) l.unshift('the crew member it’s about');
+  if (a.about) l.unshift('the person it’s about');
   return l.join(', ');
 };
-const ROLE_SAID: [RegExp, string][] = [[/^(the )?owners?$/i, 'owner'], [/^(the )?(dispatch(ers?)?)$/i, 'dispatcher'], [/^(the )?office( staff)?$/i, 'office'], [/^(the )?sales( team| staff)?$/i, 'sales'], [/^(the )?managers?$/i, 'manager'], [/^(the )?supervisors?$/i, 'supervisor'], [/^(the )?((field )?crews?|field|drivers|operators|guys|hands)$/i, 'field']];
+const ROLE_SAID: [RegExp, string][] = [[/^(the )?owners?$/i, 'owner'], [/^(the )?(dispatch(ers?)?|schedulers?)$/i, 'dispatcher'], [/^(the )?office( staff)?$/i, 'office'], [/^(the )?sales( team| staff)?$/i, 'sales'], [/^(the )?managers?$/i, 'manager'], [/^(the )?supervisors?$/i, 'supervisor'], [/^(the )?((field )?crews?|field|field staff|drivers|operators|technicians|techs|guys|hands)$/i, 'field']];
 
 /** Turns what was asked (by Ask or the form) into an alert that can be saved, or says in plain words what is missing. */
 async function shape(c: Context<Ctx>, t: Tenant, b: any) {
@@ -174,14 +174,14 @@ async function shape(c: Context<Ctx>, t: Tenant, b: any) {
     if (e.at) { a.at_time = str(b.at_time, 5) || e.at; if (!TIME.test(a.at_time)) throw fail('Give the time as HH:MM.'); }
     const said = str(b.only, 60);
     if (said) {
-      if (!e.ref) throw fail(`"${e.label}" watches the whole company, not one job or truck.`);
+      if (!e.ref) throw fail(`"${e.label}" watches the whole company, not one job or vehicle.`);
       const r = e.ref === 'job' ? await all(t.db.prepare(`SELECT id, number name FROM jobs WHERE id=? OR LOWER(number)=LOWER(?) LIMIT 2`).bind(said, said)) : await all(t.db.prepare(`SELECT id, unit_no name FROM units WHERE id=? OR LOWER(unit_no)=LOWER(?) LIMIT 2`).bind(said, said));
       if (r.length !== 1) throw fail(`There is no ${e.ref === 'job' ? 'job' : 'unit'} "${said}". Use its number, like ${e.ref === 'job' ? 'J-24202' : 'V-104'}.`);
-      // Crew hear about their own jobs only, so an alert on someone else's would never arrive: say so now.
+      // Staff hear about their own jobs only, so an alert on someone else's would never arrive: say so now.
       if (e.ref === 'job' && isCrew(t.role) && !(await onJob(t, t.personId, r[0].id))) throw fail('You can only be told about jobs you are booked on.', 403);
       a.ref_kind = e.ref; a.ref_id = r[0].id; refName = r[0].name;
     }
-    if (b.about) { if (!e.person) throw fail('That isn’t about one crew member, so pick who to tell.'); a.about = 1; }
+    if (b.about) { if (!e.person) throw fail('That isn’t about one person, so pick who to tell.'); a.about = 1; }
   } else {
     if (!TIME.test(str(b.at_time, 5))) throw fail('What time should it go out? Give a time like 06:00.');
     a.at_time = str(b.at_time, 5); a.cadence = b.cadence || (b.once_on ? 'once' : '');
@@ -194,7 +194,7 @@ async function shape(c: Context<Ctx>, t: Tenant, b: any) {
     if (a.by_text && a.message.length > TEXT_MAX) throw fail(`A text message holds about ${TEXT_MAX.toLocaleString('en-CA')} characters and this is ${a.message.length.toLocaleString('en-CA')}. Shorten it, or send it as an app notification.`);
     if (!a.message && !a.question) throw fail(`What should it say? Give the words, or a question for ${PRODUCT} to answer each time.`);
   }
-  // Who gets it. Yourself unless you say otherwise; other people need a role that runs the crew.
+  // Who gets it. Yourself unless you say otherwise; other people need a role that runs other people's work.
   const to = (Array.isArray(b.to) ? b.to : b.to ? [b.to] : []).map((x: unknown) => str(x, 80)).filter(Boolean), r = new Set<string>();
   for (const x of to) {
     if (/^(me|myself|you)$/i.test(x) || x === `u:${user.id}`) { r.add(`u:${user.id}`); continue; }
@@ -205,7 +205,7 @@ async function shape(c: Context<Ctx>, t: Tenant, b: any) {
     r.add(`u:${near[0].id}`);
   }
   if (!r.size && !a.about) r.add(`u:${user.id}`);
-  if ((a.about || [...r].some(x => x !== `u:${user.id}`)) && !perms.includes('alerts.others')) throw fail('You can set alerts for yourself. Dispatch, the office or a manager can set them for other people.', 403);
+  if ((a.about || [...r].some(x => x !== `u:${user.id}`)) && !perms.includes('alerts.others')) throw fail('You can set alerts for yourself. The office or a manager can set them for other people.', 403);
   a.recipients = JSON.stringify([...r]);
   if (a.kind === 'event' && !perms.includes(EVENTS[a.event].perm)) throw fail('Your role can’t see that, so it can’t be an alert.', 403);
   const people = toWho(a, ms), notes: string[] = [];
@@ -369,17 +369,17 @@ alerts.patch('/:id', async c => {
 alerts.delete('/:id', async c => { const { t, a } = await own(c); await keepVersion(t.db, 'alerts', a.id, 'remove', t.actor); await t.db.prepare('DELETE FROM alerts WHERE id=?').bind(a.id).run(); return c.json({ ok: true }); });
 
 /** The demo company's own examples, so a visitor sees what one looks like. They are never sent to anyone. */
-export async function ensureSampleAlerts(db: D1Database, companyId: string, svc = false) {
+export async function ensureSampleAlerts(db: D1Database, companyId: string) {
   const now = nowIso(), ago = (h: number) => new Date(Date.now() - h * HOUR).toISOString();
   const A: [string, string, Record<string, string | number>][] = [
-    ['alert-sample-1', 'What jobs are on today, and which still need a crew?', { kind: 'time', cadence: 'weekdays', at_time: '06:00', question: 'What jobs are on today, and which still need a crew?', by_text: 1 }],
-    ['alert-sample-2', 'A truck goes down', { kind: 'event', event: 'unit_down', by_text: 1 }],
+    ['alert-sample-1', 'What jobs are on today, and which still need people?', { kind: 'time', cadence: 'weekdays', at_time: '06:00', question: 'What jobs are on today, and which still need people?', by_text: 1 }],
+    ['alert-sample-2', 'Something goes out of service', { kind: 'event', event: 'unit_down', by_text: 1 }],
     ['alert-sample-3', 'A call is missed', { kind: 'event', event: 'missed_call' }],
   ];
   for (const [id, title, v] of A) { const k = Object.keys(v); await db.prepare(`INSERT INTO alerts (id,company_id,user_id,title,${k.join(',')},recipients,sample,created_at,updated_at) VALUES (?,?,'sample',?,${k.map(() => '?').join(',')},'[]',1,?,?) ON CONFLICT DO NOTHING`).bind(id, companyId, title, ...k.map(x => v[x]), now, now).run(); }
   const u = await db.prepare(`SELECT id, unit_no, status, status_note FROM units WHERE status IN ('in_shop','out_of_service','pending') ORDER BY unit_no LIMIT 1`).first<any>();
   await db.prepare(`DELETE FROM alert_runs WHERE sample=1`).run();
-  const R: [string, string, string, string, string, number][] = [['alert-sample-3', 'Missed call from +17805550142', svc ? 'Kestrel Ready-Mix needs their truck scale checked; it reads about 200 kg heavy. First thing tomorrow.' : 'Kestrel Point Oil needs a vac truck to clean out a flooded well cellar, first thing tomorrow.', '/calls', '', 11]];
+  const R: [string, string, string, string, string, number][] = [['alert-sample-3', 'Missed call from +16135550142', 'Kestrel Ready-Mix needs their truck scale checked; it reads about 200 kg heavy. First thing tomorrow.', '/calls', '', 11]];
   if (u) R.push(['alert-sample-2', `${u.unit_no} ${DOWN[u.status]}`, String(u.status_note ?? '').slice(0, 200), `/fleet/${u.id}`, 'sent', 20]);
   for (const [a, title, body, url, texted, h] of R) await db.prepare(`INSERT INTO alert_runs (id,alert_id,user_id,item,title,body,url,texted,sample,created_at) VALUES (?,?,'sample','sample',?,?,?,?,1,?) ON CONFLICT DO NOTHING`).bind(`al-${a}`, a, title, body, url, texted, ago(h)).run();
 }

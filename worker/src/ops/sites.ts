@@ -3,10 +3,9 @@
 // contacts, recent jobs), and site-visit routes: add it to your day, see who else has it planned, get the best order.
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
-import { need, type Tenant } from './tenant';
+import { need } from './tenant';
 import { planRoute } from '../maps';
 import { localToday } from './sample';
-import { seedSampleSiteNotes } from './space';
 
 type Ctx = { Bindings: Env; Variables: any };
 export const sites = new Hono<Ctx>();
@@ -37,7 +36,6 @@ sites.get('/', async c => {
 /** One facility's whole page. */
 sites.get('/facility/:id', async c => {
   const t = need(c, 'sites'); const u = c.get('user') as User;
-  if (((await t.db.prepare('SELECT COUNT(*) n FROM comments WHERE sample=1').first<{ n: number }>())?.n ?? 0) > 0) await seedSampleSiteNotes(t).catch(() => 0);
   const f = await c.env.DB.prepare('SELECT * FROM facilities WHERE id=?').bind(c.req.param('id')).first<any>();
   if (!f) return c.json({ error: 'No facility with that id.' }, 404);
   const here = { lat: f.lat, lon: f.lon };
@@ -107,7 +105,7 @@ sites.delete('/route/:id', async c => {
   return c.json({ ok: true });
 });
 
-/** Best order for my day (Azure Maps, truck routing), starting and ending at a yard. Saves the order. */
+/** Best order for my day (Azure Maps, truck routing), starting and ending at a location. Saves the order. */
 sites.post('/route/optimize', async c => {
   const t = need(c, 'sites'); const u = c.get('user') as User;
   const b = await c.req.json<{ day?: string; yard?: string }>();
@@ -121,24 +119,3 @@ sites.post('/route/optimize', async c => {
   return c.json({ order: plan.order, totalKm: Math.round(plan.totalKm), totalMinutes: Math.round(plan.totalMinutes), from: origin.label, geometry: plan.geometry });
 });
 
-/** Demo: other salespeople already have a few facilities planned (today, tomorrow and the day after), so the Board map's
- *  sales routes and "who else has it" show something. The nightly roll keeps them on the same relative days. */
-export async function seedSampleRoutes(t: Tenant, env: Env) {
-  // Our customers' sites sit on real Petrinex coordinates: link each to the facility it's on, so a facility page shows
-  // "we work here", the customer's contacts and our jobs.
-  const unlinked = (await t.db.prepare(`SELECT id, lat, lon FROM sites WHERE (facility_id IS NULL OR facility_id='') AND lat IS NOT NULL`).all<any>()).results;
-  for (const s of unlinked) {
-    const f = await env.DB.prepare(`SELECT id, lat, lon FROM facilities WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 20`).bind(s.lat - 0.004, s.lat + 0.004, s.lon - 0.006, s.lon + 0.006).all<any>().then(r => r.results);
-    const best = f.map((x: any) => ({ id: x.id, d: km(s, x) })).sort((a: any, b: any) => a.d - b.d)[0];
-    if (best && best.d <= 0.4) await t.db.prepare('UPDATE sites SET facility_id=? WHERE id=?').bind(best.id, s.id).run();
-  }
-  if (((await t.db.prepare('SELECT COUNT(*) n FROM route_stops WHERE sample=1').first<{ n: number }>())?.n ?? 0) > 0) return;
-  const yard = await t.db.prepare('SELECT lat, lon FROM yards ORDER BY name LIMIT 1').first<any>(); if (!yard) return;
-  const fac = (await env.DB.prepare(`SELECT id, name, operator, lsd, lat, lon FROM facilities WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? AND UPPER(status) LIKE 'ACTIVE%' LIMIT 12`).bind(yard.lat - 0.25, yard.lat + 0.25, yard.lon - 0.4, yard.lon + 0.4).all<any>()).results;
-  const today = localToday(t.company.timezone);
-  const day = (n: number) => new Date(Date.parse(today + 'T12:00:00Z') + n * 86400_000).toISOString().slice(0, 10);
-  const who = [['sample-sales-1', 'Sam Whitford'], ['sample-sales-2', 'Jordan Pelletier']];
-  const now = new Date().toISOString();
-  await t.db.batch(fac.slice(0, 8).map((f, i) => t.db.prepare('INSERT INTO route_stops (id,user_id,owner_name,day,seq,facility_id,name,operator,lsd,lat,lon,note,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?)')
-    .bind(`rs-sample-${i}`, who[i % 2][0], who[i % 2][1], day(i < 3 ? 0 : i < 6 ? 1 : 2), i, f.id, f.name, f.operator, f.lsd, f.lat, f.lon, i % 3 === 0 ? 'Drop off the winter rate sheet' : '', now)));
-}

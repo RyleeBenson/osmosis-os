@@ -1,6 +1,6 @@
-// When a job's crew gets there (2026-12-16), in one place for the customer's page, the job page, views and Ask. It comes from
-// the crew's own taps: "on my way" starts a trip with an expected time, "running late" moves it, "on site" ends it. With no
-// trip yet it is the booked time, and it says so. It never shows where a truck or a person is.
+// When a job's staff gets there (2026-12-16), in one place for the customer's page, the job page, views and Ask. It comes from
+// the team's own taps: "on my way" starts a trip with an expected time, "running late" moves it, "on site" ends it. With no
+// trip yet it is the booked time, and it says so. It never shows where a vehicle or a person is.
 import { localToUtc, utcToLocal } from './safety';
 import { localToday } from './sample';
 

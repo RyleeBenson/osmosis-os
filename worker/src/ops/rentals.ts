@@ -4,7 +4,7 @@
 // equipment (assets) or a stock item (items), with prices per day, week, month or a one-time fee, and a sale price.
 // Customers ask on the company's booking page (/book/<slug>, later <slug>.book.serviceroad.ca). Every booking comes in
 // as a REQUEST; a person at the company confirms it before anything is promised or charged. A confirmed rental of a
-// fleet unit holds the unit on the board as a booking of kind 'rental', so the board's own checks (down trucks, CVIP,
+// fleet unit holds the unit on the board as a booking of kind 'rental', so the board's own checks (down vehicles, inspection,
 // service, other bookings) apply to it. Down units (pending, repair_on_site, in_shop, out_of_service) are never
 // available. No payment is taken yet: the provider is Rylee's decision.
 import { isOilfield } from './words';
@@ -22,7 +22,6 @@ import { ipOf, isGuest } from '../guest';
 import { hasRoom } from '../limits';
 import { maskPhone } from './calls';
 import { typed, words } from '../asktext';
-import { sampleKind } from './sample-service';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 const nowIso = () => new Date().toISOString();
@@ -138,7 +137,7 @@ export async function availability(db: D1Database, s: CompanySettings, it: any, 
     const u = await db.prepare('SELECT id, unit_no, status, status_note FROM units WHERE id=?').bind(it.unit_id).first<any>();
     if (!u || u.status === 'retired') return { ok: false, free: 0, reasons: ['The unit is retired or gone.'], public: 'Not offered' };
     if (DOWN_STATUS.includes(u.status)) return { ok: false, free: 0, reasons: [`${u.unit_no} is ${STATUS_WORDS[u.status] ?? u.status.replace(/_/g, ' ')}${u.status_note ? `: ${u.status_note}` : ''}.`], public: 'Not available right now' };
-    // The board's own checks: other bookings, CVIP, registration, service.
+    // The board's own checks: other bookings, inspection, registration, service.
     const w = unitWindow(s, start, end);
     const conflicts = await checkBooking(db, s, { booking_id: skip.bookingId, unit_id: u.id, kind: 'rental', ...w });
     const blocks = conflicts.filter(x => x.level === 'block');
@@ -150,8 +149,8 @@ export async function availability(db: D1Database, s: CompanySettings, it: any, 
     const a = await db.prepare('SELECT name, status, notes FROM assets WHERE id=?').bind(it.asset_id).first<any>();
     if (!a || a.status === 'retired') return { ok: false, free: 0, reasons: ['The equipment is retired or gone.'], public: 'Not offered' };
     if (a.status === 'problem') return { ok: false, free: 0, reasons: [`${a.name} is tagged with a problem${a.notes ? `: ${a.notes}` : ''}.`], public: 'Not available right now' };
-    // Out with a crew on a job (not on rent): not free today; later dates are up to the yard.
-    if (a.status === 'out' && !String(a.notes ?? '').startsWith('On rent') && skip.today && start <= skip.today) return { ok: false, free: 0, reasons: [`${a.name} is out with a crew today.`], public: 'Not available today' };
+    // Out with a team on a job (not on rent): not free today; later dates are up to the location.
+    if (a.status === 'out' && !String(a.notes ?? '').startsWith('On rent') && skip.today && start <= skip.today) return { ok: false, free: 0, reasons: [`${a.name} is out with a team today.`], public: 'Not available today' };
   }
   // One that is out holds the days it was promised for; once it is late, every day until it is back (nobody knows which).
   const held = (await db.prepare(
@@ -248,7 +247,7 @@ async function createRequest(db: D1Database, s: CompanySettings, today: string, 
   }
   const handoff = b.handoff === 'delivery' ? 'delivery' : 'pickup';
   const place = words(b.place);
-  if (handoff === 'delivery' && !place) throw fail(400, 'Say where to deliver it (site, LSD or address).');
+  if (handoff === 'delivery' && !place) throw fail(400, 'Say where to deliver it (site, address).');
   const est = estimate(it, kind, qty, start, end);
   const id = nid('rn'), number = await nextNumber(db), at = nowIso();
   await db.prepare(`INSERT INTO rentals (id,number,rental_item_id,kind,qty,customer_id,contact_name,contact_company,contact_phone,contact_email,start_date,end_date,handoff,place,message,estimate,price_note,status,source,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
@@ -312,7 +311,7 @@ rentals.get('/dates', async c => {
   return c.json({ from, to, today, rentals: rows, items });
 });
 
-/** Out, due back and overdue: what the crew and the yard need to know, without prices or contacts. */
+/** Out, due back and overdue: what the team and the location need to know, without prices or contacts. */
 rentals.get('/due', async c => {
   const t = need(c, 'rentals');
   const today = localToday(t.company.timezone);
@@ -353,7 +352,7 @@ rentals.post('/items', async c => {
   if (b.unit_id) {
     const u = await t.db.prepare(`SELECT u.*, ut.label FROM units u LEFT JOIN unit_types ut ON ut.code=u.type WHERE u.id=?`).bind(str(b.unit_id, 60)).first<any>();
     if (!u) throw fail(404, 'No such unit.');
-    kind = 'unit'; unit_id = u.id; name ||= unitLabel(u); category ||= /tank/i.test(u.type) ? 'Tanks' : /trailer|light/i.test(u.type) ? 'Trailers' : 'Trucks';
+    kind = 'unit'; unit_id = u.id; name ||= unitLabel(u); category ||= /tank/i.test(u.type) ? 'Tanks' : /trailer|light/i.test(u.type) ? 'Trailers' : 'Vehicles';
   } else if (b.asset_id) {
     const a = await t.db.prepare('SELECT * FROM assets WHERE id=?').bind(str(b.asset_id, 60)).first<any>();
     if (!a) throw fail(404, 'No such equipment.');
@@ -471,7 +470,7 @@ rentals.post('/:id/out', async c => {
   return c.json({ ok: true });
 });
 
-/** Back in the yard. An early return frees the unit on the board from now on. */
+/** Back in the location. An early return frees the unit on the board from now on. */
 rentals.post('/:id/return', async c => {
   const t = need(c, 'rentals.confirm');
   const { r, it } = await loadRental(t, c.req.param('id'));
@@ -587,7 +586,7 @@ bookLink.post('/:slug', async c => {
   return c.json({ ok: true, number: r.number, estimate: r.estimate, available: a.ok, company: co.name });
 });
 
-// ---------------- sample data (the made-up Northbound company, or a company trying sample data) ----------------
+// ---------------- sample data (the made-up demo company, or a company trying sample data) ----------------
 export async function seedSampleRentals(t: Tenant, env: Env) {
   const db = t.db;
   if (await db.prepare('SELECT 1 AS ok FROM rental_items WHERE sample=1 LIMIT 1').first<any>()) return { skipped: true };
@@ -606,43 +605,22 @@ export async function seedSampleRentals(t: Tenant, env: Env) {
   };
   const unitBy = (re: RegExp, n = 0) => units.filter(u => re.test(u.type)).sort((a, b) => a.unit_no.localeCompare(b.unit_no, 'en', { numeric: true }))[n];
   const lab = unitLabel;
-  const svc = sampleKind(t.settings) === 'service';
   const asset = (re: RegExp) => assets.find(a => re.test(a.name));
   const item = (sku: string) => items.find(i => i.sku === sku);
-  if (svc) {
-    const tw = unitBy(/trailer/), pu = units.find(u => /pickup/.test(u.type) && u.status === 'active');
-    if (tw) add('tw', { kind: 'unit', unit_id: tw.id, name: lab(tw), category: 'Test weights', description: 'Trailer with 10 x 500 kg certified test weights. Delivered and set by our scale crew, or towed by you with a class 5 licence.', day: 380, week: 1700, once: 250 });
-    if (pu) add('pu', { kind: 'unit', unit_id: pu.id, name: lab(pu), category: 'Vehicles', description: '1/2 ton pickup with a canopy, first aid kit and fire extinguisher.', day: 140, week: 700, month: 2400 });
-    const rw = asset(/RW-07/), pc = asset(/PC-3/), mm = asset(/MM-12/), rt = asset(/RT-4/), lc = asset(/LC-2/);
-    if (rw) add('rw', { kind: 'equipment', asset_id: rw.id, name: rw.name, category: 'Instruments', description: 'Class F1 weight set in a fitted case, with its certificate.', day: 60, week: 260 });
-    if (pc) add('pc', { kind: 'equipment', asset_id: pc.id, name: pc.name, category: 'Instruments', description: 'Handheld pressure calibrator, 0 to 300 psi, calibrated before it goes out.', day: 75, week: 320 });
-    if (mm) add('mm', { kind: 'equipment', asset_id: mm.id, name: mm.name, category: 'Instruments', description: 'True RMS multimeter with leads and clamp.', day: 30, week: 120 });
-    if (rt) add('rt', { kind: 'equipment', asset_id: rt.id, name: rt.name, category: 'Instruments', description: 'Reference thermometer with a PT100 probe, certificate included.', day: 45, week: 190 });
-    if (lc) add('lc', { kind: 'equipment', asset_id: lc.id, name: lc.name, category: 'Instruments', description: '4-20 mA loop calibrator for transmitters and controllers.', day: 50, week: 210 });
-    add('bal', { kind: 'equipment', name: 'Analytical balance, 220 g x 0.1 mg', category: 'Instruments', description: 'Lab balance on loan while yours is in for repair. Delivered, levelled and checked. Two on the shelf.', qty: 2, day: 40, week: 180, month: 520 });
-    const gauge = item('GAUGE-100'), lbl = item('LBL-CAL'), buf = item('PH-BUF');
-    if (gauge) add('gauge', { kind: 'item', item_id: gauge.id, name: gauge.name, category: 'Supplies', description: 'Stainless 4 inch gauge, glycerin filled, sold each with a calibration certificate.', rent: false, sell: true, qty: 1, sale: 89 });
-    if (buf) add('buf', { kind: 'item', item_id: buf.id, name: buf.name, category: 'Supplies', description: 'Certified buffer set, 500 mL each.', rent: false, sell: true, qty: 1, sale: 79 });
-    if (lbl) add('lbl', { kind: 'item', item_id: lbl.id, name: lbl.name, category: 'Supplies', description: 'Calibrated-by labels with due date, roll of 500.', rent: false, sell: true, qty: 1, sale: 59 });
-  } else {
-  const tk1 = unitBy(/tank/), tk2 = unitBy(/tank/, 1), lt = unitBy(/light/), pu = units.find(u => /pickup/.test(u.type) && u.status === 'active'), puDown = units.find(u => /pickup/.test(u.type) && DOWN_STATUS.includes(u.status));
-  if (tk1) add('tk1', { kind: 'unit', unit_id: tk1.id, name: lab(tk1), category: 'Tanks', description: '400 bbl frac tank, cleaned and inspected before every rental. Delivery and pickup by our tractor.', day: 95, week: 560, month: 1900, once: 350 });
-  if (tk2) add('tk2', { kind: 'unit', unit_id: tk2.id, name: lab(tk2), category: 'Tanks', description: '400 bbl frac tank, cleaned and inspected before every rental. Delivery and pickup by our tractor.', day: 95, week: 560, month: 1900, once: 350 });
-  if (lt) add('lt', { kind: 'unit', unit_id: lt.id, name: lab(lt), category: 'Trailers', description: 'Diesel light tower, 4 × 1000 W, runs about 60 hours on a tank.', day: 140, week: 650, month: 2100 });
-  if (pu) add('pu', { kind: 'unit', unit_id: pu.id, name: lab(pu), category: 'Trucks', description: '3/4 ton crew cab pickup, field ready: first aid kit, fire extinguisher, spill kit, flags.', day: 180, week: 900, month: 3200 });
-  if (puDown) add('pud', { kind: 'unit', unit_id: puDown.id, name: lab(puDown), category: 'Trucks', description: '3/4 ton crew cab pickup, field ready.', day: 180, week: 900, month: 3200 });
-  const lt9 = asset(/LT-09/), st2 = asset(/ST-02/), gm14 = asset(/GM-14/), gm15 = asset(/GM-15/), tp2 = asset(/TP-2/);
-  if (lt9) add('lt9', { kind: 'equipment', asset_id: lt9.id, name: lt9.name, category: 'Trailers', description: 'Towable light tower. Pickup from the yard or delivered.', day: 120, week: 560 });
-  if (st2) add('st2', { kind: 'equipment', asset_id: st2.id, name: st2.name, category: 'Trailers', description: 'Steam trailer for thawing lines and wellheads. Fuel extra at cost.', day: 450, week: 2400, once: 150 });
-  if (gm14) add('gm14', { kind: 'equipment', asset_id: gm14.id, name: gm14.name, category: 'Tools', description: '4-head gas monitor (H2S, LEL, O2, CO), bump tested and calibrated before it goes out.', day: 45, week: 200 });
-  if (gm15) add('gm15', { kind: 'equipment', asset_id: gm15.id, name: gm15.name, category: 'Tools', description: '4-head gas monitor (H2S, LEL, O2, CO), bump tested and calibrated before it goes out.', day: 45, week: 200 });
-  if (tp2) add('tp2', { kind: 'equipment', asset_id: tp2.id, name: tp2.name, category: 'Tools', description: '3 inch trash pump with suction and discharge hose.', day: 85, week: 380 });
-  add('heat', { kind: 'equipment', name: 'Indirect-fired heater, 500k BTU', category: 'Tools', description: 'Diesel indirect-fired heater with 2 × 25 ft ducts. Two in the fleet.', qty: 2, day: 220, week: 1100, month: 3600 });
-  const boom = item('ABS-BOOM'), pads = item('ABS-PAD'), hose = item('HOS-2SUC');
-  if (boom) add('boom', { kind: 'item', item_id: boom.id, name: boom.name, category: 'Supplies', description: 'Oil-only absorbent boom, 10 ft, sold each.', rent: false, sell: true, qty: 1, sale: 72 });
-  if (pads) add('pads', { kind: 'item', item_id: pads.id, name: pads.name, category: 'Supplies', description: 'Universal absorbent pads, bale of 100.', rent: false, sell: true, qty: 1, sale: 95 });
-  if (hose) add('hose', { kind: 'item', item_id: hose.id, name: hose.name, category: 'Tools', description: '2 inch suction hose with camlocks, 20 ft lengths.', qty: 4, day: 25, week: 110, sell: true, sale: 260 });
-  }
+  const tw = unitBy(/trailer/), pu = units.find(u => /pickup/.test(u.type) && u.status === 'active');
+  if (tw) add('tw', { kind: 'unit', unit_id: tw.id, name: lab(tw), category: 'Test weights', description: 'Trailer with 10 x 500 kg certified test weights. Delivered and set by our scale crew, or towed by you with a class 5 licence.', day: 380, week: 1700, once: 250 });
+  if (pu) add('pu', { kind: 'unit', unit_id: pu.id, name: lab(pu), category: 'Vehicles', description: '1/2 ton pickup with a canopy, first aid kit and fire extinguisher.', day: 140, week: 700, month: 2400 });
+  const rw = asset(/RW-07/), pc = asset(/PC-3/), mm = asset(/MM-12/), rt = asset(/RT-4/), lc = asset(/LC-2/);
+  if (rw) add('rw', { kind: 'equipment', asset_id: rw.id, name: rw.name, category: 'Instruments', description: 'Class F1 weight set in a fitted case, with its certificate.', day: 60, week: 260 });
+  if (pc) add('pc', { kind: 'equipment', asset_id: pc.id, name: pc.name, category: 'Instruments', description: 'Handheld pressure calibrator, 0 to 300 psi, calibrated before it goes out.', day: 75, week: 320 });
+  if (mm) add('mm', { kind: 'equipment', asset_id: mm.id, name: mm.name, category: 'Instruments', description: 'True RMS multimeter with leads and clamp.', day: 30, week: 120 });
+  if (rt) add('rt', { kind: 'equipment', asset_id: rt.id, name: rt.name, category: 'Instruments', description: 'Reference thermometer with a PT100 probe, certificate included.', day: 45, week: 190 });
+  if (lc) add('lc', { kind: 'equipment', asset_id: lc.id, name: lc.name, category: 'Instruments', description: '4-20 mA loop calibrator for transmitters and controllers.', day: 50, week: 210 });
+  add('bal', { kind: 'equipment', name: 'Analytical balance, 220 g x 0.1 mg', category: 'Instruments', description: 'Lab balance on loan while yours is in for repair. Delivered, levelled and checked. Two on the shelf.', qty: 2, day: 40, week: 180, month: 520 });
+  const gauge = item('GAUGE-100'), lbl = item('LBL-CAL'), buf = item('PH-BUF');
+  if (gauge) add('gauge', { kind: 'item', item_id: gauge.id, name: gauge.name, category: 'Supplies', description: 'Stainless 4 inch gauge, glycerin filled, sold each with a calibration certificate.', rent: false, sell: true, qty: 1, sale: 89 });
+  if (buf) add('buf', { kind: 'item', item_id: buf.id, name: buf.name, category: 'Supplies', description: 'Certified buffer set, 500 mL each.', rent: false, sell: true, qty: 1, sale: 79 });
+  if (lbl) add('lbl', { kind: 'item', item_id: lbl.id, name: lbl.name, category: 'Supplies', description: 'Calibrated-by labels with due date, roll of 500.', rent: false, sell: true, qty: 1, sale: 59 });
   await db.batch(st);
   if (!t.settings.booking && t.settings.presentation) {
     const co = await env.DB.prepare('SELECT settings FROM companies WHERE id=?').bind(t.company.id).first<any>();
@@ -669,25 +647,14 @@ export async function seedSampleRentals(t: Tenant, env: Env) {
     const kind = o.kind ?? 'rent', est = estimate(it, kind, o.qty ?? 1, o.start, o.end);
     rows.push({ it, id: nid('rn'), number: `R-${++n}`, kind, qty: o.qty ?? 1, ...o, est, createdAt: new Date(Date.now() - o.created * 3600_000).toISOString() });
   };
-  if (svc) {
-    rent('tw', { start: d(2), end: d(4), status: 'requested', source: 'booking_page', name: 'Morgan Lebeau', company: 'Kettle Valley Feeds', phone: '780-555-0148', email: 'mlebeau@kettlevalley.example', handoff: 'delivery', place: '4410 50 Ave, Lacombe', message: 'Weights for our new truck scale, inspector comes Thursday. Need them there by 10 am if possible.', created: 3 });
-    rent('bal', { qty: 2, start: d(1), end: d(15), status: 'requested', source: 'booking_page', name: 'Jamie Okafor', company: 'Birch Hills Seed Lab', phone: '587-555-0192', handoff: 'pickup', message: 'Two balances while ours are in for repair. We can pick up at 8.', created: 1 });
-    const free = await freeWindow(db, t.settings, ['pu'].map(k => list[k]).filter(Boolean), [1, 2, 3, 5, 8, 12], 6);
-    if (free) rent(free.key, { start: d(free.offset), end: d(free.offset + 6), status: 'confirmed', source: 'office', customer: cust(0), name: '', company: '', phone: '', handoff: 'pickup', created: 26 });
-    rent('pc', { start: d(-4), end: d(0), status: 'out', source: 'booking_page', customer: cust(1), name: 'Riley Desjarlais', company: '', phone: '780-555-0110', handoff: 'pickup', created: 120 });
-    rent('rt', { start: d(-9), end: d(-1), status: 'out', source: 'office', customer: cust(2), name: '', company: '', phone: '', handoff: 'delivery', created: 240 });
-    rent('mm', { qty: 1, start: d(-12), end: d(-8), status: 'returned', source: 'booking_page', customer: cust(3), name: 'Sam Whitford', company: '', phone: '780-555-0177', handoff: 'pickup', created: 300 });
-    rent('gauge', { kind: 'buy', qty: 3, start: d(-2), end: d(-2), status: 'sold', source: 'booking_page', name: 'Avery Thunderchild', company: 'Smoky River Bottling', phone: '780-555-0131', handoff: 'pickup', created: 60 });
-  } else {
-  rent('tk2', { start: d(2), end: d(15), status: 'requested', source: 'booking_page', name: 'Morgan Lebeau', company: 'Kettle Lake Energy', phone: '780-555-0148', email: 'mlebeau@kettlelake.example', handoff: 'delivery', place: '07-22-071-06W6', message: 'Water storage for a flowback. Need it there by 10 am if possible.', created: 3 });
-  rent('heat', { qty: 2, start: d(1), end: d(5), status: 'requested', source: 'booking_page', name: 'Jamie Okafor', company: 'Birch Hills Pipeline', phone: '587-555-0192', handoff: 'pickup', message: 'Two heaters for a tie-in. We can pick up at 7.', created: 1 });
-  const free = await freeWindow(db, t.settings, ['lt', 'tk1', 'pu'].map(k => list[k]).filter(Boolean), [1, 2, 3, 5, 8, 12], 6);
-  if (free) rent(free.key, { start: d(free.offset), end: d(free.offset + 6), status: 'confirmed', source: 'office', customer: cust(0), name: '', company: '', phone: '', handoff: 'delivery', place: 'North battery, 14-09-068-08W6', created: 26 });
-  rent('gm15', { start: d(-4), end: d(0), status: 'out', source: 'booking_page', customer: cust(1), name: 'Riley Desjarlais', company: '', phone: '780-555-0110', handoff: 'pickup', created: 120 });
-  rent('gm14', { start: d(-9), end: d(-1), status: 'out', source: 'office', customer: cust(2), name: '', company: '', phone: '', handoff: 'delivery', place: 'Pad 4, 02-31-070-05W6', created: 240 });
-  rent('hose', { qty: 2, start: d(-12), end: d(-8), status: 'returned', source: 'booking_page', customer: cust(3), name: 'Sam Whitford', company: '', phone: '780-555-0177', handoff: 'pickup', created: 300 });
-  rent('boom', { kind: 'buy', qty: 3, start: d(-2), end: d(-2), status: 'sold', source: 'booking_page', name: 'Avery Thunderchild', company: 'Smoky River Contracting', phone: '780-555-0131', handoff: 'pickup', created: 60 });
-  }
+  rent('tw', { start: d(2), end: d(4), status: 'requested', source: 'booking_page', name: 'Morgan Lebeau', company: 'Kettle Valley Feeds', phone: '905-555-0148', email: 'mlebeau@kettlevalley.example', handoff: 'delivery', place: '4410 50 Ave, Lacombe', message: 'Weights for our new truck scale, inspector comes Thursday. Need them there by 10 am if possible.', created: 3 });
+  rent('bal', { qty: 2, start: d(1), end: d(15), status: 'requested', source: 'booking_page', name: 'Jamie Okafor', company: 'Birch Hills Seed Lab', phone: '613-555-0192', handoff: 'pickup', message: 'Two balances while ours are in for repair. We can pick up at 8.', created: 1 });
+  const free = await freeWindow(db, t.settings, ['pu'].map(k => list[k]).filter(Boolean), [1, 2, 3, 5, 8, 12], 6);
+  if (free) rent(free.key, { start: d(free.offset), end: d(free.offset + 6), status: 'confirmed', source: 'office', customer: cust(0), name: '', company: '', phone: '', handoff: 'pickup', created: 26 });
+  rent('pc', { start: d(-4), end: d(0), status: 'out', source: 'booking_page', customer: cust(1), name: 'Riley Desjarlais', company: '', phone: '905-555-0110', handoff: 'pickup', created: 120 });
+  rent('rt', { start: d(-9), end: d(-1), status: 'out', source: 'office', customer: cust(2), name: '', company: '', phone: '', handoff: 'delivery', created: 240 });
+  rent('mm', { qty: 1, start: d(-12), end: d(-8), status: 'returned', source: 'booking_page', customer: cust(3), name: 'Sam Whitford', company: '', phone: '905-555-0177', handoff: 'pickup', created: 300 });
+  rent('gauge', { kind: 'buy', qty: 3, start: d(-2), end: d(-2), status: 'sold', source: 'booking_page', name: 'Avery Thunderchild', company: 'Smoky River Bottling', phone: '905-555-0131', handoff: 'pickup', created: 60 });
   const ins: D1PreparedStatement[] = [];
   for (const r of rows) {
     let bookingId: string | null = null;
@@ -700,7 +667,7 @@ export async function seedSampleRentals(t: Tenant, env: Env) {
     const confirmed = ['confirmed', 'out', 'returned', 'sold'].includes(r.status);
     ins.push(db.prepare(`INSERT INTO rentals (id,number,rental_item_id,kind,qty,customer_id,contact_name,contact_company,contact_phone,contact_email,start_date,end_date,handoff,place,message,estimate,price_note,status,source,booking_id,confirmed_by,confirmed_at,out_at,out_by,returned_at,returned_by,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`)
       .bind(r.id, r.number, r.it.id, r.kind, r.qty, r.customer?.id ?? null, r.name, r.company, r.phone, r.email ?? '', r.start, r.end, r.handoff ?? 'pickup', r.place ?? '', r.message ?? '', r.est.total, r.est.note, r.status, r.source ?? 'office', bookingId,
-        confirmed ? 'Office' : '', confirmed ? r.createdAt : null, ['out', 'returned', 'sold'].includes(r.status) ? r.start + 'T14:00:00.000Z' : null, ['out', 'returned', 'sold'].includes(r.status) ? 'Yard' : '', r.status === 'returned' ? r.end + 'T22:00:00.000Z' : null, r.status === 'returned' ? 'Yard' : '', r.createdAt, r.createdAt));
+        confirmed ? 'Office' : '', confirmed ? r.createdAt : null, ['out', 'returned', 'sold'].includes(r.status) ? r.start + 'T14:00:00.000Z' : null, ['out', 'returned', 'sold'].includes(r.status) ? 'Shop' : '', r.status === 'returned' ? r.end + 'T22:00:00.000Z' : null, r.status === 'returned' ? 'Shop' : '', r.createdAt, r.createdAt));
     if (r.status === 'out' && r.it.asset_id) ins.push(db.prepare(`UPDATE assets SET status='out', out_at=?, notes=?, holder_person_id=NULL, job_id=NULL, updated_at=? WHERE id=?`).bind(r.start + 'T14:00:00.000Z', `On rent: ${r.number}`, at, r.it.asset_id));
   }
   if (ins.length) await db.batch(ins);

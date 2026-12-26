@@ -1,7 +1,7 @@
 // Quotes. Built from the price book (the customer's own rates win), sent to a customer contact with a private link,
 // accepted with a typed name (signature optional) or declined with a reason, then turned into the job in one click:
-// the job carries the scope, day, hours and trucks, and quoted rates that differ from the price book become that
-// customer's rates, so the field tickets price the way the quote did. A prospect becomes a customer on that click.
+// the job carries the scope, day, hours and vehicles, and quoted rates that differ from the price book become that
+// customer's rates, so the work orders price the way the quote did. A prospect becomes a customer on that click.
 // Options to switch between, signing and what follows it: quotesign.ts (2026-12-16).
 import { dollars } from './deposits';
 import { Hono, type Context } from 'hono';
@@ -9,7 +9,6 @@ import { keepVersion } from './versions';
 import type { Env, User } from '../env';
 import { need, can, DEFAULT_SETTINGS, type Tenant } from './tenant';
 import { localToday } from './sample';
-import { sampleKind } from './sample-service';
 import { logEvent } from './timeline';
 import { priceList } from './tickets';
 import { addDays } from './finance';
@@ -120,7 +119,7 @@ quotes.post('/', async c => {
   const id = nid('qt'); const number = await nextQuoteNumber(db); const now = nowIso();
   await db.prepare(`INSERT INTO quotes (id,number,customer_id,opportunity_id,site_id,contact_id,title,scope,est_date,hours,days,needs,valid_until,status,notes,on_sign,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?)`)
     .bind(id, number, customer, opp, b.site_id || null, b.contact_id || null, str(b.title, 160) || 'Quote', words(b.scope), DAY.test(b.est_date ?? '') ? b.est_date : '', hoursOf(b.hours), daysOf(b.days), JSON.stringify(Array.isArray(b.needs) ? b.needs : []), DAY.test(b.valid_until ?? '') ? b.valid_until : addDays(today, 30), words(b.notes), JSON.stringify(onSign), t.actor, now, now).run();
-  // Start with the main equipment line(s) from the price book when the trucks are known.
+  // Start with the main equipment line(s) from the price book when the vehicles are known.
   let lines = Array.isArray(b.lines) ? b.lines : [];
   if (!lines.length && Array.isArray(b.needs) && b.needs.length) {
     const book = await priceList(db, customer ?? '');
@@ -324,7 +323,7 @@ export async function seedSampleQuotes(t: Tenant) {
   const opp = await db.prepare(`SELECT id, name FROM opportunities WHERE customer_id IS NULL AND stage IN ('prospect','contacted','meeting') ORDER BY value DESC LIMIT 1`).first<any>();
   if (!custs.length) return;
   const pick = (n: string) => custs.find((c: any) => c.name.startsWith(n)) ?? custs[0];
-  const svc = sampleKind(t.settings) === 'service', main = svc ? 'VAN' : 'VAC';
+  const main = 'VAN';
   const site = async (cid: string) => (await db.prepare('SELECT id FROM sites WHERE customer_id=? LIMIT 1').bind(cid).first<any>())?.id ?? null;
   const contact = async (cid: string) => (await db.prepare(`SELECT id, email FROM contacts WHERE customer_id=? AND email<>'' ORDER BY role LIMIT 1`).bind(cid).first<any>());
   const mk = async (cust: any, oppId: string | null, title: string, scope: string, needs: any[], hours: number, lines: [string, number][], status: string, age: number) => {
@@ -336,32 +335,22 @@ export async function seedSampleQuotes(t: Tenant) {
     const made = cleanLines(lines.map(([code, qty]) => { const p = book.find((x: any) => x.code === code); return { price_item_id: p?.id, code, label: p?.label ?? code, kind: p?.kind, uom: p?.uom, qty, rate: code === main && status === 'accepted' ? (p?.rate ?? 0) - 10 : p?.rate ?? 0, book_rate: p?.rate }; })), stamp = (await db.prepare('SELECT updated_at u FROM quotes WHERE id=?').bind(id).first<{ u: string }>())!.u, x = totalsOf(made);
     await db.batch([...lineRows(db, id, made, stamp), db.prepare('UPDATE quotes SET subtotal=?, gst=?, total=? WHERE id=?').bind(x.subtotal, x.gst, x.total, id)]);
   };
-  if (svc) {
-    await mk(pick('Bluestem'), null, 'Truck scale calibration, Camrose and Vegreville', 'Annual calibration of both elevator truck scales with 20,000 kg of test weights. As-found and as-left readings, adjustment if needed, certificate for each scale.', [{ type: 'scaletruck', qty: 1 }], 8, [['SCALETRUCK', 16], ['TECH2', 16], ['KM', 480], ['CERT', 2]], 'sent', 2);
-    await mk(pick('Larkspur'), null, 'Balance and pipette program, both labs', 'Calibrate every analytical balance and pipette at the Edmonton and Calgary labs over three visits, with certificates the same day.', [{ type: 'van', qty: 1 }], 8, [['VAN', 24], ['LABCAL', 60], ['KM', 220], ['CERT', 60]], 'accepted', 4);
-    await mk(pick('Copperline'), null, 'Flow meter verification, brewhouse', 'Verify the four flow meters on the brewhouse and cellar lines against our reference meter.', [{ type: 'van', qty: 1 }], 6, [['VAN', 6], ['KM', 40], ['CERT', 4]], 'draft', 0);
-  } else {
-    await mk(pick('Larch'), null, 'Hydrovac daylighting, 6 pipeline crossings', 'Daylight 6 crossings along the new gathering line, 2 m depth, locates by the customer. Includes disposal of slurry at an approved facility.', [{ type: 'hydrovac', qty: 1 }], 10, [['HYDROVAC', 20], ['KM', 360], ['DISPOSAL', 24], ['H2S', 2]], 'sent', 2);
-    await mk(pick('Bluestem'), null, 'Winter tank cleanout program, 3 batteries', 'Cleanouts at three batteries in January before breakup: vac truck with swamper, 2 days per battery.', [{ type: 'vac', qty: 1 }], 10, [['VAC', 60], ['SWAMPER', 60], ['KM', 540], ['DISPOSAL', 90]], 'accepted', 4);
-    await mk(pick('Wolf'), null, 'Flush-by on 4 wells', 'Flush-by unit and operator, one well per day.', [{ type: 'flushby', qty: 1 }], 9, [['FLUSHBY', 36], ['KM', 400]], 'draft', 0);
-  }
+  await mk(pick('Bluestem'), null, 'Truck scale calibration, Brantford and Woodstock', 'Annual calibration of both elevator truck scales with 20,000 kg of test weights. As-found and as-left readings, adjustment if needed, certificate for each scale.', [{ type: 'scaletruck', qty: 1 }], 8, [['SCALETRUCK', 16], ['TECH2', 16], ['KM', 480], ['CERT', 2]], 'sent', 2);
+  await mk(pick('Larkspur'), null, 'Balance and pipette program, both labs', 'Calibrate every analytical balance and pipette at the Hamilton and Ottawa labs over three visits, with certificates the same day.', [{ type: 'van', qty: 1 }], 8, [['VAN', 24], ['LABCAL', 60], ['KM', 220], ['CERT', 60]], 'accepted', 4);
+  await mk(pick('Copperline'), null, 'Flow meter verification, brewhouse', 'Verify the four flow meters on the brewhouse and cellar lines against our reference meter.', [{ type: 'van', qty: 1 }], 6, [['VAN', 6], ['KM', 40], ['CERT', 4]], 'draft', 0);
   // One with options, so the customer's side of it can be tried.
-  const two = pick(svc ? 'Ridgeview' : 'Larch'), vac = (await priceList(db, two.id)), at = (code: string, qty: number) => { const p = vac.find((x: any) => x.code === code); return { price_item_id: p?.id, code, label: p?.label ?? code, kind: p?.kind, uom: p?.uom, qty, rate: p?.rate ?? 0, book_rate: p?.rate }; };
-  const options = await cleanOptions(db, svc ? [
+  const two = pick('Ridgeview'), prices = await priceList(db, two.id), at = (code: string, qty: number) => { const p = prices.find((x: any) => x.code === code); return { price_item_id: p?.id, code, label: p?.label ?? code, kind: p?.kind, uom: p?.uom, qty, rate: p?.rate ?? 0, book_rate: p?.rate }; };
+  const options = await cleanOptions(db, [
     { name: 'Good', blurb: 'Find the fault and recalibrate. If a load cell has failed you will need another visit.', hours: 6, days: 1, needs: [{ type: 'scaletruck', qty: 1 }], lines: [at('SCALETRUCK', 6), at('KM', 60), at('CERT', 1)] },
     { name: 'Better', blurb: 'Replace the failed load cell, corner-test and recalibrate in one visit.', best: true, hours: 8, days: 1, needs: [{ type: 'scaletruck', qty: 1 }], lines: [at('SCALETRUCK', 8), at('TECH2', 8), at('LOADCELL', 1), at('KM', 60), at('CERT', 1)] },
-    { name: 'Best', blurb: 'Replace all four load cells and recalibrate, so the scale starts fresh.', hours: 12, days: 1, needs: [{ type: 'scaletruck', qty: 1 }], lines: [at('SCALETRUCK', 12), at('TECH2', 12), at('LOADCELL', 4), at('KM', 60), at('CERT', 1)] }] : [
-    { name: 'Good', blurb: 'One hydrovac, one long day. You stake the line and arrange disposal.', hours: 12, days: 1, needs: [{ type: 'hydrovac', qty: 1 }], lines: [at('HYDROVAC', 12), at('KM', 180)] },
-    { name: 'Better', blurb: 'One hydrovac over two days, slurry hauled and disposed of for you.', best: true, hours: 10, days: 2, needs: [{ type: 'hydrovac', qty: 1 }], lines: [at('HYDROVAC', 20), at('KM', 360), at('DISPOSAL', 16)] },
-    { name: 'Best', blurb: 'Two hydrovacs, done in one day, slurry hauled and disposed of for you.', hours: 10, days: 1, needs: [{ type: 'hydrovac', qty: 2 }], lines: [at('HYDROVAC', 20), at('KM', 360), at('DISPOSAL', 16), at('H2S', 2)] }]).catch(() => [] as QuoteOption[]);
+    { name: 'Best', blurb: 'Replace all four load cells and recalibrate, so the scale starts fresh.', hours: 12, days: 1, needs: [{ type: 'scaletruck', qty: 1 }], lines: [at('SCALETRUCK', 12), at('TECH2', 12), at('LOADCELL', 4), at('KM', 60), at('CERT', 1)] }]).catch(() => [] as QuoteOption[]);
   if (options.length && options.every(o => totalsOf(o.lines).total > 0)) {
     const id = 'qt-sopt', now = nowIso(), ct = await contact(two.id), on = standing(options, '')!, x = totalsOf(on.lines);
     await db.prepare(`INSERT INTO quotes (id,number,customer_id,site_id,contact_id,title,scope,est_date,hours,days,needs,options,on_sign,subtotal,gst,total,valid_until,status,approval_token,sent_to,sent_at,sample,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'sent',?,?,?,1,'Sam (sales)',?,?)`)
-      .bind(id, await nextQuoteNumber(db), two.id, await site(two.id), ct?.id ?? null, svc ? 'Scale house truck scale, repair options' : 'Expose and tie in, lease road crossing', svc ? 'The truck scale reads heavy. Pick how far you want us to go; every option ends with a calibration certificate.' : 'Daylight the existing line at the lease road crossing so it can be tied in. Locates are yours; we bring the crew, truck and water.', addDays(today, 9), on.hours, on.days, JSON.stringify(on.needs), JSON.stringify(options), JSON.stringify({ job: true, hold: true, deposit_pct: 25 }), x.subtotal, x.gst, x.total, addDays(today, 28), `${t.company.id}~${crypto.randomUUID().replace(/-/g, '')}`, ct?.email ?? '', now, now, now).run();
+      .bind(id, await nextQuoteNumber(db), two.id, await site(two.id), ct?.id ?? null, 'Scale house truck scale, repair options', 'The truck scale reads heavy. Pick how far you want us to go; every option ends with a calibration certificate.', addDays(today, 9), on.hours, on.days, JSON.stringify(on.needs), JSON.stringify(options), JSON.stringify({ job: true, hold: true, deposit_pct: 25 }), x.subtotal, x.gst, x.total, addDays(today, 28), `${t.company.id}~${crypto.randomUUID().replace(/-/g, '')}`, ct?.email ?? '', now, now, now).run();
     await db.batch(lineRows(db, id, on.lines, now));
   }
-  if (opp) await (svc ? mk(null, opp.id, `Calibration program for ${opp.name}`, 'Yearly calibration of their scales and gauges, two visits a year.', [{ type: 'van', qty: 1 }], 8, [['VAN', 16], ['KM', 240], ['CERT', 12]], 'sent', 6)
-    : mk(null, opp.id, `Pressure testing for ${opp.name}`, 'Pressure test new flowlines ahead of tie-in.', [{ type: 'pressure', qty: 1 }], 8, [['PRESSURE', 16], ['KM', 240]], 'sent', 6));
+  if (opp) await (mk(null, opp.id, `Calibration program for ${opp.name}`, 'Yearly calibration of their scales and gauges, two visits a year.', [{ type: 'van', qty: 1 }], 8, [['VAN', 16], ['KM', 240], ['CERT', 12]], 'sent', 6));
 }
 export async function clearSampleQuotes(db: D1Database) {
   await db.batch([db.prepare('DELETE FROM quote_lines WHERE quote_id IN (SELECT id FROM quotes WHERE sample=1)'), db.prepare('DELETE FROM quote_views WHERE quote_id IN (SELECT id FROM quotes WHERE sample=1)'), db.prepare('DELETE FROM quotes WHERE sample=1')]);

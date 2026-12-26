@@ -1,7 +1,7 @@
-// Everything with a date it runs out on, in one list (2026-12-16): licences, safety tickets, CVIPs, registrations,
+// Everything with a date it runs out on, in one list (2026-12-16): licences, certificates, inspections, registrations,
 // services, saved documents and the expiry dates on the company's own lists (a hauler's insurance, a gauge's next
 // calibration). Expired ones always come first: three separate answers each missed something because each looked in one
-// place, or only at the next 30 days. Everyone but crews and customers; own lists and documents keep their own rules.
+// place, or only at the next 30 days. Everyone but teams and customers; own lists and documents keep their own rules.
 import { Hono } from 'hono';
 import type { Env } from '../env';
 import { need, isCrew, can } from './tenant';
@@ -22,7 +22,7 @@ const entry = (today: string, x: Omit<Expiry, 'days_left' | 'due' | 'note' | 'fi
   return { note: '', field: '', person_id: '', unit_id: '', set: true, ...x, date, days_left: daysUntilDate(today, date), due: dueOf(date, today) };
 };
 
-/** People's licences and safety tickets, and units' CVIPs, registrations and services. */
+/** People's licences and certificates, and units' inspections, registrations and services. */
 export async function coreExpiries(db: D1Database, today: string): Promise<Expiry[]> {
   const all = (q: string) => db.prepare(q).all<any>().then(r => r.results);
   const [people, certs, units] = await Promise.all([
@@ -32,10 +32,10 @@ export async function coreExpiries(db: D1Database, today: string): Promise<Expir
   ]);
   const out: (Expiry | null)[] = [];
   for (const p of people) out.push(entry(today, { id: `lic-${p.id}`, kind: 'Licence', name: p.name, what: `Driver's licence${p.licence_class ? `, Class ${p.licence_class}${Number(p.air_brake) ? ' with air brake' : ''}` : ''}`, date: p.licence_expiry, link: `/people/${p.id}`, ref: p.id, person_id: p.id }));
-  for (const x of certs) out.push(entry(today, { id: `cert-${x.id}`, kind: 'Safety ticket', name: x.person, what: x.name, date: x.expires, link: `/people/${x.person_id}`, ref: x.id, person_id: x.person_id }));
+  for (const x of certs) out.push(entry(today, { id: `cert-${x.id}`, kind: 'Safety certificate', name: x.person, what: x.name, date: x.expires, link: `/people/${x.person_id}`, ref: x.id, person_id: x.person_id }));
   for (const u of units) {
     const at = { name: u.unit_no, link: `/fleet/${u.id}`, ref: u.id, unit_id: u.id };
-    out.push(entry(today, { ...at, id: `cvip-${u.id}`, kind: 'CVIP', what: 'CVIP inspection', date: u.cvip_expiry }));
+    out.push(entry(today, { ...at, id: `cvip-${u.id}`, kind: 'Inspection', what: 'inspection', date: u.cvip_expiry }));
     out.push(entry(today, { ...at, id: `reg-${u.id}`, kind: 'Registration', what: 'Registration', date: u.reg_expiry }));
     out.push(entry(today, { ...at, id: `svc-${u.id}`, kind: 'Service', what: 'Service', date: u.service_due_date, note: serviceState(u, today).blocked ?? '', set: false }));
   }

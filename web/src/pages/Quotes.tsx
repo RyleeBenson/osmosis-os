@@ -45,10 +45,10 @@ export function NewQuote({ customerId, opportunityId, onDone }: { customerId?: s
       {!customerId && !opportunityId && <select className="input" style={{ flex: '1 1 200px' }} value={who} onChange={e => setWho(e.target.value)}><option value="">Customer or prospect…</option><optgroup label="Customers">{custs.map(c => <option key={c.id} value={`c:${c.id}`}>{c.name}</option>)}</optgroup>{opps.length > 0 && <optgroup label="Prospects">{opps.map(o => <option key={o.id} value={`o:${o.id}`}>{o.name}</option>)}</optgroup>}</select>}
       <input className="input" style={{ flex: '2 1 220px' }} placeholder="What's the work? e.g. Spring cleanup, 3 sites" value={title} onChange={e => setTitle(e.target.value)} />
       <select className="input" style={{ flex: '0 1 150px' }} value={type} onChange={e => setType(e.target.value)}>{(meta?.types ?? []).filter((t: any) => t.powered).map((t: any) => <option key={t.code} value={t.code}>{t.label}</option>)}</select>
-      <input className="input mono" style={{ width: 64 }} type="number" min={1} value={qty} onChange={e => setQty(Number(e.target.value))} aria-label="Trucks" />
+      <input className="input mono" style={{ width: 64 }} type="number" min={1} value={qty} onChange={e => setQty(Number(e.target.value))} aria-label="How many" />
       <input className="input mono" style={{ width: 72 }} type="number" min={1} value={hours} onChange={e => setHours(Number(e.target.value))} aria-label="Hours" />
       <button className="btn primary" onClick={save} disabled={busy || !who || !title}>{busy ? 'Starting…' : 'Start quote'}</button>
-      <div className="tiny mute" style={{ width: '100%' }}>Trucks × hours start the first line at the customer's rate; add mileage, disposal and the rest next.</div>
+      {type && <div className="tiny mute" style={{ width: '100%' }}>This starts the first line at your price for it. Add everything else next.</div>}
     </div></div>
   );
 }
@@ -83,7 +83,7 @@ function WhenSigned({ q, admin, onSave: save }: { q: any; admin: boolean; onSave
   const row = (k: string, on: boolean, label: string, why: string, set: (c: boolean) => void, extra?: any) => <div className="qo-agree"><input id={`on-${k}`} type="checkbox" checked={on} disabled={!can1(k)} onChange={e => set(e.target.checked)} /><span><label htmlFor={`on-${k}`}><b>{label}</b></label>{extra}<span className="tiny mute" style={{ display: 'block' }}>{can1(k) ? why : "Your role can't turn this on."}</span></span></div>;
   return <div className="sheet"><div className="sheet-h"><h2>When it's signed</h2></div><div className="sheet-b stack" style={{ gap: 10 }}>
     {row('job', v.job, 'Make the job', 'Rates on the quote become this customer’s rates.', c => onSave({ ...v, job: c, hold: c && v.hold }))}
-    {row('hold', v.hold, 'Hold free units', q.est_date ? 'Held for the quoted days, no crew. Dispatch confirms.' : 'Needs a start day on the quote.', c => onSave({ ...v, hold: c, job: v.job || c }))}
+    {row('hold', v.hold, 'Hold free units', q.est_date ? 'Held for the quoted days, no staff. The office confirms.' : 'Needs a start day on the quote.', c => onSave({ ...v, hold: c, job: v.job || c }))}
     {row('deposit_pct', !!v.deposit_pct, 'Draft a deposit invoice', 'A draft you read and send. It comes off the final invoice.', c => onSave({ ...v, deposit_pct: c ? pct : 0 }), <> <input className="input sm mono" style={{ width: 58, display: 'inline-block' }} type="number" min={1} max={100} value={pct} aria-label="Deposit percent" disabled={!can1('deposit_pct')} onChange={e => setPct(Number(e.target.value))} onBlur={() => { const n = Math.min(100, Math.max(1, Math.round(pct) || 25)); setPct(n); if (v.deposit_pct && n !== v.deposit_pct) onSave({ ...v, deposit_pct: n }); }} /> %</>)}
     {admin && !same && <button className="qo-link" style={{ alignSelf: 'start' }} onClick={async () => { try { await api('/api/ops/settings', { method: 'PATCH', json: { quoteSign: v } }); toast('New quotes start with these.'); onSave(null); } catch (e: any) { toastErr(e.message); } }}>Start every new quote this way</button>}
   </div></div>;
@@ -204,7 +204,7 @@ export function QuotePage({ id }: { id: string }) {
               <span className="sp" />{dirty && <><button className="btn ghost sm" onClick={() => { unsaved.current = false; load(); }}>Undo</button><button className="btn sm" onClick={() => act('save')} disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save changes'}</button></>}
             </div>}
             <div className="sign-sum" style={{ margin: '0 16px 16px' }}><div><span>Subtotal</span><span /><b>{$(sub)}</b></div><div><span>GST 5%</span><span /><b>{$(total - sub)}</b></div><div className="grand"><span>Total</span><span /><b>{$(total)}</b></div></div>
-            {cost && <div className="sheet-b small" style={{ borderTop: '1px solid var(--rule-2)' }}>{dirty ? <span className="mute">Save to work out the cost again.</span> : cost.missing.length ? <span className="mute">To see the cost and margin here, add {cost.missing.join(' and ')}.</span> : <><b>About {$0(cost.left)} left, {cost.pct}%</b> <span className="mute">after crew {$0(cost.labour)} and units {$0(cost.equipment)}. Fuel, materials and disposal are not counted. Only the owner and office see this.</span></>}</div>}
+            {cost && <div className="sheet-b small" style={{ borderTop: '1px solid var(--rule-2)' }}>{dirty ? <span className="mute">Save to work out the cost again.</span> : cost.missing.length ? <span className="mute">To see the cost and margin here, add {cost.missing.join(' and ')}.</span> : <><b>About {$0(cost.left)} left, {cost.pct}%</b> <span className="mute">after staff {$0(cost.labour)} and units {$0(cost.equipment)}. Fuel, materials and disposal are not counted. Only the owner and office see this.</span></>}</div>}
           </div>
         </div>
         <div className="stack" style={{ gap: 14, minWidth: 0 }}>

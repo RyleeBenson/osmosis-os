@@ -1,93 +1,20 @@
-// SAMPLE DATA. A realistic Alberta vac/hydrovac fleet, crew and week of work so the board can be shown
-// before a company sends its real lists. Every row is flagged sample=1 and can be removed in one go.
-// Customers are real operators with real Petrinex facilities as sites; the jobs, contacts and people are invented.
+// SAMPLE DATA. Vehicles, people, customers and a week of work, so every screen has something to show before a company
+// adds its own. Every row is flagged sample=1 and can be removed in one go. The company is made up (sample-service.ts).
 import { addDays, qualify, serviceState, type Cert, type Person, type UnitType } from './rules';
 import { logEvents, type EventIn } from './timeline';
-import { SVC_CUSTOMERS, SVC_DAY_RATE, SVC_MAINT, SVC_OFF, SVC_PEOPLE, SVC_TICKET_LIFE, SVC_TYPES, SVC_STARTERS, SVC_UNITS, SVC_URGENT, SVC_WORK, SVC_YARDS, svcYardOf, type SampleKind } from './sample-service';
+import { ENERGY_TYPES } from '../energy/starters';
+import { SVC_CUSTOMERS, SVC_DAY_RATE, SVC_MAINT, SVC_OFF, SVC_PEOPLE, SVC_TICKET_LIFE, SVC_TYPES, SVC_STARTERS, SVC_UNITS, SVC_URGENT, SVC_WORK, SVC_YARDS, svcYardOf } from './sample-service';
 
 export const localToday = (tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 function rng(seed: number) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-
-const YARDS = [
-  { id: 'dv', name: 'Drayton Valley yard', address: 'Industrial Park, Drayton Valley, AB', lat: 53.2227, lon: -114.9772 },
-  { id: 'wc', name: 'Whitecourt yard', address: 'Hwy 43 service road, Whitecourt, AB', lat: 54.1430, lon: -115.6850 },
-  { id: 'nk', name: 'Nisku yard', address: 'Nisku Industrial Park, Leduc County, AB', lat: 53.3370, lon: -113.5270 },
-];
-
-export const UNIT_TYPES: (UnitType & { sort: number })[] = [
-  { code: 'vac', label: 'Vac truck', licence_class: 3, air_brake: 1, tickets: '["H2S Alive","Standard First Aid","TDG","WHMIS"]', crew_size: 1, powered: 1, sort: 10 },
-  { code: 'hydrovac', label: 'Hydrovac', licence_class: 3, air_brake: 1, tickets: '["H2S Alive","Standard First Aid","Ground Disturbance 201","WHMIS"]', crew_size: 2, powered: 1, sort: 20 },
-  { code: 'pressure', label: 'Pressure truck', licence_class: 3, air_brake: 1, tickets: '["H2S Alive","Standard First Aid","TDG"]', crew_size: 1, powered: 1, sort: 30 },
-  { code: 'flushby', label: 'Flush-by unit', licence_class: 3, air_brake: 1, tickets: '["H2S Alive","Standard First Aid","WHMIS"]', crew_size: 2, powered: 1, sort: 40 },
-  { code: 'picker', label: 'Picker truck', licence_class: 1, air_brake: 1, tickets: '["H2S Alive","Standard First Aid","Rigging & Signalling"]', crew_size: 2, powered: 1, sort: 50 },
-  { code: 'tractor', label: 'Tractor', licence_class: 1, air_brake: 1, tickets: '["H2S Alive","Standard First Aid","TDG"]', crew_size: 1, powered: 1, sort: 60 },
-  { code: 'pickup', label: 'Pickup', licence_class: 5, air_brake: 0, tickets: '[]', crew_size: 1, powered: 1, sort: 80 },
-  { code: 'tank', label: 'Tank (400 bbl)', licence_class: 5, air_brake: 0, tickets: '[]', crew_size: 0, powered: 0, sort: 90 },
-  { code: 'lighttower', label: 'Light tower', licence_class: 5, air_brake: 0, tickets: '[]', crew_size: 0, powered: 0, sort: 95 },
-];
-
-// unit_no, type, yard, make, model, year, capacity
-const UNITS: [string, string, string, string, string, number, string][] = [
-  ['V-101', 'vac', 'dv', 'Kenworth', 'T880', 2022, '16 m³'], ['V-102', 'vac', 'dv', 'Kenworth', 'T880', 2021, '16 m³'],
-  ['V-103', 'vac', 'dv', 'Western Star', '49X', 2023, '18 m³'], ['V-104', 'vac', 'dv', 'Peterbilt', '567', 2019, '14 m³'],
-  ['HV-201', 'hydrovac', 'dv', 'Kenworth', 'T880 · Tornado F4', 2023, '12 m³ debris'], ['HV-202', 'hydrovac', 'dv', 'Kenworth', 'T880 · Tornado F4', 2020, '12 m³ debris'],
-  ['P-301', 'pressure', 'dv', 'Freightliner', 'M2 106', 2021, '70 MPa triplex'], ['FB-401', 'flushby', 'dv', 'Western Star', '4700', 2018, '10 m³'],
-  ['PK-501', 'picker', 'dv', 'Peterbilt', '567 · Manitex 40124', 2020, '36 t'], ['T-601', 'tractor', 'dv', 'Kenworth', 'W990', 2022, 'Tri-axle'],
-  ['PU-901', 'pickup', 'dv', 'Ford', 'F-350', 2024, ''], ['PU-902', 'pickup', 'dv', 'Ram', '3500', 2023, ''],
-  ['TK-801', 'tank', 'dv', 'Bandit', '400 bbl', 2016, '400 bbl'], ['LT-851', 'lighttower', 'dv', 'Magnum', 'MLT6S', 2021, ''],
-  ['V-105', 'vac', 'wc', 'Kenworth', 'T880', 2022, '16 m³'], ['V-106', 'vac', 'wc', 'Mack', 'Granite', 2020, '14 m³'],
-  ['HV-203', 'hydrovac', 'wc', 'Peterbilt', '567 · Vactor HXX', 2022, '10 m³ debris'], ['P-302', 'pressure', 'wc', 'Freightliner', 'M2 106', 2019, '70 MPa triplex'],
-  ['T-602', 'tractor', 'wc', 'Peterbilt', '389', 2021, 'Tandem'], ['PU-903', 'pickup', 'wc', 'Ford', 'F-250', 2022, ''],
-  ['V-107', 'vac', 'nk', 'Western Star', '49X', 2024, '18 m³'], ['HV-204', 'hydrovac', 'nk', 'Kenworth', 'T880 · Tornado F4', 2024, '12 m³ debris'],
-  ['PK-502', 'picker', 'nk', 'Kenworth', 'T880 · National 1300H', 2021, '30 t'], ['PU-904', 'pickup', 'nk', 'Chevrolet', 'Silverado 3500', 2023, ''],
-  ['TK-802', 'tank', 'nk', 'Bandit', '400 bbl', 2017, '400 bbl'],
-];
-
-// name, position, yard, class, air brake, extra tickets
-const PEOPLE: [string, string, string, number, number, string[]][] = [
-  ['Dale Kowalchuk', 'Vac operator', 'dv', 1, 1, ['TDG', 'WHMIS']], ['Brent Lefebvre', 'Vac operator', 'dv', 3, 1, ['TDG', 'WHMIS']],
-  ['Kyle Sawchuk', 'Vac operator', 'dv', 3, 1, ['TDG', 'WHMIS']], ['Travis Nguyen', 'Hydrovac operator', 'dv', 3, 1, ['Ground Disturbance 201', 'WHMIS', 'TDG']],
-  ['Jordan McAllister', 'Hydrovac operator', 'dv', 1, 1, ['Ground Disturbance 201', 'WHMIS', 'TDG']], ['Cody Hryniuk', 'Swamper', 'dv', 5, 0, ['Ground Disturbance 201', 'WHMIS']],
-  ['Ashley Fournier', 'Swamper', 'dv', 5, 0, ['Ground Disturbance 201', 'WHMIS', 'TDG']], ['Ryan Olsen', 'Pressure truck operator', 'dv', 3, 1, ['TDG', 'WHMIS']],
-  ['Mike Bouchard', 'Flush-by operator', 'dv', 3, 1, ['WHMIS', 'TDG']], ['Darren Pelletier', 'Picker operator', 'dv', 1, 1, ['Rigging & Signalling', 'TDG']],
-  ['Shane Wiebe', 'Truck driver', 'dv', 1, 1, ['TDG', 'WHMIS']], ['Colton Bergstrom', 'Field supervisor', 'dv', 5, 0, ['Ground Disturbance 201', 'TDG', 'WHMIS', 'Rigging & Signalling']],
-  ['Tyler Moen', 'Vac operator', 'wc', 3, 1, ['TDG', 'WHMIS']], ['Garrett Chalifoux', 'Vac operator', 'wc', 1, 1, ['TDG', 'WHMIS']],
-  ['Josh Arcand', 'Hydrovac operator', 'wc', 3, 1, ['Ground Disturbance 201', 'WHMIS']], ['Kayla Roy', 'Swamper', 'wc', 5, 0, ['Ground Disturbance 201', 'WHMIS']],
-  ['Derek Thibault', 'Pressure truck operator', 'wc', 3, 1, ['TDG', 'WHMIS']], ['Wade Lindgren', 'Truck driver', 'wc', 1, 1, ['TDG', 'WHMIS']],
-  ['Nolan Fehr', 'Vac operator', 'nk', 3, 1, ['TDG', 'WHMIS']], ['Evan Kaminski', 'Hydrovac operator', 'nk', 3, 1, ['Ground Disturbance 201', 'WHMIS', 'TDG']],
-  ['Brianna Dumont', 'Swamper', 'nk', 5, 0, ['Ground Disturbance 201', 'WHMIS']], ['Curtis Halvorson', 'Picker operator', 'nk', 1, 1, ['Rigging & Signalling', 'TDG']],
-  ['Logan Petrie', 'Swamper', 'nk', 5, 0, ['WHMIS']],
-];
-
-export const CUSTOMERS: [string, string, string][] = [
-  ['VERMILION ENERGY INC.', 'Vermilion Energy', 'signed'], ['CENOVUS ENERGY INC.', 'Cenovus Energy', 'signed'],
-  ['INPLAY OIL CORP.', 'InPlay Oil', 'signed'], ['BONTERRA ENERGY CORP.', 'Bonterra Energy', 'signed'],
-  ['SATURN OIL & GAS INC.', 'Saturn Oil & Gas', 'pending'], ['WHITECAP RESOURCES INC.', 'Whitecap Resources', 'signed'],
-  ['BACCALIEU ENERGY INC.', 'Baccalieu Energy', 'none'], ['JOURNEY ENERGY INC.', 'Journey Energy', 'signed'],
-];
-
-// title, unit needs, hours, crew per unit, scope
-const WORK: [string, { type: string; qty: number }[], number, number, string][] = [
-  ['Battery tank clean-out', [{ type: 'vac', qty: 1 }], 8, 1, 'Clean out production tank bottoms, haul to approved disposal. Confined space standby by operator.'],
-  ['Produced water haul', [{ type: 'vac', qty: 1 }], 10, 1, 'Load out produced water from battery tanks to disposal. Customer-supplied manifests.'],
-  ['Hydrovac daylighting at pipeline crossing', [{ type: 'hydrovac', qty: 1 }], 9, 2, 'Daylight 4 crossings ahead of tie-in. Line locates are booked; ground disturbance permit on site.'],
-  ['Pressure test new flowline', [{ type: 'pressure', qty: 1 }], 6, 1, 'Hydrotest new 3" flowline to 9.9 MPa, 1 h hold, chart recorder.'],
-  ['Flush-by on pumpjack well', [{ type: 'flushby', qty: 1 }], 8, 2, 'Hot flush tubing, wax cut, return well to production.'],
-  ['Set tank on new lease', [{ type: 'picker', qty: 1 }, { type: 'tank', qty: 1 }], 7, 2, 'Pick and set 400 bbl tank, level on mats. Haul tank from yard.'],
-  ['Sump clean-out', [{ type: 'vac', qty: 1 }], 6, 1, 'Vac out flare knockout sump and dispose.'],
-  ['Line locate + hydrovac excavation', [{ type: 'hydrovac', qty: 1 }], 10, 2, 'Expose foreign line for crossing agreement; photos for the line owner.'],
-  ['Wellsite spill clean-up', [{ type: 'vac', qty: 1 }, { type: 'pickup', qty: 1 }], 8, 1, 'Recover spilled emulsion inside the lease berm; supervisor to document.'],
-  ['Move equipment to new pad', [{ type: 'tractor', qty: 1 }], 9, 1, 'Haul skid and tank package to the new pad. Pilot vehicle not required.'],
-  ['Night tank watch + lighting', [{ type: 'lighttower', qty: 1 }, { type: 'pickup', qty: 1 }], 12, 1, 'Light tower and tank watch during flowback.'],
-];
 
 export async function hasSample(db: D1Database) {
   return ((await db.prepare('SELECT (SELECT COUNT(*) FROM units WHERE sample=1)+(SELECT COUNT(*) FROM people WHERE sample=1) n').first<{ n: number }>())?.n ?? 0) > 0;
 }
 
 export async function clearSample(db: D1Database) {
-  // Bookings anyone made on sample trucks or sample jobs go too, as do timeline entries about sample records.
+  // Bookings anyone made on sample vehicles or sample jobs go too, as do timeline entries about sample records.
   const sampleBooking = `SELECT id FROM bookings WHERE sample=1 OR unit_id IN (SELECT id FROM units WHERE sample=1) OR job_id IN (SELECT id FROM jobs WHERE sample=1)`;
   const sampleEvent = `SELECT id FROM events WHERE sample=1 OR id IN (SELECT event_id FROM event_links WHERE (entity='unit' AND entity_id IN (SELECT id FROM units WHERE sample=1))
     OR (entity='person' AND entity_id IN (SELECT id FROM people WHERE sample=1)) OR (entity='customer' AND entity_id IN (SELECT id FROM customers WHERE sample=1)) OR (entity='job' AND entity_id IN (SELECT id FROM jobs WHERE sample=1)))`;
@@ -104,17 +31,17 @@ export async function clearSample(db: D1Database) {
     db.prepare('DELETE FROM customers WHERE sample=1'),
     db.prepare('DELETE FROM people WHERE sample=1'),
     db.prepare('DELETE FROM units WHERE sample=1'),
-    // A sample yard that real (imported) units or people now use becomes a real yard instead of being deleted.
+    // A sample location that real (imported) units or people now use becomes a real location instead of being deleted.
     db.prepare('UPDATE yards SET sample=0 WHERE sample=1 AND id IN (SELECT yard_id FROM units WHERE yard_id IS NOT NULL UNION SELECT yard_id FROM people WHERE yard_id IS NOT NULL)'),
     db.prepare('DELETE FROM yards WHERE sample=1'),
   ]);
 }
 
 const T = (code: string, label: string, licence_class: number, air_brake: number, crew_size: number, powered: number, sort: number) => ({ code, label, licence_class, air_brake, tickets: '[]', crew_size, powered, sort });
-/** Starter unit types per kind of work. Oilfield keeps the long-standing list (and its tickets); the others carry no
- *  tickets, since what a crew needs is the company's to say. A company with no kind of work set gets 'general'. */
+/** Starter unit types per kind of work. Oilfield keeps the long-standing list (and its work orders); the others carry no
+ *  work orders, since what a team needs is the company's to say. A company with no kind of work set gets 'general'. */
 export const TYPES_BY_INDUSTRY: Record<string, (UnitType & { sort: number })[]> = {
-  oilfield: UNIT_TYPES,
+  oilfield: ENERGY_TYPES,
   construction: [T('pickup', 'Pickup', 5, 0, 1, 1, 10), T('dump', 'Dump truck', 3, 1, 1, 1, 20), T('excavator', 'Excavator', 5, 0, 1, 1, 30), T('skidsteer', 'Skid steer', 5, 0, 1, 1, 40), T('loader', 'Loader', 5, 0, 1, 1, 50), T('trailer', 'Trailer', 5, 0, 0, 0, 90)],
   hvac: [T('van', 'Service van', 5, 0, 1, 1, 10), T('pickup', 'Pickup', 5, 0, 1, 1, 20), T('car', 'Car', 5, 0, 1, 1, 30), T('trailer', 'Trailer', 5, 0, 0, 0, 90)],
   trades: [T('van', 'Service van', 5, 0, 1, 1, 10), T('pickup', 'Pickup', 5, 0, 1, 1, 20), T('car', 'Car', 5, 0, 1, 1, 30), T('trailer', 'Trailer', 5, 0, 0, 0, 90)],
@@ -127,17 +54,17 @@ export const TYPES_BY_INDUSTRY: Record<string, (UnitType & { sort: number })[]> 
 };
 
 /** Types are company configuration, not sample data: ensure the starter set for the kind of work exists (adds only;
- *  a type the owner already has, by code, stays as it is). The sample data and demo use the oilfield list. */
-export async function ensureUnitTypes(db: D1Database, industry = 'oilfield') {
+ *  a type the owner already has, by code, stays as it is). */
+export async function ensureUnitTypes(db: D1Database, industry = 'general', classed = true) {
   const starters = TYPES_BY_INDUSTRY[industry] ?? TYPES_BY_INDUSTRY.general; if (!starters.length) return;
   await db.batch(starters.map(t => db.prepare('INSERT OR IGNORE INTO unit_types (code,label,licence_class,air_brake,tickets,crew_size,powered,sort) VALUES (?,?,?,?,?,?,?,?)')
-    .bind(t.code, t.label, t.licence_class, t.air_brake, t.tickets, t.crew_size, t.powered, t.sort)));
+    .bind(t.code, t.label, classed ? t.licence_class : 0, classed ? t.air_brake : 0, t.tickets, t.crew_size, t.powered, t.sort)));
 }
 
 /** When a company says its kind of work and has no units yet, starter types (any kind's, exactly as given) that the new
  *  kind doesn't list, and that no rate uses, are taken off; the new kind's starter types go on. Types the owner added or
  *  renamed stay, and once a unit exists nothing is taken off. Returns the labels taken off. */
-export async function swapStarterTypes(db: D1Database, industry: string): Promise<string[]> {
+export async function swapStarterTypes(db: D1Database, industry: string, classed = true): Promise<string[]> {
   const keep = new Set((TYPES_BY_INDUSTRY[industry] ?? TYPES_BY_INDUSTRY.general).map(t => t.code));
   const units = Number((await db.prepare('SELECT COUNT(*) AS n FROM units').first<any>())?.n ?? 0);
   const off: string[] = [];
@@ -152,7 +79,7 @@ export async function swapStarterTypes(db: D1Database, industry: string): Promis
       off.push(g.label);
     }
   }
-  await ensureUnitTypes(db, industry);
+  await ensureUnitTypes(db, industry, classed);
   return off;
 }
 
@@ -175,71 +102,13 @@ export async function dropUnusedStarters(db: D1Database, desk = false): Promise<
   return off;
 }
 
-// Presentation mode (public demos): clearly fictional operators, generic site names, no "(sample)" labels.
-// Real Petrinex coordinates are kept so maps and drive times stay true to Alberta geography.
-export const FICTIONAL = ['Silverberry Resources', 'Fireweed Oil & Gas', 'Bluestem Petroleum', 'Magpie Lake Resources', 'Larch Hill Energy', 'Kestrel Point Oil', 'Coldwater Ridge Energy', 'Wolf Willow Energy'];
-const FOREMEN = ['Kim Larsen', 'Ray Okafor', 'Jen Bouchard', 'Marcus Lee', 'Tara Yellowbird', 'Glen Hutchins', 'Priya Nair', 'Doug Fenske'];
-
-// pub is the main database, where the public AER facility list lives. A company created by sign-up has its own schema with
-// an empty facilities table, so looking there left every sample customer without a site (and every sample job unpinned).
-/** What differs between the two sample companies. 'oilfield' is the long-standing vac and hydrovac fleet (Northbound);
- *  'service' is the made-up instrument service company every other kind of work and the public demo get
- *  (sample-service.ts). Everything else in loadSample is shared, so both read the same way on every screen. */
-interface Profile {
-  yards: { id: string; name: string; address: string; lat: number; lon: number }[];
-  types: (UnitType & { sort: number })[];
-  units: [string, string, string, string, string, number, string][];
-  people: [string, string, string, number, number, string[]][];
-  baseTickets: string[]; life: (t: string) => number;
-  work: [string, { type: string; qty: number }[], number, number, string][]; urgent: number; urgentNote: string;
-  light: (type: string) => boolean; cvipUnpowered: (type: string) => boolean; dayRate: Record<string, number>;
-  tweak: (U: (n: string) => any, C: (n: string, t: string) => any, D: (n: number) => string) => void;
-  off: { id: string; person: string; start: number; end: number; reason: string }[];
-  maint: { unit: string; start: number; startT: string; end: number; endT: string; note: string }[];
-  customers: { name: string; msa: string; contact: string; role: string; email: string; sites: { name: string; lsd: string; facility_id: string; lat: number; lon: number; addr?: string }[]; rateNote: string }[];
-  yardOf: (site: { lat: number; lon: number }) => string; place: (site: any) => string; firstJob: number; ticketedBy: string; phone: (yard: string) => string;
-}
-
-async function oilProfile(pub: D1Database): Promise<Profile> {
-  const customers: Profile['customers'] = [];
-  for (const [ci, [key, , msa]] of CUSTOMERS.entries()) {
-    const name = FICTIONAL[ci];
-    const fac = (await pub.prepare(`SELECT id,name,lsd,lat,lon FROM facilities WHERE operator=? AND status='ACTIVE' AND lat BETWEEN 52.9 AND 54.4 AND lon BETWEEN -116.2 AND -113.4 AND type='BT' ORDER BY id LIMIT 40`).bind(key).all<any>()).results;
-    const chosen = fac.filter((_, i) => i % Math.max(1, Math.floor(fac.length / 4)) === 0).slice(0, 4);
-    customers.push({ name, msa, contact: FOREMEN[ci], role: 'Production foreman', email: `${FOREMEN[ci].toLowerCase().replace(' ', '.')}@${name.split(' ')[0].toLowerCase()}.example`, rateNote: '2026 rate schedule on file',
-      sites: chosen.map(f => ({ name: `${name.split(' ')[0]} battery ${String(f.lsd).split('-').slice(0, 2).join('-')}`, lsd: f.lsd, facility_id: '', lat: f.lat, lon: f.lon })) });
-  }
+/** The one made-up company the sample shows: an instrument, scale and equipment service company (sample-service.ts). */
+function profile() {
   return {
-    yards: YARDS, types: UNIT_TYPES, units: UNITS, people: PEOPLE, baseTickets: ['H2S Alive', 'Standard First Aid'],
-    life: t => t === 'H2S Alive' || t === 'Standard First Aid' || t === 'TDG' ? 3 : t === 'WHMIS' ? 1 : 3,
-    work: WORK, urgent: 8, urgentNote: 'Called in 5:40 AM by the operator. Berm is holding.',
-    light: type => type === 'pickup', cvipUnpowered: type => type === 'tank',
-    dayRate: { vac: 1650, hydrovac: 2400, pressure: 1900, flushby: 2100, picker: 2600, tractor: 1800, pickup: 350, tank: 180, lighttower: 140 },
-    tweak: (U, C, D) => {
-      Object.assign(U('HV-202'), { status: 'in_shop', status_note: 'Boom hydraulic leak, parts on order. Back ' + D(3) });
-      Object.assign(U('PU-903'), { status: 'out_of_service', status_note: 'Cracked windshield, failed pre-trip inspection' });
-      Object.assign(U('V-104'), { service_due_date: D(2), last_service_date: addDays(D(2), -90) });            // drops out in two days
-      Object.assign(U('T-602'), { service_due_date: D(5), last_service_date: addDays(D(5), -90) });
-      Object.assign(U('P-302'), { cvip_expiry: D(11) });
-      Object.assign(U('V-106'), { last_service_km: U('V-106').odometer_km - 24400 });                         // 600 km from its km-based service
-      Object.assign(U('HV-203'), { last_service_hours: U('HV-203').engine_hours - 512 });                       // over its 500 h interval: blocked
-      C('Kyle Sawchuk', 'H2S Alive').expires = D(-6);                  // expired: can't be put on any unit until renewed
-      C('Josh Arcand', 'Ground Disturbance 201').expires = D(9);       // expiring soon: warns
-      C('Brent Lefebvre', 'TDG').expires = D(20);
-    },
-    off: [{ id: 'off-1', person: 'Ryan Olsen', start: 0, end: 1, reason: 'Days off (rotation)' }, { id: 'off-2', person: 'Garrett Chalifoux', start: 3, end: 6, reason: 'Vacation' }, { id: 'off-3', person: 'Ashley Fournier', start: 4, end: 4, reason: 'Medical appointment' }],
-    maint: [{ unit: 'HV-202', start: 0, startT: '07:00', end: 3, endT: '12:00', note: 'Boom cylinder reseal, hoses' }, { unit: 'V-102', start: 3, startT: '07:00', end: 3, endT: '15:00', note: '90-day PM service' }, { unit: 'P-301', start: 6, startT: '07:00', end: 6, endT: '13:00', note: 'Triplex pump valve service' }],
-    customers, yardOf: s => s.lon < -115.3 ? 'wc' : s.lon > -114.2 ? 'nk' : 'dv', place: s => s.lsd, firstJob: 24180,
-    ticketedBy: "signed by the customer's foreman", phone: () => '780',
-  };
-}
-
-function serviceProfile(): Profile {
-  return {
-    yards: SVC_YARDS, types: SVC_TYPES, units: SVC_UNITS, people: SVC_PEOPLE, baseTickets: ['Standard First Aid', 'WHMIS'], life: t => SVC_TICKET_LIFE[t] ?? 3,
+    yards: SVC_YARDS, types: SVC_TYPES, units: SVC_UNITS, people: SVC_PEOPLE, baseTickets: ['Standard First Aid', 'WHMIS'], life: (t: string) => SVC_TICKET_LIFE[t] ?? 3,
     work: SVC_WORK, urgent: SVC_URGENT, urgentNote: 'Scale house called at 5:40 AM. Trucks are being weighed on the backup scale until it is fixed.',
-    light: type => (SVC_TYPES.find(t => t.code === type)?.licence_class ?? 5) === 5, cvipUnpowered: type => type === 'trailer', dayRate: SVC_DAY_RATE,
-    tweak: (U, C, D) => {
+    light: (type: string) => (SVC_TYPES.find(t => t.code === type)?.licence_class ?? 5) === 5, cvipUnpowered: (type: string) => type === 'trailer', dayRate: SVC_DAY_RATE,
+    tweak: (U: (n: string) => any, C: (n: string, t: string) => any, D: (n: number) => string) => {
       Object.assign(U('ST-22'), { status: 'in_shop', status_note: 'Boom hydraulic hose leaking, parts on order. Back ' + D(3) });
       Object.assign(U('PU-61'), { status: 'out_of_service', status_note: 'Cracked windshield, failed pre-trip inspection' });
       Object.assign(U('SV-13'), { service_due_date: D(2), last_service_date: addDays(D(2), -120) });          // drops out in two days
@@ -253,13 +122,13 @@ function serviceProfile(): Profile {
     off: SVC_OFF, maint: SVC_MAINT,
     customers: SVC_CUSTOMERS.map(([name, msa, contact, role, sites]) => ({ name, msa, contact, role, email: `${contact.toLowerCase().replace(' ', '.')}@${name.split(' ')[0].toLowerCase()}.example`, rateNote: msa === 'signed' ? 'Service agreement and 2026 rates on file' : '',
       sites: sites.map(([sn, addr, lat, lon]) => ({ name: sn, lsd: '', facility_id: '', lat, lon, addr })) })),
-    yardOf: s => svcYardOf(s.lat), place: s => s.name, firstJob: 31180, ticketedBy: "signed by the customer's contact", phone: y => y === 'cg' ? '403' : '780',
+    yardOf: (s: { lon: number }) => svcYardOf(s.lon), place: (s: { name: string }) => s.name, firstJob: 31180, ticketedBy: "signed by the customer's contact", phone: (y: string) => y === 'second' ? '613' : '905',
   };
 }
 
-export async function loadSample(db: D1Database, today: string, actor: string, presentation = false, pub: D1Database = db, kind: SampleKind = 'oilfield') {
+export async function loadSample(db: D1Database, today: string, actor: string, presentation = false) {
   await clearSample(db);
-  const pf = kind === 'service' ? serviceProfile() : await oilProfile(pub);
+  const pf = profile();
   await db.batch(pf.types.map(t => db.prepare('INSERT OR IGNORE INTO unit_types (code,label,licence_class,air_brake,tickets,crew_size,powered,sort) VALUES (?,?,?,?,?,?,?,?)')
     .bind(t.code, t.label, t.licence_class, t.air_brake, t.tickets, t.crew_size, t.powered, t.sort)));
   const R = rng(20261127);
@@ -292,7 +161,7 @@ export async function loadSample(db: D1Database, today: string, actor: string, p
   });
   const U = (no: string) => units.find(u => u.unit_no === no)!;
 
-  // ---- people + tickets ----
+  // ---- people and certificates ----
   const people: (Person & { position: string })[] = [];
   const certs: (Cert & { id: string; issued: string })[] = [];
   pf.people.forEach(([name, position, yard, cls, ab, extra], i) => {
@@ -306,15 +175,15 @@ export async function loadSample(db: D1Database, today: string, actor: string, p
   });
   const P = (n: string) => people.find(p => p.name === n)!;
   const C = (n: string, t: string) => certs.find(c => c.person_id === P(n).id && c.name === t)!;
-  // Situations a dispatcher deals with every week: trucks down or due, expired and expiring tickets.
+  // Situations a scheduler deals with every week: vehicles down or due, expired and expiring work orders.
   pf.tweak(U, C, D);
-  // Units go in after the tweaks, so a truck that is down or due is saved that way.
+  // Units go in after the tweaks, so a vehicle that is down or due is saved that way.
   for (const u of units) {
     stmts.push(db.prepare(`INSERT INTO units (id,unit_no,type,make,model,year,vin,plate,yard_id,status,status_note,reg_expiry,cvip_expiry,odometer_km,engine_hours,service_interval_days,service_interval_km,last_service_date,last_service_km,service_due_date,capacity,day_rate,notes,service_interval_hours,last_service_hours,sample,created_at,updated_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`).bind(u.id, u.unit_no, u.type, u.make, u.model, u.year, u.vin, u.plate, u.yard_id, u.status, u.status_note, u.reg_expiry, u.cvip_expiry,
       u.odometer_km, u.engine_hours, u.service_interval_days, u.service_interval_km, u.last_service_date, u.last_service_km, u.service_due_date, u.capacity, u.day_rate, '', u.service_interval_hours, u.last_service_hours, now, now));
   }
-  const people2 = people.map(p => ({ ...p, phone: `780-555-${String(1000 + Math.floor(R() * 8999))}`, email: `${p.name.toLowerCase().replace(/[^a-z ]/g, '').replace(' ', '.')}@${presentation ? (kind === 'service' ? 'fairmeasure.example' : 'northbound.example') : 'sample.example'}` }));
+  const people2 = people.map(p => ({ ...p, phone: `905-555-${String(1000 + Math.floor(R() * 8999))}`, email: `${p.name.toLowerCase().replace(/[^a-z ]/g, '').replace(' ', '.')}@${presentation ? 'fairmeasure.example' : 'sample.example'}` }));
   for (const p of people2) stmts.push(db.prepare(`INSERT INTO people (id,name,position,yard_id,phone,email,licence_class,air_brake,licence_expiry,status,on_call,notes,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`)
     .bind(p.id, p.name, p.position, p.yard_id, p.phone, p.email, p.licence_class, p.air_brake, p.licence_expiry, p.status, '', '', now, now));
   for (const c of certs) stmts.push(db.prepare('INSERT INTO certifications (id,person_id,name,issued,expires) VALUES (?,?,?,?,?)').bind(c.id, c.person_id, c.name, c.issued, c.expires));
@@ -323,7 +192,7 @@ export async function loadSample(db: D1Database, today: string, actor: string, p
 
   // ---- customers and their sites ----
   // Sample customers are always made up, never a real operator's name: a tester or an ad must never show a real company
-  // as our customer. Oilfield sites sit on real Petrinex batteries near the yards (found by a real operator key).
+  // as our customer.
   const customers: { id: string; name: string; sites: any[]; contact: string }[] = [];
   for (const c of pf.customers) {
     const id = 'cu-' + c.name.toLowerCase().replace(/[^a-z]+/g, '-').replace(/-$/, '');
@@ -381,7 +250,7 @@ export async function loadSample(db: D1Database, today: string, actor: string, p
         .bind(job.id, job.number, job.customer_id, job.site_id, job.title, job.scope, job.status, job.priority, job.req_date, job.req_start, job.hours, job.needs, job.crew_size, cu.contact, R() < 0.5 ? `PO ${4500000 + Math.floor(R() * 99999)}` : '', urgent ? pf.urgentNote : '', 'Office', now, now));
       evts.push({ kind: 'created', title: `${job.number} requested: ${job.title}`, body: `${cu.name}${site ? ` · ${pf.place(site)}` : ''} · ${d} ${start}, ${hours} h`, actor: 'Office', at: new Date(Date.parse(d + 'T12:00:00Z') - (3 + R() * 48) * 3600_000).toISOString(), sample: true, links: [['job', id], ['customer', cu.id], ['site', site?.id]] });
       if (R() > bookShare && !(day === 0 && k < 4)) continue;
-      if (day === 0 && k >= 4) continue; // today's tray: everything after the first four waits for the dispatcher
+      if (day === 0 && k >= 4) continue; // today's tray: everything after the first four waits for the scheduler
       const a = `${d}T${start}`;
       const endMs = Date.parse(a + ':00Z') + hours * 3600_000;
       const b = new Date(endMs).toISOString().slice(0, 16);

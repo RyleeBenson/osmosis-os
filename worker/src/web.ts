@@ -11,10 +11,17 @@ import { ordersIn } from './ops/lookrules';
 import { claude, type AiModel, type Meter } from './ai';
 import { plainUrl } from './gpt';
 import { paced } from './limits';
+import { companyHere } from './company-ai';
+import { countryOf } from './country';
 
 /** Crypto exchanges quote tokens named after a share, at their own price: seen on live 2026-12-17, so never a source for one. */
 const NOT_SHARES = ['kraken.com', 'coinbase.com', 'binance.com', 'bybit.com', 'crypto.com', 'coinmarketcap.com', 'coingecko.com', 'okx.com', 'gate.io', 'gate.com', 'kucoin.com', 'bitget.com', 'mexc.com'];
-const SEARCH = (uses: number, without: string[] = [], sites: string[] = []) => ({ ...(sites.length ? { allowed_domains: sites } : without.length ? { blocked_domains: without } : {}), type: 'web_search_20250305', name: 'web_search', max_uses: uses, user_location: { type: 'approximate', region: 'Alberta', country: 'CA', timezone: 'America/Edmonton' } });
+const SEARCH = (uses: number, without: string[] = [], sites: string[] = []) => ({ ...(sites.length ? { allowed_domains: sites } : without.length ? { blocked_domains: without } : {}), type: 'web_search_20250305', name: 'web_search', max_uses: uses });
+/** Where the company is, so "near us" and local prices mean its own place. Nothing is said when its zone names no country. */
+async function placeOf(env: Env) {
+  const id = companyHere(), zone = id && (await env.DB.prepare('SELECT timezone FROM companies WHERE id=?').bind(id).first<{ timezone: string }>())?.timezone;
+  return zone && zone.includes('/') ? { user_location: { type: 'approximate', country: countryOf(zone), timezone: zone } } : {};
+}
 const fail = (m: string, status = 400) => Object.assign(new Error(m), { status });
 const str = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 /** An email address, a phone number, or a long run of digits such as a card, account or licence number. */
@@ -52,8 +59,9 @@ export async function look(env: Env, meter: Meter, model: Searcher, system: stri
   const messages: any[] = [{ role: 'user', content: ask }], sources = new Map<string, string>(), sites = o.sites ?? []; let nudged = false;
   // OpenAI's search takes the whole site, so the part is said in words too: otherwise it can answer from pages onList drops, and nothing is left.
   if (sites.some(s => s.includes('/'))) system += ` Use only pages under: ${sites.join(', ')}.`;
+  const place = await placeOf(env);
   for (let i = 0; i < 4; i++) {
-    const r = await claude(env, meter, model, { max_tokens: model === 'sr-opus' ? 16_000 : 6000, system, tools: [SEARCH(uses, without, sites), tool], messages }, o);   // the large one's thinking counts inside this
+    const r = await claude(env, meter, model, { max_tokens: model === 'sr-opus' ? 16_000 : 6000, system, tools: [{ ...SEARCH(uses, without, sites), ...place }, tool], messages }, o);   // the large one's thinking counts inside this
     for (const b of r.content) if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const x of b.content) if (/^https?:\/\//.test(String(x?.url)) && onList(String(x.url), sites)) sources.set(String(x.url), str(x.title, 140));
     const c = r.content.find((x: any) => x.type === 'tool_use' && x.name === tool.name);
     if (c && r.stop_reason !== 'max_tokens') return { d: JSON.parse(plainUrl(JSON.stringify(c.input))) as any, sources };

@@ -1,12 +1,12 @@
 // Sample top-up for the private large-project workspace (SSI demo, 2026-12-08): divisions and cost centres, bids in
 // every state (the awarded one behind P-1001), change orders, suppliers and purchase orders with a rental still out past
 // its date and billable consumables not billed yet. Made-up names and figures only. Loads once, after the project and
-// roster samples, and only into a private workspace (same rule as projects-sample.ts).
-import type { Tenant } from './tenant';
-import { localToday } from './sample';
-import { addDays } from './finance';
-import { totals } from './estimates';
-import { money } from './projects';
+// roster samples, and only into a private workspace (same rule as project-sample.ts).
+import type { Tenant } from '../ops/tenant';
+import { localToday } from '../ops/sample';
+import { addDays } from '../ops/finance';
+import { totals } from '../ops/estimates';
+import { money } from '../ops/projects';
 
 const nowIso = () => new Date().toISOString();
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -62,8 +62,8 @@ export async function loadPlanSample(t: Tenant, main: D1Database) {
   split(people);
   units.forEach((id, i) => add('UPDATE units SET division_id=? WHERE id=?', i % 10 < 6 ? 'dv-ind' : i % 10 < 9 ? 'dv-nor' : 'dv-sou', id));
   add(`UPDATE customers SET acct_id='C-LARK01' WHERE id='pc-a'`); add(`UPDATE customers SET acct_id='C-BANN01' WHERE id='pc-b'`); add(`UPDATE customers SET acct_id='C-WHIT01' WHERE id='pc-c'`);
-  // Pay rates (with an employee number for payroll exports) and each truck's daily owning and running cost with fuel, so project controls
-  // count real labour and equipment cost from the timesheets and tickets already in the sample.
+  // Pay rates (with an employee number for payroll exports) and each vehicle's daily owning and running cost with fuel, so project controls
+  // count real labour and equipment cost from the timesheets and work orders already in the sample.
   const PAY: Record<string, number> = { Operator: 42, Swamper: 34, Labourer: 31, Supervisor: 58 };
   const staff = (await db.prepare('SELECT id, position FROM people WHERE sample=1 ORDER BY id').all<any>()).results;
   staff.forEach((p: any, i: number) => add('INSERT OR IGNORE INTO pay_rates (person_id,rate,employee_no,pay_type,sample,updated_at) VALUES (?,?,?,?,1,?)', p.id, PAY[p.position] ?? 34, `E-${10001 + i}`, 'hourly', now));
@@ -169,7 +169,7 @@ export async function loadPlanSample(t: Tenant, main: D1Database) {
   await main.prepare('UPDATE companies SET settings=? WHERE id=?').bind(JSON.stringify(next), t.company.id).run();
   (t.settings as any).labourBurden = next.labourBurden;
 
-  // The shutdown and the maintenance program were sampled with budgets and contracts that the sample's own tickets and
+  // The shutdown and the maintenance program were sampled with budgets and contracts that the sample's own work orders and
   // timesheets do not come near. Now that cost is counted, set both from what the sample actually runs at: the shutdown
   // on budget, the program running about 6% over (the one controls should raise), each awarded at about 14% margin.
   const rescaled: Record<string, number> = {};

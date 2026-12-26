@@ -58,7 +58,7 @@ export function lineMath(e: any, l: any) {
     const pd = qty * days; units = pd * h;
     const base = l.cost_rate * (1 + (e.burden_pct || 0) / 100);
     cost = pd * (reg + ot * e.ot_cost + dt * e.dt_cost) * base;
-    // Operators with no bill rate of their own are billed inside the truck's rate, so they add cost and no price.
+    // Operators with no bill rate of their own are billed inside the vehicle's rate, so they add cost and no price.
     price = l.bill_rate != null ? pd * (reg + ot * e.ot_bill + dt * e.dt_bill) * l.bill_rate : inTruckRate(l) ? 0 : cost * (1 + (l.markup_pct || 0) / 100);
   } else {
     units = l.uom === 'hr' ? qty * days * h : l.uom === 'day' || l.uom === 'night' ? qty * days : qty;

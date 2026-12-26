@@ -10,7 +10,7 @@ import { AGENT, PRODUCT } from '../../worker/src/brand';
 /** A step that didn't happen never reads as one that did: "Change Vans.csv: you said no". */
 const BASE: Record<string, string> = { Checked: 'Check', Looked: 'Look', Searched: 'Search', Read: 'Read', Wrote: 'Write', Changed: 'Change', Made: 'Make', Copied: 'Copy', Moved: 'Move', Deleted: 'Delete', Ran: 'Run' };
 const undone = (w: string) => w.replace(/^\w+/, v => BASE[v] ?? v);
-const WHO: Record<string, string> = { dispatcher: 'Dispatchers', office: 'Office staff', field: 'Field crew', sales: 'Sales', supervisor: 'Supervisors', manager: 'Managers' };
+const WHO: Record<string, string> = { dispatcher: 'Schedulers', office: 'Office staff', field: 'Staff', sales: 'Sales', supervisor: 'Supervisors', manager: 'Managers' };
 
 type Level = 'off' | 'look' | 'change' | 'full';
 interface Limit { level: Level; whole: boolean; skip: boolean }

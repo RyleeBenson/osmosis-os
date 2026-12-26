@@ -1,9 +1,9 @@
 // Projects (large-project companies: turnarounds, shutdowns, maintenance programs; private SSI demo 2026-12-07).
 // A project holds many jobs over weeks. It keeps the budget as awarded (baseline) next to the current budget
 // (baseline plus approved changes), says what it needs per day and shift (people by role, units by type), and lists
-// people assigned to it directly (supervisors and hands who are not on a truck). Assigned units and crew come from
+// people assigned to it directly (supervisors and hands who are not on a vehicle). Assigned units and staff come from
 // the board: bookings on the project's jobs. Actual cost and revenue come from finance.ts for the project's jobs,
-// so every number opens down to tickets, timesheets and costs. Nothing here approves money: people edit the budget.
+// so every number opens down to work orders, timesheets and costs. Nothing here approves money: people edit the budget.
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { need, can, divisionScope, type Tenant } from './tenant';
@@ -11,10 +11,10 @@ import { localToday } from './sample';
 import { logEvent } from './timeline';
 import { keepVersion } from './versions';
 import { profit, addDays, daysBetween } from './finance';
-import { loadProjectSample, loadRosterSample } from './projects-sample';
-import { loadPlanSample } from './plan-sample';
+import { loadProjectSample, loadRosterSample } from '../energy/project-sample';
+import { loadPlanSample } from '../energy/plan-sample';
 import { poMoney } from './purchasing';
-import { workState, bookingDays, bookingShift, previewAdd, buildRoster, REST_RULE, warnRunOf } from './roster';
+import { workState, bookingDays, bookingShift, previewAdd, buildRoster, restRuleOf, warnRunOf } from './roster';
 import { typed, words } from '../asktext';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
@@ -49,7 +49,7 @@ async function supervisorOn(t: Tenant, projectId: string) {
 const overlaps = (aFrom: string, aTo: string, bFrom: string, bTo: string) => aFrom <= bTo && bFrom <= aTo;
 
 /** Needed against assigned for every day from `from` to `to`, in one pass: people by role and units by type, per
- *  shift. Assigned comes from bookings on the project's jobs (crew roles, unit types; a booking with no shift counts by
+ *  shift. Assigned comes from bookings on the project's jobs (staff roles, unit types; a booking with no shift counts by
  *  its start time) plus people assigned directly who are working that day (not resting on rotation, not on a mob or
  *  demob day: roster.ts workState). Four queries whatever the length of the project. */
 export async function staffingRange(t: Tenant, p: any, from: string, to: string) {
@@ -90,7 +90,7 @@ function dayRows(day: string, needs: any[], people: Map<string, Set<string>>, un
 export async function staffing(t: Tenant, p: any, day: string) { return (await staffingRange(t, p, day, day)).get(day)!; }
 
 /** Budget, spent to date and forecast at completion. Spent comes from finance.ts profit-by-job for the project's jobs
- *  (labour; equipment = fuel + truck ownership; supplier costs split into rentals and other by cost category).
+ *  (labour; equipment = fuel + vehicle ownership; supplier costs split into rentals and other by cost category).
  *  Forecast = spent + the current budget's share for the days still to come. Plain arithmetic, labelled as such. */
 export async function money(t: Tenant, p: any, today: string) {
   const [lines, jobIds] = await Promise.all([
@@ -118,7 +118,7 @@ export async function money(t: Tenant, p: any, today: string) {
     t.db.prepare(`SELECT status, COUNT(*) n, COALESCE(SUM(price),0) price FROM project_changes WHERE project_id=? GROUP BY status`).bind(p.id).all<any>().then(r => r.results),
   ]);
   const total = Math.max(1, daysBetween(p.start_date, p.end_date) + 1);
-  // Today counts as still to come: its tickets and timesheets are usually not in until tomorrow.
+  // Today counts as still to come: its work orders and timesheets are usually not in until tomorrow.
   const left = today < p.start_date ? total : today > p.end_date ? 0 : daysBetween(today, p.end_date) + 1;
   const share = left / total;
   const cats = CATEGORIES.map(cat => {
@@ -141,7 +141,7 @@ export async function money(t: Tenant, p: any, today: string) {
     margin_baseline: contract > 0 ? Math.round((contract - tot('baseline')) / contract * 1000) / 10 : null,
     margin_forecast: contract > 0 ? Math.round((contract - tot('forecast')) / contract * 1000) / 10 : null,
     days: { total, left, elapsed: total - left },
-    method: 'Spent to date comes from field tickets, timesheets (pay plus payroll burden), truck costs and supplier costs on this project\'s jobs, plus purchase orders (rentals by the day until returned, other lines as received). Committed is approved or issued purchase orders not spent yet. Forecast at completion is spent to date plus the larger of committed and the current budget\'s share for the days left. Earned is ticketed revenue; billed is approved master tickets on invoices. Progress is spent against forecast cost.',
+    method: 'Spent to date comes from work orders, timesheets (pay plus payroll burden), vehicle costs and supplier costs on this project\'s jobs, plus purchase orders (rentals by the day until returned, other lines as received). Committed is approved or issued purchase orders not spent yet. Forecast at completion is spent to date plus the larger of committed and the current budget\'s share for the days left. Earned is ticketed revenue; billed is approved master work orders on invoices. Progress is spent against forecast cost.',
   };
 }
 
@@ -159,7 +159,7 @@ projects.get('/', async c => {
   return c.json({ today, projects: out });
 });
 
-/** Load the large-project sample into an empty private workspace (owner only; projects-sample.ts refuses anywhere else). */
+/** Load the large-project sample into an empty private workspace (owner only; energy/project-sample.ts refuses anywhere else). */
 projects.post('/sample', async c => {
   const t = need(c, 'admin');
   return c.json({ ok: true, ...(await loadProjectSample(t)) });
@@ -293,7 +293,7 @@ projects.post('/:id/needs', async c => {
   const t = need(c, 'projects.write'); const p = await getProject(t, c.req.param('id')); const b = await c.req.json<any>();
   const kind = b.kind === 'units' ? 'units' : 'people';
   const what = str(b.what, 40);
-  if (kind === 'people' && !PEOPLE_ROLES.includes(what as any)) throw fail('Pick supervisor, operator, swamper or labourer.');
+  if (kind === 'people' && !PEOPLE_ROLES.includes(what as any)) throw fail('Pick supervisor, operator, helper or labourer.');
   if (kind === 'units' && !(await t.db.prepare('SELECT 1 FROM unit_types WHERE code=?').bind(what).first())) throw fail('Pick a unit type.');
   const shift = b.shift === 'night' ? 'night' : 'day';
   if (shift === 'night' && p.shifts !== 'day_night') throw fail('This project runs days only. Turn on night shift on the project first.');
@@ -309,7 +309,7 @@ projects.delete('/:id/needs/:nid', async c => {
   return c.json({ ok: true });
 });
 
-/** Read a crew stretch: role, shift, dates inside the project, rotation and mob/demob days. */
+/** Read a team stretch: role, shift, dates inside the project, rotation and mob/demob days. */
 function readStretch(p: any, b: any) {
   const role = PEOPLE_ROLES.includes(b.role) ? b.role : 'labourer';
   const shift = b.shift === 'night' ? 'night' : 'day';
@@ -327,7 +327,7 @@ function readStretch(p: any, b: any) {
 
 /** Everything that stops one person going on this stretch, or that the planner should know first. Refused: off work,
  *  already on this project for those days, on another project or another job on a working day (double-booked), past
- *  the 24-day rest rule without a reason. Warned: a long run, a night-to-day flip. */
+ *  the rest rule where the company works, without a reason. Warned: a long run, a night-to-day flip. */
 async function checkStretch(t: Tenant, p: any, person: { id: string; name: string }, v: ReturnType<typeof readStretch>, skipRow = '', reason = '') {
   const blocks: string[] = [], warns: string[] = [];
   const mine = await t.db.prepare('SELECT 1 FROM project_crew WHERE person_id=? AND project_id=? AND id<>? AND start_date<=? AND end_date>=?').bind(person.id, p.id, skipRow, v.end_date, v.start_date).first();
@@ -336,8 +336,9 @@ async function checkStretch(t: Tenant, p: any, person: { id: string; name: strin
   if (off) blocks.push(`${person.name} is off from ${off.start_date} to ${off.end_date}.`);
   const pv = await previewAdd(t, person.id, { project_id: p.id, ...v }, skipRow);
   if (pv.clashes.length) blocks.push(`${person.name} is already on ${pv.clashes.slice(0, 2).join(' and ')}${pv.clashes.length > 2 ? ` and ${pv.clashes.length - 2} more` : ''}. Change that first.`);
-  if (pv.longest > REST_RULE && !reason) blocks.push(`${person.name} would work ${pv.longest} days in a row. Alberta's rule is 4 days off in a row after 24 work days. Add a rotation, shorten it, or give the reason (for example the permit that varies it).`);
-  else if (pv.longest > REST_RULE) warns.push(`${person.name}: ${pv.longest} days in a row, past the 24-day rest rule. Reason kept: ${reason}`);
+  const rest = restRuleOf(t), past = rest > 0 && pv.longest > rest;
+  if (past && !reason) blocks.push(`${person.name} would work ${pv.longest} days in a row. The rule where you work is 4 days off in a row after ${rest} work days. Add a rotation, shorten it, or give the reason (for example the permit that varies it).`);
+  else if (past) warns.push(`${person.name}: ${pv.longest} days in a row, past the ${rest}-day rest rule. Reason kept: ${reason}`);
   else if (pv.longest > warnRunOf(t)) warns.push(`${person.name} would work ${pv.longest} days in a row.`);
   if (pv.flips) warns.push(`${person.name} goes from nights to days with no day off ${pv.flips === 1 ? 'once' : `${pv.flips} times`}.`);
   return { blocks, warns };

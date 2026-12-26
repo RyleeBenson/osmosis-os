@@ -1,5 +1,5 @@
-// Fleet, crew and customer import from an Excel or CSV file or a Google Sheet. Columns are matched by name (with synonyms),
-// the dispatcher can override the mapping, and the preview shows every row's problems before anything is saved.
+// Fleet, staff and customer import from an Excel or CSV file or a Google Sheet. Columns are matched by name (with synonyms),
+// the scheduler can override the mapping, and the preview shows every row's problems before anything is saved.
 // Customers (2026-12-15) is the "move over" path from accounting, CRM and field service software: those all export a
 // customer or contact list, and no AI reads it, so thousands of rows come in as they are.
 
@@ -45,7 +45,7 @@ export const FIELDS = {
     { key: 'year', label: 'Year', syn: ['year', 'yr', 'model year'] },
     { key: 'vin', label: 'VIN', syn: ['vin', 'serial', 'serial #', 'serial number'] },
     { key: 'plate', label: 'Plate', syn: ['plate', 'licence plate', 'license plate', 'plate #'] },
-    { key: 'yard', label: 'Yard', syn: ['yard', 'location', 'base', 'home yard', 'branch', 'shop'] },
+    { key: 'yard', label: 'Location', syn: ['yard', 'location', 'base', 'home yard', 'branch', 'shop'] },
     { key: 'status', label: 'Status', syn: ['status', 'state', 'condition'] },
     { key: 'reg_expiry', label: 'Registration expiry', syn: ['registration', 'registration expiry', 'reg expiry', 'reg exp', 'rego'] },
     { key: 'cvip_expiry', label: 'CVIP expiry', syn: ['cvip', 'cvip expiry', 'cvip due', 'inspection', 'cvip exp'] },
@@ -60,7 +60,7 @@ export const FIELDS = {
     { key: 'first', label: 'First name', syn: ['first', 'first name', 'given name'] },
     { key: 'last', label: 'Last name', syn: ['last', 'last name', 'surname', 'family name'] },
     { key: 'position', label: 'Position', syn: ['position', 'role', 'title', 'job title', 'trade'] },
-    { key: 'yard', label: 'Yard', syn: ['yard', 'location', 'base', 'home yard', 'branch'] },
+    { key: 'yard', label: 'Location', syn: ['yard', 'location', 'base', 'home yard', 'branch'] },
     { key: 'phone', label: 'Phone', syn: ['phone', 'cell', 'mobile', 'phone #', 'cell #'] },
     { key: 'email', label: 'Email', syn: ['email', 'e-mail', 'email address'] },
     { key: 'licence', label: 'Licence class', syn: ['licence', 'license', 'licence class', 'license class', 'class', 'dl class', 'drivers licence'] },
@@ -92,7 +92,7 @@ export const FIELDS = {
 export type ImportKind = keyof typeof FIELDS;
 export const isKind = (k: unknown): k is ImportKind => k === 'units' || k === 'people' || k === 'customers';
 
-// Ticket columns: a header that names a known ticket gets its cells read as an expiry date (or "yes").
+// Work order columns: a header that names a known work order gets its cells read as an expiry date (or "yes").
 export const KNOWN_TICKETS: [string, RegExp][] = [
   ['H2S Alive', /h2s/i], ['Standard First Aid', /first aid|\bsfa\b|cpr/i], ['TDG', /\btdg\b|dangerous goods/i], ['WHMIS', /whmis/i],
   ['Ground Disturbance 201', /ground dist|\bgd\s?2|\bgd\b/i], ['Confined Space', /confined/i], ['Fall Protection', /fall prot/i],

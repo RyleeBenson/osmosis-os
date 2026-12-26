@@ -1,23 +1,24 @@
-// The job log and the handoff (Mac app review finding 12e). A crew taps what just happened and it is saved with the
-// time, who logged it and any photos or files. The handoff reads the log back as one page for the next crew and the
+// The job log and the handoff (Mac app review finding 12e). A team taps what just happened and it is saved with the
+// time, who logged it and any photos or files. The handoff reads the log back as one page for the next shift and the
 // owner. Same API for the phone app: /api/ops/joblog/*.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, newKey } from './api';
 import { Link, toast, Skeleton, toastErr } from './ui';
+import { oil, ow } from './ops';
 import { useAttachments, useDropPaste, AttachButton, AttachChips, AttachmentList, toWire } from './attach';
 
 type Kind = 'arrived' | 'charging' | 'spoke' | 'reading' | 'tally' | 'sent' | 'handoff' | 'note';
 const KINDS: [Kind, string, string][] = [
   ['arrived', 'Arrived', 'Anything to add (optional)'],
-  ['charging', 'Started charging', 'Anything to add (optional)'],
+  ['charging', 'Billable time started', 'Anything to add (optional)'],
   ['spoke', 'Spoke to', 'What was said'],
   ['reading', 'Reading', 'Anything to add (optional)'],
   ['tally', 'Tally', 'Anything to add (optional)'],
   ['sent', 'Files sent', 'What was sent'],
-  ['handoff', 'For the next crew', 'What the next crew needs to know'],
+  ['handoff', 'For the next shift', 'What the next shift needs to know'],
 ];
-const SAVED: Record<Kind, string> = { arrived: 'Arrival logged.', charging: 'Charge start logged.', spoke: 'Logged.', reading: 'Reading logged.', tally: 'Tally logged.', sent: 'Logged.', handoff: 'Note left for the next crew.', note: 'Logged.' };
+const SAVED: Record<Kind, string> = { arrived: 'Arrival logged.', charging: 'Start logged.', spoke: 'Logged.', reading: 'Reading logged.', tally: 'Tally logged.', sent: 'Logged.', handoff: 'Note left for the next shift.', note: 'Logged.' };
 
 /** The quick-log bar on a job: pick what happened, fill in the little there is, save. The time is now unless changed. */
 export function JobLogBar({ jobId, onLogged }: { jobId: string; onLogged: () => void }) {
@@ -45,7 +46,7 @@ export function JobLogBar({ jobId, onLogged }: { jobId: string; onLogged: () => 
   return (
     <div className="jl">
       <div className="jl-kinds" role="group" aria-label="Log what just happened">
-        {KINDS.map(([k, label]) => <button key={k} className={`fchip ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => { setHelp(false); open(k); }}>{label}</button>)}
+        {KINDS.filter(([k]) => k !== 'tally' || oil()).map(([k, label]) => <button key={k} className={`fchip ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => { setHelp(false); open(k); }}>{label}</button>)}
         <button className={`fchip jl-helpchip ${help ? 'on' : ''}`} aria-pressed={help} onClick={() => { setKind(''); setHelp(h => !h); }}>Ask the AI for help</button>
       </div>
       {help && <SiteHelp jobId={jobId} onLogged={onLogged} />}
@@ -53,9 +54,9 @@ export function JobLogBar({ jobId, onLogged }: { jobId: string; onLogged: () => 
         <div className={`jl-form ${drop.over ? 'dropping' : ''}`} {...drop.props}>
           {drop.over && <div className="at-drop">Drop to attach</div>}
           <div className="jl-fields">
-            {(kind === 'spoke' || kind === 'sent') && <label className="jl-f grow"><span>{kind === 'spoke' ? 'Who' : 'Sent to'}</span><input ref={first} className="input" value={f.who ?? ''} onChange={set('who')} placeholder={kind === 'spoke' ? 'The consultant, the rig manager…' : 'The consultant, the office…'} /></label>}
+            {(kind === 'spoke' || kind === 'sent') && <label className="jl-f grow"><span>{kind === 'spoke' ? 'Who' : 'Sent to'}</span><input ref={first} className="input" value={f.who ?? ''} onChange={set('who')} placeholder={kind === 'spoke' ? 'The site contact, the customer…' : 'The customer, the office…'} /></label>}
             {kind === 'reading' && <>
-              <label className="jl-f grow"><span>What</span><input ref={first} className="input" value={f.label ?? ''} onChange={set('label')} placeholder="Casing pressure, torque, tank level…" /></label>
+              <label className="jl-f grow"><span>What</span><input ref={first} className="input" value={f.label ?? ''} onChange={set('label')} placeholder={ow('Casing pressure, torque, tank level…', 'Temperature, pressure, meter…')} /></label>
               <label className="jl-f"><span>Reading</span><input className="input num" inputMode="decimal" value={f.value ?? ''} onChange={set('value')} style={{ width: 110 }} /></label>
               <label className="jl-f"><span>Unit</span><input className="input" value={f.unit ?? ''} onChange={set('unit')} placeholder="kPa" style={{ width: 84 }} /></label>
             </>}
@@ -94,27 +95,27 @@ function Line({ time, children, by }: { time: string; children: React.ReactNode;
   return <li><span className="ho-t">{time}</span><div className="ho-x">{children}{by && <span className="ho-by"> {by}</span>}</div></li>;
 }
 
-/** The handoff: one page for the next crew and the owner, built from the job's records. Prints on one or two sheets. */
-// AI help on site (finding 12d): for when dispatch does not pick up. The answer comes only from this job and the
-// company's records, with the sources named. Nothing is saved or sent until the crew taps one of the two buttons.
+/** The handoff: one page for the next shift and the owner, built from the job's records. Prints on one or two sheets. */
+// AI help on site (finding 12d): for when the office does not pick up. The answer comes only from this job and the
+// company's records, with the sources named. Nothing is saved or sent until the team taps one of the two buttons.
 function SiteHelp({ jobId, onLogged }: { jobId: string; onLogged: () => void }) {
   const [q, setQ] = useState(''); const [busy, setBusy] = useState(''); const [a, setA] = useState<any>(null); const [asked, setAsked] = useState(''); const [sent, setSent] = useState(false); const [saved, setSaved] = useState(false);
   const box = useRef<HTMLTextAreaElement | null>(null); useEffect(() => { box.current?.focus(); }, []);
   async function ask() { if (q.trim().length < 5) { toast('Type what you need help with.'); return; } setBusy('ask'); setA(null); setSent(false); setSaved(false); try { const r = await api(`/api/ops/joblog/jobs/${jobId}/help`, { method: 'POST', json: { q } }); setA(r); setAsked(q.trim()); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); } }
-  async function toDispatch() { setBusy('send'); try { await api(`/api/ops/joblog/jobs/${jobId}/help/dispatch`, { method: 'POST', json: { q: asked || q } }); setSent(true); toast('Sent to dispatch.'); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); } }
+  async function toDispatch() { setBusy('send'); try { await api(`/api/ops/joblog/jobs/${jobId}/help/dispatch`, { method: 'POST', json: { q: asked || q } }); setSent(true); toast('Sent to the office.'); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); } }
   async function save() { setBusy('save'); try { await api(`/api/ops/joblog/jobs/${jobId}`, { method: 'POST', json: { kind: 'note', text: `Asked the AI: ${asked}\nIt answered: ${a.answer}${a.sources.length ? `\nFrom: ${a.sources.join(', ')}` : ''}`.slice(0, 1900) } }); setSaved(true); toast('Saved to the job log.'); onLogged(); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); } }
   return (
     <div className="jl-form jl-help">
-      <div className="small mute">For when dispatch does not pick up. The AI reads this job and the company’s records. It cannot approve anything. If anyone could get hurt, stop and call.</div>
+      <div className="small mute">For when the office does not pick up. The AI reads this job and the company’s records. It cannot approve anything. If anyone could get hurt, stop and call.</div>
       <textarea ref={box} className="input" rows={2} value={q} onChange={e => setQ(e.target.value)} placeholder="What do you need help with? The gate code, who to call, what the scope says about…" aria-label="Your question" />
       <div className="row wrap" style={{ gap: 8 }}>
         <button className="btn primary sm" onClick={ask} disabled={!!busy}>{busy === 'ask' ? <><span className="spin" /> Reading the job</> : 'Ask'}</button>
-        <button className="btn ghost sm" onClick={toDispatch} disabled={!!busy || sent || (asked || q).trim().length < 5}>{sent ? 'Sent to dispatch' : 'Send the question to dispatch'}</button>
+        <button className="btn ghost sm" onClick={toDispatch} disabled={!!busy || sent || (asked || q).trim().length < 5}>{sent ? 'Sent to the office' : 'Send the question to the office'}</button>
       </div>
       {a && <div className={`jl-answer ${a.urgent ? 'urgent' : ''}`} role="status">
         <div className="eyebrow">Answer by the AI · check it before you rely on it</div>
         <div className="jl-answer-text">{a.answer}</div>
-        {a.sources.length > 0 && <div className="tiny mute">From: {a.sources.join(' · ')}</div>}{!a.found && <div className="tiny mute">The job and the records do not answer that. Send the question to dispatch.</div>}
+        {a.sources.length > 0 && <div className="tiny mute">From: {a.sources.join(' · ')}</div>}{!a.found && <div className="tiny mute">The job and the records do not answer that. Send the question to the office.</div>}
         <div className="row" style={{ marginTop: 8 }}><button className="btn ghost sm" onClick={save} disabled={!!busy || saved}>{saved ? 'Saved to the job log' : 'Save to the job log'}</button></div>
       </div>}
     </div>
@@ -137,12 +138,12 @@ export function Handoff({ jobId, onClose }: { jobId: string; onClose: () => void
               <div className="ho-title">{h.job.title}</div>
               <div className="small mute">{h.job.customer}{h.job.site ? ` · ${h.job.site}` : ''}{h.job.lsd ? <> · <span className="mono">{h.job.lsd}</span></> : null}</div>
               {(h.job.contact || h.job.access) && <div className="small" style={{ marginTop: 6 }}>{h.job.contact && <div><b>On site contact:</b> {h.job.contact}{h.job.contact_phone ? <> · <a href={`tel:${h.job.contact_phone}`}>{h.job.contact_phone}</a></> : null}</div>}{h.job.access && <div><b>Access:</b> {h.job.access}</div>}</div>}
-              {h.crew.length > 0 && <div className="small mute" style={{ marginTop: 6 }}>Crew on this job: {h.crew.map((p: any, i: number) => <span key={p.id}>{i ? ', ' : ''}<Link to={`/people/${p.id}`} onClick={onClose}>{p.name}</Link> ({p.unit_no})</span>)}</div>}
+              {h.crew.length > 0 && <div className="small mute" style={{ marginTop: 6 }}>Staff on this job: {h.crew.map((p: any, i: number) => <span key={p.id}>{i ? ', ' : ''}<Link to={`/people/${p.id}`} onClick={onClose}>{p.name}</Link> ({p.unit_no})</span>)}</div>}
             </div>
 
-            {empty && <div className="empty small">Nothing is logged on this job yet. Entries from the job log, the crew’s Arrived taps and their photos show here as they come in.</div>}
+            {empty && <div className="empty small">Nothing is logged on this job yet. Entries from the job log, the team’s Arrived taps and their photos show here as they come in.</div>}
 
-            {h.next.length > 0 && <section className="ho-sec ho-next"><h3>For the next crew</h3>
+            {h.next.length > 0 && <section className="ho-sec ho-next"><h3>For the next shift</h3>
               <ul className="ho-list">{h.next.map((n: any) => <Line key={n.id} time={`${n.date.slice(5)} ${n.time}`} by={n.who}><div className="ho-note">{n.text}</div><AttachmentList items={n.attachments} /></Line>)}</ul></section>}
 
             {h.check.length > 0 && <section className="ho-sec ho-check"><h3>Check before relying on this</h3><ul>{h.check.map((c: string, i: number) => <li key={i}>{c}</li>)}</ul></section>}

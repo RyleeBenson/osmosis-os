@@ -1,4 +1,4 @@
-// What trucks a job, quote or request asks for: only ever the company's own unit types. A company built by setup may have
+// What vehicles a job, quote or request asks for: only ever the company's own unit types. A company built by setup may have
 // no "vac" at all, and a job saved with one could never be filled (studio, 2026-12-15).
 import { TYPES_BY_INDUSTRY } from './sample';
 
@@ -7,7 +7,7 @@ type TypeRow = { code: string; label: string; powered?: number };
 const low = (s: unknown) => String(s ?? '').trim().toLowerCase();
 
 export const companyTypes = async (db: D1Database) => (await db.prepare('SELECT code, label, powered FROM unit_types ORDER BY sort, label').all<TypeRow>()).results;
-/** The type a new job starts on: the first truck on the company's list that isn't a pickup. The screens use the same rule (web/src/ops.ts). */
+/** The type a new job starts on: the first vehicle on the company's list that isn't a pickup. The screens use the same rule (web/src/ops.ts). */
 export const startType = (types: TypeRow[]) => (types.find(t => t.powered && t.code !== 'pickup') ?? types[0])?.code ?? '';
 export const typeNamed = (types: TypeRow[], said: unknown) => types.find(t => low(t.code) === low(said)) ?? types.find(t => low(t.label) === low(said));
 /** "2× Vac truck, 1× Pickup" for people to read. */
@@ -32,7 +32,7 @@ const standardTypes = () => standard ??= new Map(Object.values(TYPES_BY_INDUSTRY
 /** The standard code for a type the owner named the standard way ("Vac truck" is vac), so the price list lines up with it. */
 export const standardCode = (label: string) => standardTypes().get(low(label));
 
-/** Which oilfield truck a type code means for the safety form, however the company's list spells it (vac-truck, hydrovac-truck). */
+/** Which oilfield vehicle a type code means for the safety form, however the company's list spells it (vac-truck, hydrovac-truck). */
 export const truckKind = (code: unknown) => {
   const c = low(code);
   return /hydro-?vac/.test(c) ? 'hydrovac' : /(^|-)vac(uum)?(-|$)/.test(c) ? 'vac' : /^flush-?by/.test(c) ? 'flushby' : /^pressure(-truck|-pumper)?$/.test(c) ? 'pressure' : /^picker/.test(c) ? 'picker' : c;

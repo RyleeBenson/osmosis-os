@@ -1,15 +1,14 @@
-// Site map (Location map standard, 2026-12-05): one satellite map for every location in Ops. Search any LSD, UWI,
-// licence, well, facility, operator or one of your sites and fly there. Pads are sized by well count and coloured by
-// state, facilities are typed, recent spuds show where rigs are working, and your own sites sit on top. Pick anything
-// for its site panel: public facts with their source, the licensee's head office, what's nearby, your jobs and
-// contacts there, and the team's notes (gate codes, access, hazards, photos).
+// Site map: one satellite map for every location in a company's workspace. Its own sites, today's jobs, yards and the
+// team's tags, searched by name or address. Pick anything for its panel: jobs and contacts there, and the team's notes
+// (gate codes, access, hazards, photos). Oilfield companies also get public Alberta energy data (wells grouped into
+// pads, facilities, recent spuds) and can search by LSD, UWI, licence or operator; the server sends it to nobody else.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { makeMap, setBase, maplibregl, type Base } from '../map';
 import { toast, Link, Icon, toastErr } from '../ui';
 import { Comments } from './Team';
 import { Directions } from '../place';
-import { useMeta } from '../ops';
+import { useMeta, oil as oilOn } from '../ops';
 import { openAsk } from '../ask';
 import { AddToRoute, RouteTab } from './Sites';
 import { MapAsk, DrawnLayer, readDrawn, DRAW_EVENT, type Drawn } from '../mapask';
@@ -108,7 +107,7 @@ export default function SiteMap() {
   const canAsk = !!meta && ['owner', 'dispatcher', 'office', 'sales', 'manager', 'supervisor'].includes(meta.role);
   const canRoute = !!meta?.permissions.includes('sites');
   // AER wells, facilities and rigs are oilfield data: other kinds of work see only their own sites, jobs, yards and tags.
-  const ind = (meta?.settings as any)?.industry as string | undefined, oil = !ind || ind === 'oilfield';
+  const ind = (meta?.settings as any)?.industry as string | undefined, oil = ind === 'oilfield';
   const OURS = OUR_LAYERS.map(([k]) => k);
   useEffect(() => { if (meta && !oil) setShow(s => (s.every(k => OURS.includes(k)) ? s : s.filter(k => OURS.includes(k)))); }, [meta, oil]);
   const [panel, setPanel] = useState<'layers' | 'find' | 'route'>(() => { const v = new URLSearchParams(location.search).get('panel'); return v === 'find' || v === 'route' ? v : 'layers'; });
@@ -163,7 +162,7 @@ export default function SiteMap() {
   };
 
   useEffect(() => {
-    const map = makeMap(el.current!, 'satellite', [-116.2, 54.6], 6.2);
+    const map = makeMap(el.current!, 'satellite');
     mapRef.current = map; map.scrollZoom.enable(); setMapObj(map);
     map.on('styleimagemissing', (e: any) => { const img = drawIcon(e.id); if (img && !map.hasImage(e.id)) map.addImage(e.id, img, { pixelRatio: 2 }); });
     map.on('load', () => {
@@ -185,6 +184,9 @@ export default function SiteMap() {
       }
       map.on('click', 'cl', (e: any) => map.easeTo({ center: e.lngLat, zoom: Math.min(map.getZoom() + 2.5, 13) }));
       map.on('moveend', load); load();
+      // Open around the company's own places, unless the link already points at one.
+      const has = new URLSearchParams(location.search);
+      if (!has.get('id') && !has.get('draw')) api('/api/ops/sitemap/start').then(s => { if (s.bounds && mapRef.current === map) map.fitBounds(s.bounds, { padding: 60, maxZoom: 12, animate: false }); }).catch(() => {});
     });
     return () => map.remove();
   }, []);
@@ -221,9 +223,9 @@ export default function SiteMap() {
     e?.preventDefault(); if (q.trim().length < 2) return;
     try {
       const d = await api(`/api/ops/sitemap/search?q=${encodeURIComponent(q.trim())}`);
-      setHits(d.results); setPanel('find');
+      setHits(d.results); if (oil) setPanel('find');
       if (d.results.length === 1 || d.results[0]?.kind === 'lsd') pick(d.results[0]);
-      if (!d.results.length) toast('Nothing matches. Try an LSD like 10-09-053-13W5, a UWI, a licence, a facility or an operator.');
+      if (!d.results.length) toast(oil ? 'Nothing matches. Try an LSD like 10-09-053-13W5, a UWI, a licence, a facility or an operator.' : 'Nothing matches. Try one of your sites, or a full address.');
     } catch (err: any) { toastErr(err.message); }
   }
   function pick(h: any) {
@@ -234,12 +236,21 @@ export default function SiteMap() {
   const chipOn = (keys: string[]) => keys.every(k => show.includes(k));
   const chip = (keys: string[]) => setShow(s => (keys.every(k => s.includes(k)) ? s.filter(x => !keys.includes(x)) : [...new Set([...s, ...keys])]));
 
+  const hitList = hits && <section className="sm-hits" aria-label="Search results">
+              <div className="row tiny mute" style={{ padding: '6px 0' }}><span>Search results for "{q}"</span><span className="sp" /><button className="linkish tiny" onClick={() => setHits(null)}>Clear</button></div>
+              {hits.length === 0 ? <div className="small mute" style={{ padding: '6px 0' }}>Nothing matches that.</div> : hits.map((h, i) => (
+                <button key={i} className={`fx-row sm-hit ${sel?.id === h.id ? 'on' : ''}`} onClick={() => pick(h)}>
+                  <span><b>{h.label}</b><br /><span className="tiny mute">{h.sub}</span></span>
+                  <span className="tiny mute">{({ lsd: 'LSD', well: 'Well', fac: 'Facility', site: 'Your site', licensee: 'Operator', yard: 'Your location', pt: 'Address' } as any)[h.kind]}</span>
+                </button>))}
+            </section>;
+
   return (
     <div className="fx sm-map">
       <div className="fx-map">
         <div ref={el} style={{ position: 'absolute', inset: 0 }} />
         <form className="fx-search" onSubmit={search} role="search">
-          <input className="input" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={oil ? "LSD, UWI, facility or your site" : "Your site, address or LSD"} aria-label="Search the map" autoCapitalize="characters" />
+          <input className="input" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={oil ? 'LSD, UWI, facility or your site' : 'Your site or an address'} aria-label="Search the map" autoCapitalize={oil ? 'characters' : 'off'} />
           <button className="btn">Find</button>
         </form>
         <div className="fx-ctl">
@@ -264,6 +275,7 @@ export default function SiteMap() {
         </div>}
         {panel === 'layers' ? (
           <div className="fx-list sm-layers">
+            {!oil && hitList}
             {oil && count && count.zoom >= 12 && <div className="tiny mute">In view: {count.pads.toLocaleString('en-CA')} pads, {count.facilities.toLocaleString('en-CA')} facilities, {count.spuds} recent spuds, {count.ours} of your sites.</div>}
             {oil && <section className="sm-legend">
               {LAYERS.map(([k, label]) => (
@@ -299,14 +311,7 @@ export default function SiteMap() {
         ) : (<>
           <Finder f={flt} set={setFlt} sort={sort} setSort={setSort} active={!show.includes('inactive')} setActive={v => setShow(s => v ? s.filter(x => x !== 'inactive') : [...s, 'inactive'])} />
           <div className="fx-list">
-            {hits && <section className="sm-hits" aria-label="Search results">
-              <div className="row tiny mute" style={{ padding: '6px 0' }}><span>Search results for "{q}"</span><span className="sp" /><button className="linkish tiny" onClick={() => setHits(null)}>Clear</button></div>
-              {hits.length === 0 ? <div className="small mute" style={{ padding: '6px 0' }}>Nothing matches that.</div> : hits.map((h, i) => (
-                <button key={i} className={`fx-row sm-hit ${sel?.id === h.id ? 'on' : ''}`} onClick={() => pick(h)}>
-                  <span><b>{h.label}</b><br /><span className="tiny mute">{h.sub}</span></span>
-                  <span className="tiny mute">{({ lsd: 'LSD', well: 'Well', fac: 'Facility', site: 'Your site', licensee: 'Operator' } as any)[h.kind]}</span>
-                </button>))}
-            </section>}
+            {hitList}
             {found && found.total === 0 && <div className="tiny mute sm-count">Nothing in view matches. <button className="linkish tiny" onClick={() => { const m = mapRef.current; if (m) m.jumpTo({ zoom: Math.max(6, Math.min(10, m.getZoom() - 3)) }); }}>Zoom out</button> or loosen a filter.</div>}
             {found && found.total > 0 && <div className="tiny mute sm-count">{`${found.total > 100 ? `First 100 of ${(found as any).capped ? 'more than ' : ''}${found.total.toLocaleString('en-CA')}` : found.total} in view · distance from ${found.from === 'yards' ? 'your nearest yard' : 'the middle of the map (add a yard location in Settings to measure from it)'}`}</div>}
             {found?.results.map(r => (
@@ -472,7 +477,7 @@ function Panel({ place: p, err, onClose, onPick, onTagged, canRoute, onRouted }:
           <button className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => openAsk(`Tell me about ${p.title} (${p.facility.id}), operated by ${p.facility.operator}: what we've done there or nearby, who to call, and new drilling around it.`)}>{Icon.spark} Ask {AGENT}</button>
         </section>}
 
-        {p.kind === 'lsd' && <section>
+        {p.kind === 'lsd' && oilOn() && <section>
           <h3>Wells in this LSD</h3>
           {p.pads.length === 0 ? <div className="small mute">No standing wells on the current list.</div> : p.pads.map((x: any) => <button key={x.id} className="fx-row" onClick={() => onPick('pad', x.id)}><span>{x.n} well{x.n === 1 ? '' : 's'} · {x.licensee}</span><span className="tiny mute mono">{x.lsd}</span></button>)}
         </section>}
@@ -495,7 +500,7 @@ function Panel({ place: p, err, onClose, onPick, onTagged, canRoute, onRouted }:
 
         {p.lat != null && <ImageryTags lat={Number(p.lat)} lon={Number(p.lon)} onTagged={onTagged} />}
         {p.entity && <Comments entity={p.entity} id={p.id} title="Team notes" />}
-        <div className="tiny mute">Sources: {(p.sources ?? []).join(' · ')}. Public data can be out of date; field contacts come from your customers and your team's notes.</div>
+        <div className="tiny mute">{(p.sources ?? []).length > 0 && <>Sources: {p.sources.join(' · ')}. </>}{oilOn() && <>Public data can be out of date; field contacts come from your customers and your team's notes.</>}</div>
       </div>
     </div>
   );

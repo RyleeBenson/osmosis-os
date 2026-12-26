@@ -1,6 +1,6 @@
-// Capture: photograph or paste anything (paper field ticket, supplier invoice or receipt, the shop whiteboard,
+// Capture: photograph or paste anything (a paper work order, supplier invoice or receipt, a schedule on a whiteboard,
 // a customer's work order, PO, email or text message) and the AI reads it into a draft record. Names are matched
-// to the company's own customers, trucks, people and jobs on the server; nothing is saved until someone checks
+// to the company's own customers, vehicles, people and jobs on the server; nothing is saved until someone checks
 // the draft and presses Create.
 import { Hono, type Context } from 'hono';
 import { companyContext, isCrew } from './tenant';
@@ -12,7 +12,6 @@ import { logEvent } from './timeline';
 import { insertTicket, log, priceList } from './tickets';
 import { startType, typeNamed } from './unitneeds';
 import { parseLsd, lsdLocation, fmtLsd } from './roads';
-import { sampleKind } from './sample-service';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 const T = (c: Context<Ctx>) => c.get('tenant');
@@ -32,13 +31,13 @@ const TOOL = {
   input_schema: {
     type: 'object', required: ['kind', 'summary'],
     properties: {
-      kind: { type: 'string', enum: KINDS, description: 'field_ticket: a service ticket for work done (ours or a customer\'s form). supplier_invoice: a bill or receipt we have to pay (fuel, parts, repairs, disposal, rentals). whiteboard: a photo of a dispatch board / schedule listing trucks and jobs. work_order: a customer asking for work (work order, PO, email, text). event: a calendar entry typed by staff (time off, shop day, or a job). message: anything else, e.g. a question.' },
+      kind: { type: 'string', enum: KINDS, description: 'field_ticket: a signed record of work done, such as a work order or service report (ours or a customer\'s form). supplier_invoice: a bill or receipt we have to pay. whiteboard: a photo of a schedule listing who or what is on which job. work_order: a customer asking for work (work order, PO, email, text). event: a calendar entry typed by staff (time off, a day in the shop, or a job). message: anything else, e.g. a question.' },
       summary: { type: 'string', description: 'One plain sentence: what this is.' },
       unclear: { type: 'array', items: { type: 'string' }, description: 'Only values that are illegible, contradictory, or truly ambiguous on the document (max 3, a few words each). Do NOT list normal inferences like resolving "tomorrow", a default start time, or using a unit type.' },
-      field_ticket: { type: 'object', properties: { ticket_no: { type: 'string' }, customer: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD' }, unit_no: { type: 'string' }, job_number: { type: 'string' }, site: { type: 'string', description: 'site name, address or legal land location (LSD)' }, po: { type: 'string' }, afe: { type: 'string', description: 'AFE or cost code, only if written' }, start_time: { type: 'string', description: 'HH:MM 24h' }, end_time: { type: 'string', description: 'HH:MM 24h' }, crew: { type: 'array', items: { type: 'string' } }, description: { type: 'string' }, lines: { type: 'array', items: lineSchema }, signed_by: { type: 'string' }, total: { type: 'number' } } },
-      supplier_invoice: { type: 'object', properties: { vendor: { type: 'string' }, invoice_no: { type: 'string' }, date: { type: 'string' }, category: { type: 'string', enum: COST_CATS }, subtotal: { type: 'number' }, gst: { type: 'number' }, total: { type: 'number' }, unit_no: { type: 'string', description: 'truck the cost is for, if written' }, job_number: { type: 'string' }, description: { type: 'string', description: 'what was bought, in a few words' } } },
+      field_ticket: { type: 'object', properties: { ticket_no: { type: 'string' }, customer: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD' }, unit_no: { type: 'string' }, job_number: { type: 'string' }, site: { type: 'string', description: 'place name or address, exactly as written' }, po: { type: 'string' }, afe: { type: 'string', description: 'cost code or reference, only if written' }, start_time: { type: 'string', description: 'HH:MM 24h' }, end_time: { type: 'string', description: 'HH:MM 24h' }, crew: { type: 'array', items: { type: 'string' } }, description: { type: 'string' }, lines: { type: 'array', items: lineSchema }, signed_by: { type: 'string' }, total: { type: 'number' } } },
+      supplier_invoice: { type: 'object', properties: { vendor: { type: 'string' }, invoice_no: { type: 'string' }, date: { type: 'string' }, category: { type: 'string', enum: COST_CATS }, subtotal: { type: 'number' }, gst: { type: 'number' }, total: { type: 'number' }, unit_no: { type: 'string', description: 'our vehicle or equipment number the cost is for, if written' }, job_number: { type: 'string' }, description: { type: 'string', description: 'what was bought, in a few words' } } },
       whiteboard: { type: 'object', properties: { date: { type: 'string' }, rows: { type: 'array', items: { type: 'object', properties: { unit_no: { type: 'string' }, customer: { type: 'string' }, job_number: { type: 'string' }, site: { type: 'string' }, start_time: { type: 'string' }, end_time: { type: 'string' }, hours: { type: 'number' }, crew: { type: 'array', items: { type: 'string' } }, note: { type: 'string' } } } } } },
-      work_order: { type: 'object', properties: { customer: { type: 'string' }, contact_name: { type: 'string' }, contact_phone: { type: 'string' }, site: { type: 'string', description: 'site name, address or legal land location (LSD)' }, date: { type: 'string' }, start_time: { type: 'string' }, hours: { type: 'number' }, title: { type: 'string', description: 'short job title in the sender\'s words, e.g. Spill clean-up' }, scope: { type: 'string' }, po: { type: 'string' }, urgent: { type: 'boolean' }, units: { type: 'array', description: 'Our vehicles or equipment they ask us to send, only when they ask for a particular kind. Leave it out otherwise. Things to pick up, deliver, test or repair are not units: "pick up six pressure gauges" asks for no units, "send a pickup for nine cylinders" asks for one pickup.', items: { type: 'object', properties: { type: { type: 'string', description: 'unit type code' }, qty: { type: 'number', description: 'how many of our units they ask for, never how many items are being moved or worked on. 1 if they don\'t say.' } } } } } },
+      work_order: { type: 'object', properties: { customer: { type: 'string' }, contact_name: { type: 'string' }, contact_phone: { type: 'string' }, site: { type: 'string', description: 'place name or address, exactly as written' }, date: { type: 'string' }, start_time: { type: 'string' }, hours: { type: 'number' }, title: { type: 'string', description: 'short job title in the sender\'s words, e.g. Spill clean-up' }, scope: { type: 'string' }, po: { type: 'string' }, urgent: { type: 'boolean' }, units: { type: 'array', description: 'Our vehicles or equipment they ask us to send, only when they ask for a particular kind. Leave it out otherwise. Things to pick up, deliver, test or repair are not units: "pick up six pressure gauges" asks for no units, "send a pickup for nine cylinders" asks for one pickup.', items: { type: 'object', properties: { type: { type: 'string', description: 'unit type code' }, qty: { type: 'number', description: 'how many of our units they ask for, never how many items are being moved or worked on. 1 if they don\'t say.' } } } } } },
       event: { type: 'object', properties: { type: { type: 'string', enum: ['time_off', 'maintenance'] }, person: { type: 'string' }, unit_no: { type: 'string' }, start_date: { type: 'string' }, end_date: { type: 'string' }, start_time: { type: 'string' }, hours: { type: 'number' }, reason: { type: 'string' } } },
       message: { type: 'object', properties: { reply: { type: 'string', description: 'a short suggested reply' } } },
     },
@@ -91,7 +90,7 @@ async function resolve(t: Tenant, ctx: any, x: any, text = '') {
   if (kind === 'field_ticket') {
     const f = x.field_ticket ?? {};
     const job = matchJob(ctx, f.job_number); const cu = (job && ctx.customers.find((c: any) => c.id === job.customer_id)) || need('Customer', matchCustomer(ctx, f.customer), f.customer);
-    const unit = need('Truck', matchUnit(ctx, f.unit_no), f.unit_no);
+    const unit = need('Vehicle', matchUnit(ctx, f.unit_no), f.unit_no);
     const prices = cu ? await priceList(t.db, cu.id) : ctx.prices;
     const date = cleanDay(f.date, today);
     const booking = job && unit ? await t.db.prepare(`SELECT id FROM bookings WHERE job_id=? AND unit_id=? AND SUBSTR(start_at,1,10)=? LIMIT 1`).bind(job.id, unit.id, date).first<any>() : null;
@@ -103,13 +102,13 @@ async function resolve(t: Tenant, ctx: any, x: any, text = '') {
     });
     if (f.total && lines.length) { const sum = lines.reduce((s: number, l: any) => s + l.qty * l.rate, 0) * 1.05; if (Math.abs(sum - num(f.total)) > 2) warn.push(`The paper total is $${num(f.total).toFixed(2)}; the lines at price-book rates come to $${sum.toFixed(2)}.`); }
     const crew = (f.crew ?? []).map((n: string) => ({ raw: n, person: matchPerson(ctx, n) }));
-    for (const c of crew) if (!c.person) warn.push(`Crew “${c.raw}” isn’t on the team list.`);
-    if (!cu) warn.push('Pick the customer before creating the ticket.');
+    for (const c of crew) if (!c.person) warn.push(`“${c.raw}” isn’t on the team list.`);
+    if (!cu) warn.push('Pick the customer before creating this.');
     return { kind, warn, data: { customer_id: cu?.id ?? '', customer: cu?.name ?? f.customer ?? '', job_id: job?.id ?? null, job_number: job?.number ?? f.job_number ?? '', unit_id: unit?.id ?? null, unit_no: unit?.unit_no ?? f.unit_no ?? '', booking_id: booking?.id ?? null, work_date: date, start_at: f.start_time ? `${date}T${cleanTime(f.start_time)}` : '', end_at: f.end_time ? `${date}T${cleanTime(f.end_time, '17:00')}` : '', po: str(f.po, 60), afe: str(f.afe, 60), description: str(f.description, 1500), paper_no: str(f.ticket_no, 40), signed_by: str(f.signed_by, 80), crew: crew.filter((c: any) => c.person).map((c: any) => ({ person_id: c.person.id, name: c.person.name, role: 'operator' })), lines } };
   }
   if (kind === 'supplier_invoice') {
     const f = x.supplier_invoice ?? {};
-    const unit = need('Truck', matchUnit(ctx, f.unit_no), f.unit_no); const job = need('Job', matchJob(ctx, f.job_number), f.job_number);
+    const unit = need('Vehicle', matchUnit(ctx, f.unit_no), f.unit_no); const job = need('Job', matchJob(ctx, f.job_number), f.job_number);
     const total = num(f.total), gst = num(f.gst) || (total ? money(total - total / 1.05) : 0), sub = num(f.subtotal) || money(total - gst);
     if (!total) warn.push('No total found. Enter it before saving.');
     return { kind, warn, data: { vendor: str(f.vendor, 80), ref: str(f.invoice_no, 40), cost_date: cleanDay(f.date, today), category: COST_CATS.includes(f.category) ? f.category : 'other', subtotal: sub, gst, total: total || money(sub + gst), unit_id: unit?.id ?? null, unit_no: unit?.unit_no ?? f.unit_no ?? '', job_id: job?.id ?? null, job_number: job?.number ?? f.job_number ?? '', description: str(f.description, 300) } };
@@ -122,8 +121,8 @@ async function resolve(t: Tenant, ctx: any, x: any, text = '') {
       const jobGuess = job ?? (cu ? ctx.jobs.find((j: any) => j.customer_id === cu.id && j.req_date === date) : null);
       const start = cleanTime(r.start_time), hours = num(r.hours) || (r.end_time ? Math.max(1, (Date.parse(`2000-01-01T${cleanTime(r.end_time, '17:00')}:00Z`) - Date.parse(`2000-01-01T${start}:00Z`)) / 3600_000) : 8);
       const crew = (r.crew ?? []).map((n: string) => ({ raw: n, person: matchPerson(ctx, n) }));
-      const issues = [!unit && `truck “${r.unit_no ?? '?'}” not found`, !jobGuess && `no job for ${cu?.name ?? r.customer ?? 'this row'} on ${date}`, ...crew.filter((c: any) => !c.person).map((c: any) => `“${c.raw}” not on the team`)].filter(Boolean);
-      return { unit_id: unit?.id ?? null, unit_no: unit?.unit_no ?? r.unit_no ?? '', job_id: jobGuess?.id ?? null, job_number: jobGuess?.number ?? r.job_number ?? '', customer: cu?.name ?? r.customer ?? '', site: str(r.site, 80), start_at: `${date}T${start}`, hours: Math.round(hours * 4) / 4, crew: crew.filter((c: any) => c.person).map((c: any, i: number) => ({ person_id: c.person.id, name: c.person.name, role: i === 0 ? 'operator' : 'swamper' })), note: str(r.note, 200), issues };
+      const issues = [!unit && `vehicle “${r.unit_no ?? '?'}” not found`, !jobGuess && `no job for ${cu?.name ?? r.customer ?? 'this row'} on ${date}`, ...crew.filter((c: any) => !c.person).map((c: any) => `“${c.raw}” not on the team`)].filter(Boolean);
+      return { unit_id: unit?.id ?? null, unit_no: unit?.unit_no ?? r.unit_no ?? '', job_id: jobGuess?.id ?? null, job_number: jobGuess?.number ?? r.job_number ?? '', customer: cu?.name ?? r.customer ?? '', site: str(r.site, 80), start_at: `${date}T${start}`, hours: Math.round(hours * 4) / 4, crew: crew.filter((c: any) => c.person).map((c: any, i: number) => ({ person_id: c.person.id, name: c.person.name, role: i === 0 ? 'operator' : 'helper' })), note: str(r.note, 200), issues };
     });
     return { kind, warn, data: { date, rows } };
   }
@@ -139,7 +138,7 @@ async function resolve(t: Tenant, ctx: any, x: any, text = '') {
     // Only a unit type the company has brings its count. "Six gauges" is cargo, not six vans (found filming on live, 2026-12-16).
     const units = (f.units ?? []).filter((u: any) => typeNamed(ctx.types, u.type)).map((u: any) => ({ type: typeNamed(ctx.types, u.type)!.code, qty: Math.max(1, Math.min(200, Math.round(num(u.qty) || 1))) }));
     // The AI sometimes drops a unit the customer named, so look for the company's own unit names in the words. Not "pickup":
-    // that is usually the errand, not the truck. Still nothing: it starts on the usual unit, and says that is a guess.
+    // that is usually the errand, not the vehicle. Still nothing: it starts on the usual unit, and says that is a guess.
     if (!units.length) {
       const flat = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), said = ` ${flat([text, x.summary, f.title, f.scope].join(' '))} `;
       for (const y of ctx.types.filter((y: any) => { const l = flat(y.label); return l && !/^pick ?up/.test(l) && (said.includes(` ${l} `) || said.includes(` ${l}s `)); }).slice(0, 3)) units.push({ type: y.code, qty: 1 });
@@ -152,7 +151,7 @@ async function resolve(t: Tenant, ctx: any, x: any, text = '') {
   if (kind === 'event') {
     const f = x.event ?? {};
     if (f.type === 'time_off') { const p = need('Person', matchPerson(ctx, f.person), f.person); return { kind: 'time_off', warn, data: { person_id: p?.id ?? '', person: p?.name ?? f.person ?? '', start_date: cleanDay(f.start_date, today), end_date: cleanDay(f.end_date || f.start_date, today), reason: str(f.reason, 120) || 'Time off' } }; }
-    const u = need('Truck', matchUnit(ctx, f.unit_no), f.unit_no); const d = cleanDay(f.start_date, today); const st = cleanTime(f.start_time);
+    const u = need('Vehicle', matchUnit(ctx, f.unit_no), f.unit_no); const d = cleanDay(f.start_date, today); const st = cleanTime(f.start_time);
     return { kind: 'maintenance', warn, data: { unit_id: u?.id ?? '', unit_no: u?.unit_no ?? f.unit_no ?? '', start_at: `${d}T${st}`, hours: num(f.hours) || 8, note: str(f.reason, 200) || 'Shop' } };
   }
   return { kind: 'message', warn, data: { reply: str(x.message?.reply, 600) } };
@@ -175,13 +174,13 @@ export async function readIntoCapture(env: Env, t: Tenant, b: { files?: string[]
   if (files.reduce((s, f) => s + f.length, 0) > 24_000_000) throw new Error('Those files are too large. Try fewer pages or smaller photos.');
   const ctx = await context(t);
   const content: any[] = files.map(f => { const [, mt, data] = /^data:([^;]+);base64,(.*)$/.exec(f)!; return mt === 'application/pdf' ? { type: 'document', source: { type: 'base64', media_type: mt, data } } : { type: 'image', source: { type: 'base64', media_type: mt, data } }; });
-  const hint = b.hint === 'calendar' ? 'This was typed into the calendar by staff: it is an event (time off or shop day) or a job (use work_order).' : b.note ? b.note : b.hint ? `The person said this is a ${b.hint}.` : '';
+  const hint = b.hint === 'calendar' ? 'This was typed into the calendar by staff: it is an event (time off or a day in the shop) or a job (use work_order).' : b.note ? b.note : b.hint ? `The person said this is a ${b.hint}.` : '';
   content.push({ type: 'text', text: `${text ? `Text:\n"""${text}"""\n\n` : ''}${hint}\nRead it and call record. Use dates as YYYY-MM-DD; today is ${ctx.today} (${new Date(ctx.today + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' })}); resolve "tomorrow", "Tuesday", "next week" from that. Times in 24h HH:MM.` });
   const system = `You read documents and messages for ${companyContext(t.company.name, t.settings)}. Read handwriting carefully. Never invent values: leave a field out if it isn't there, and list doubtful readings in "unclear". Use the company's own names when the document clearly refers to them.
 Customers: ${ctx.customers.map((x: any) => x.name).join('; ')}
-Trucks: ${ctx.units.map((u: any) => `${u.unit_no} (${u.type})`).join(', ')}
+Vehicles and equipment: ${ctx.units.map((u: any) => `${u.unit_no} (${u.type})`).join(', ')}
 Unit type codes: ${ctx.types.map((x: any) => `${x.code}=${x.label}`).join(', ')}
-Crew: ${ctx.people.map((p: any) => p.name).join(', ')}
+People: ${ctx.people.map((p: any) => p.name).join(', ')}
 Recent and upcoming jobs: ${ctx.jobs.map((j: any) => `${j.number} ${j.customer} ${j.req_date} ${j.title}`).join(' | ').slice(0, 5000)}
 Price book codes: ${ctx.prices.map((p: any) => `${p.code}=${p.label}/${p.uom}`).join(', ')}`;
   const meter = newMeter();
@@ -208,7 +207,7 @@ capture.get('/:id/file/:n', async c => {
   return new Response(Uint8Array.from(atob(data), ch => ch.charCodeAt(0)), { headers: { 'content-type': mt, 'cache-control': 'private, max-age=3600' } });
 });
 
-/** Field tickets and supplier costs are created here; jobs, bookings and time off go through their own endpoints (same role checks), then /done. */
+/** Work orders and supplier costs are created here; jobs, bookings and time off go through their own endpoints (same role checks), then /done. */
 capture.post('/:id/apply', async c => {
   const t = T(c); const db = t.db;
   const cap = await db.prepare('SELECT * FROM captures WHERE id=?').bind(c.req.param('id')).first<any>();
@@ -218,14 +217,14 @@ capture.post('/:id/apply', async c => {
   if (kind === 'field_ticket') {
     need(c, 'tickets.write');
     if (!d.customer_id) throw new Error('Pick the customer.'); if (!DAY.test(d.work_date ?? '')) throw new Error('Pick the work date.');
-    if (isCrew(t.role) && d.job_id && !(await db.prepare('SELECT 1 FROM crew cr JOIN bookings b ON b.id=cr.booking_id WHERE b.job_id=? AND cr.person_id=?').bind(d.job_id, t.personId).first())) throw Object.assign(new Error('Only the crew on that job can file its ticket.'), { status: 403 });
+    if (isCrew(t.role) && d.job_id && !(await db.prepare('SELECT 1 FROM crew cr JOIN bookings b ON b.id=cr.booking_id WHERE b.job_id=? AND cr.person_id=?').bind(d.job_id, t.personId).first())) throw Object.assign(new Error('Only the people on that job can file its work.'), { status: 403 });
     let crew = d.crew ?? [];
     if (d.booking_id && !crew.length) crew = (await db.prepare('SELECT cr.person_id, cr.role, p.name FROM crew cr JOIN people p ON p.id=cr.person_id WHERE cr.booking_id=?').bind(d.booking_id).all<any>()).results;
     if (isCrew(t.role) && t.personId && !crew.some((x: any) => x.person_id === t.personId)) crew.push({ person_id: t.personId, name: t.actor, role: 'operator' });
-    const tk = await insertTicket(t, { ...d, start_at: HM.test(String(d.start_at).slice(11)) ? d.start_at : '', end_at: HM.test(String(d.end_at).slice(11)) ? d.end_at : '', crew, description: [d.description, d.paper_no && `Paper ticket ${d.paper_no}`].filter(Boolean).join('\n'), lines: (d.lines ?? []).map((l: any) => ({ ...l, qty: num(l.qty), rate: num(l.rate) })) });
+    const tk = await insertTicket(t, { ...d, start_at: HM.test(String(d.start_at).slice(11)) ? d.start_at : '', end_at: HM.test(String(d.end_at).slice(11)) ? d.end_at : '', crew, description: [d.description, d.paper_no && `Paper number ${d.paper_no}`].filter(Boolean).join('\n'), lines: (d.lines ?? []).map((l: any) => ({ ...l, qty: num(l.qty), rate: num(l.rate) })) });
     const files = JSON.parse(cap.files || '[]').filter((f: string) => f.startsWith('data:image/'));
-    for (const f of files) await db.prepare('INSERT INTO ticket_photos (id,ticket_id,data,caption,created_at) VALUES (?,?,?,?,?)').bind(nid('tp'), tk.id, f, 'Scanned paper ticket', nowIso()).run();
-    await log(db, tk.id, t.actor, 'scanned', `Read from a ${cap.source === 'pdf' ? 'PDF' : cap.source === 'photo' ? 'photo of the paper ticket' : 'message'}${d.signed_by ? `; signed on paper by ${str(d.signed_by, 80)}` : ''}`);
+    for (const f of files) await db.prepare('INSERT INTO ticket_photos (id,ticket_id,data,caption,created_at) VALUES (?,?,?,?,?)').bind(nid('tp'), tk.id, f, 'Scanned paper', nowIso()).run();
+    await log(db, tk.id, t.actor, 'scanned', `Read from a ${cap.source === 'pdf' ? 'PDF' : cap.source === 'photo' ? 'photo of the paper' : 'message'}${d.signed_by ? `; signed on paper by ${str(d.signed_by, 80)}` : ''}`);
     result = `ticket:${tk.id}`;
   } else if (kind === 'supplier_invoice') {
     if (!['owner', 'office', 'dispatcher', 'field'].includes(t.role)) throw Object.assign(new Error('Your role can’t file costs.'), { status: 403 });
@@ -260,33 +259,32 @@ capture.post('/:id/done', async c => {
   return c.json({ ok: true });
 });
 
-// Supplier costs list (owner and office): by category, truck and job.
+// Supplier costs list (owner and office): by category, vehicle and job.
 capture.get('/costs', async c => {
   const t = need(c, 'spend');
   const rows = (await t.db.prepare(`SELECT k.*, u.unit_no, j.number job_number FROM costs k LEFT JOIN units u ON u.id=k.unit_id LEFT JOIN jobs j ON j.id=k.job_id ORDER BY k.cost_date DESC, k.created_at DESC LIMIT 300`).all<any>()).results;
   return c.json({ costs: rows, cats: COST_CATS });
 });
 
-/** A month of believable supplier costs for the demo company: fuel, parts, tires, disposal, against real trucks and jobs. */
+/** A month of believable supplier costs for the demo company: fuel, parts, tires, disposal, against real vehicles and jobs. */
 export async function seedSampleCosts(t: Tenant) {
   const db = t.db;
   if (((await db.prepare('SELECT COUNT(*) n FROM costs').first<{ n: number }>())?.n ?? 0) > 0) return;
-  const svc = sampleKind(t.settings) === 'service';
-  const units = (await db.prepare(`SELECT id, unit_no, type FROM units WHERE status<>'retired' AND type IN (${svc ? `'van','scaletruck','delivery','pickup'` : `'vac','hydrovac','pressure','flushby','picker','tractor','pickup'`}) ORDER BY unit_no`).all<any>()).results;
+  const units = (await db.prepare(`SELECT id, unit_no, type FROM units WHERE status<>'retired' AND type IN ('van','scaletruck','delivery','pickup') ORDER BY unit_no`).all<any>()).results;
   const jobs = (await db.prepare(`SELECT id, number FROM jobs WHERE status IN ('complete','ticketed','invoiced') ORDER BY req_date DESC LIMIT 20`).all<any>()).results;
   if (!units.length) return;
   const today = localToday(t.company.timezone); const now = nowIso();
-  const fuel = svc ? ['Esso', 'Shell', 'Co-op cardlock', 'Centex'] : ['Esso Cardlock', 'Petro-Canada Super Pass', 'Shell Flying J', 'Federated Co-op Cardlock'];
+  const fuel = ['Esso', 'Shell', 'Co-op cardlock', 'Centex'];
   const rows: any[] = [];
   let k = 0;
   for (let d = 26; d >= 0; d -= 1) {
     const day = addDays(today, -d);
     for (const u of units.filter((_, i) => (i + d) % 4 === 0).slice(0, 3)) {
-      const litres = u.type === 'pickup' || (svc && u.type !== 'scaletruck') ? 60 + (k % 30) : svc ? 140 + (k * 37) % 90 : 260 + (k * 37) % 180; const total = money(litres * 1.629 * 1.05);
-      rows.push(['fuel', fuel[k % fuel.length], `0${98000 + k}`, day, money(total / 1.05), money(total - total / 1.05), total, u.id, null, `${litres} L ${svc ? 'fuel' : 'diesel'}`]); k++;
+      const litres = u.type === 'pickup' || (u.type !== 'scaletruck') ? 60 + (k % 30) : 140 + (k * 37) % 90; const total = money(litres * 1.629 * 1.05);
+      rows.push(['fuel', fuel[k % fuel.length], `0${98000 + k}`, day, money(total / 1.05), money(total - total / 1.05), total, u.id, null, `${litres} L fuel`]); k++;
     }
   }
-  const extra: [string, string, number, string][] = svc ? [['parts', 'Prairie Scale Supply', 1840.5, 'Load cell cable and junction box'], ['tires', 'Northgate Tire', 1920, '4 winter tires, mount and balance'], ['repairs', 'Ironline Hydraulics', 2215.75, 'Boom swivel and hose, ST-22'], ['parts', 'Argyll Auto Parts', 286.4, 'Filters and wiper blades'], ['rental', 'Prairie Scale Supply', 640, 'Extra test weights, 4 days'], ['repairs', 'Westway Glass', 485, 'Windshield, PU-61'], ['parts', 'Metro Calibration Supply', 912, 'Reference thermometer recertification']] : [['parts', 'Kenworth Edmonton', 1840.5, 'Air dryer and brake chambers'], ['tires', 'Kal Tire Drayton Valley', 3920, '4 drive tires, mount and balance'], ['repairs', 'Westcan Hydraulics', 2215.75, 'Vac pump rebuild'], ['disposal', 'Secure Energy Drayton Valley', 1368, '36 m³ produced water'], ['disposal', 'Tervita Whitecourt', 912, '24 m³ hydrovac slurry'], ['parts', 'NAPA Whitecourt', 286.4, 'Filters and DEF'], ['rental', 'United Rentals Nisku', 640, 'Light tower, 4 days'], ['repairs', 'Fountain Tire Nisku', 485, 'Windshield, PU-903']];
+  const extra: [string, string, number, string][] = [['parts', 'Northline Scale Supply', 1840.5, 'Load cell cable and junction box'], ['tires', 'Northgate Tire', 1920, '4 winter tires, mount and balance'], ['repairs', 'Ironline Hydraulics', 2215.75, 'Boom swivel and hose, ST-22'], ['parts', 'Lakeside Auto Parts', 286.4, 'Filters and wiper blades'], ['rental', 'Northline Scale Supply', 640, 'Extra test weights, 4 days'], ['repairs', 'Westway Glass', 485, 'Windshield, PU-61'], ['parts', 'Metro Calibration Supply', 912, 'Reference thermometer recertification']];
   extra.forEach(([cat, vendor, sub, desc], i) => { const u = units[(i * 3) % units.length]; const j = jobs[i % Math.max(1, jobs.length)]; rows.push([cat, vendor, `INV-${31200 + i * 7}`, addDays(today, -2 - i * 3), sub, money(sub * 0.05), money(sub * 1.05), cat === 'disposal' ? null : u.id, cat === 'disposal' ? j?.id ?? null : null, desc]); });
   const st = rows.map(r => db.prepare('INSERT INTO costs (id,vendor,ref,cost_date,category,subtotal,gst,total,unit_id,job_id,description,capture_id,sample,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL,1,?,?)').bind(nid('cost'), r[1], r[2], r[3], r[0], r[4], r[5], r[6], r[7], r[8], r[9], 'Capture', now));
   for (let i = 0; i < st.length; i += 80) await db.batch(st.slice(i, i + 80));

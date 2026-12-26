@@ -1,6 +1,6 @@
-// Peek: a compact "listing card" for any person, truck, job or customer, shown when you hover or tap a link
+// Peek: a compact "listing card" for any person, vehicle, job or customer, shown when you hover or tap a link
 // anywhere in the app. Scoped by role like everything else: customers can't peek, field staff only see
-// trucks and jobs, and contact details stay internal.
+// vehicles and jobs, and contact details stay internal.
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import type { Tenant } from './tenant';
@@ -11,6 +11,7 @@ import { lastActivity } from './routes';
 import { isCrew } from './tenant';
 import { timelineFor } from './scope';
 import { companyTypes, needsText } from './unitneeds';
+import { cap, vocab, isOilfield } from './words';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const peek = new Hono<Ctx>();
@@ -18,8 +19,8 @@ export const peek = new Hono<Ctx>();
 // One vocabulary for logbook categories, used by peek cards and the full timelines.
 export const CATEGORY: Record<string, string> = {
   booked: 'Work', unbooked: 'Work', created: 'Work', request: 'Work', status: 'Status',
-  maintenance: 'Maintenance & inspections', cert: 'Tickets & training', 'time-off': 'Time off',
-  spend: 'Card spend', email: 'Email', sales: 'Sales', note: 'Notes', sheet: 'Crew sheets', ticket: 'Field tickets', import: 'Records', edit: 'Records',
+  maintenance: 'Maintenance & inspections', cert: 'Certificates & training', 'time-off': 'Time off',
+  spend: 'Card spend', email: 'Email', sales: 'Sales', note: 'Notes', sheet: 'Day sheets', ticket: 'Work orders', import: 'Records', edit: 'Records',
 };
 const ALLOWED: Record<string, string[]> = {
   person: ['owner', 'dispatcher', 'office', 'sales'], unit: ['owner', 'dispatcher', 'office', 'sales', 'field', 'supervisor'],
@@ -62,8 +63,8 @@ peek.get('/:entity/:id', async c => {
       contact: { phone: p.phone || null, email: p.email || null },
       facts: [
         ['Licence', p.licence_class ? `Class ${p.licence_class}${p.air_brake ? ' + air brake' : ''}` : 'None on file'],
-        ['Can run', canRun.length ? canRun.join(', ') : 'Nothing until tickets are current'],
-        ['Tickets', `${certs.length} on file${expired.length ? ` · ${expired.length} expired` : ''}${soon.length ? ` · ${soon.length} expiring` : ''}`],
+        ['Can run', canRun.length ? canRun.join(', ') : 'Nothing until certificates are current'],
+        [cap(vocab(t.settings).certs), `${certs.length} on file${expired.length ? ` · ${expired.length} expired` : ''}${soon.length ? ` · ${soon.length} expiring` : ''}`],
         ['Last worked', act.working_now ? `working now on ${act.working_now.unit} until ${act.working_now.until.slice(11)}` : fmtW(act.last_worked)],
         ...(act.last_activity ? [['Last activity', `${act.last_activity.what} · ${act.last_activity.at.replace('T', ' ')}`]] : []),
         ['Hours, last 7 days', `${hours7} h`],
@@ -92,7 +93,7 @@ peek.get('/:entity/:id', async c => {
       facts: [
         ...(gps ? [['Location', `${gps.status}${gps.speed_kmh ? ` · ${Math.round(gps.speed_kmh)} km/h` : ''} · ${gps.place}`], ['Last seen', `${Math.max(0, Math.round((Date.now() - Date.parse(gps.at)) / 60000))} min ago (${gps.source === 'demo' ? 'demo GPS feed' : gps.source})`]] : []),
         ['Service', sv.blocked ?? sv.warn ?? (u.service_due_date ? `next ${u.service_due_date}` : 'not scheduled')],
-        ['CVIP', u.cvip_expiry ?? '—'], ['Odometer', u.odometer_km ? `${u.odometer_km.toLocaleString('en-CA')} km` : '—'], ['Engine hours', u.engine_hours ?? '—'],
+        ['Inspection', u.cvip_expiry ?? '—'], ['Odometer', u.odometer_km ? `${u.odometer_km.toLocaleString('en-CA')} km` : '—'], ['Engine hours', u.engine_hours ?? '—'],
         ['Utilization, 30 days', `${Math.round(hours / (30 * 10) * 100)}% · ${Math.round(hours)} h`],
         ...(insp ? [['Last inspection', `${insp.passed ? 'Passed' : 'Defects'} · ${String(insp.at).slice(0, 10)} · ${insp.author}`]] : []),
         ...(fuel && fuel.total ? [['Fuel, 30 days', `$${Math.round(fuel.total).toLocaleString('en-CA')} · ${Math.round(fuel.litres)} L`]] : []),
@@ -113,7 +114,7 @@ peek.get('/:entity/:id', async c => {
       status: { label: j.status.replace('_', ' '), tone: S[j.status] ?? '' }, contact: isCrew(t.role) || t.role === 'sales' ? (j.contact_phone ? { phone: j.contact_phone, email: null, name: j.contact_name } : null) : { phone: j.contact_phone || null, email: j.contact_email || null, name: j.contact_name },
       facts: [['When', `${j.req_date === today ? 'Today' : j.req_date} ${j.req_start}, ${j.hours} h`], ['Site', [j.lsd, j.site_name].filter(Boolean).join(' · ') || '—'], ...(needs.length ? [['Needs', `${needsText(await companyTypes(db), needs)} · ${j.crew_size} per unit`]] : []), ...(j.po ? [['PO', j.po]] : [])],
       alerts: [j.priority === 'urgent' ? 'Urgent' : null, bks.length < needs.reduce((n, x) => n + x.qty, 0) ? `${needs.reduce((n, x) => n + x.qty, 0) - bks.length} unit(s) not booked yet` : null].filter(Boolean),
-      next: bks.map(b => ({ when: `${hm(b.start_at)}–${hm(b.end_at)}`, what: `${b.unit_no}${b.crew ? ` · ${b.crew}` : ' · no crew yet'}`, link: null })),
+      next: bks.map(b => ({ when: `${hm(b.start_at)}–${hm(b.end_at)}`, what: `${b.unit_no}${b.crew ? ` · ${b.crew}` : ' · no staff yet'}`, link: null })),
       logbook: await logbook(t, 'job', j.id) });
   }
 
@@ -127,8 +128,8 @@ peek.get('/:entity/:id', async c => {
     db.prepare('SELECT COUNT(*) n, MIN(lat) lat, MIN(lon) lon FROM sites WHERE customer_id=?').bind(id).first<any>(),
     db.prepare(`SELECT COUNT(*) n FROM messages WHERE customer_id=? AND state<>'done'`).bind(id).first<any>().catch(() => ({ n: 0 })),
   ]);
-  return c.json({ entity, id, link: `/customers/${id}`, image: sites?.lat != null ? `/api/sat?lat=${sites.lat}&lon=${sites.lon}&z=12` : null, title: cu.name, subtitle: cu.operator_key ? `AER: ${cu.operator_key}` : 'Customer',
-    status: { label: cu.msa_status === 'signed' ? 'MSA signed' : cu.msa_status === 'pending' ? 'MSA pending' : 'No MSA', tone: cu.msa_status === 'signed' ? 'green' : cu.msa_status === 'pending' ? 'amber' : '' },
+  return c.json({ entity, id, link: `/customers/${id}`, image: sites?.lat != null ? `/api/sat?lat=${sites.lat}&lon=${sites.lon}&z=12` : null, title: cu.name, subtitle: cu.operator_key && isOilfield(t.settings) ? `AER: ${cu.operator_key}` : 'Customer',
+    status: { label: cu.msa_status === 'signed' ? 'service agreement signed' : cu.msa_status === 'pending' ? 'service agreement pending' : 'No service agreement', tone: cu.msa_status === 'signed' ? 'green' : cu.msa_status === 'pending' ? 'amber' : '' },
     contact: contact ? { phone: contact.phone || null, email: contact.email || null, name: `${contact.name}${contact.role ? `, ${contact.role}` : ''}` } : null,
     facts: [['Open jobs', open?.n ?? 0], ['Sites', sites?.n ?? 0], ['Last job', last ? `${last.number} · ${last.req_date}` : '—'], ...(mail?.n ? [['Open emails', mail.n]] : []), ...(cu.rate_note ? [['Rates', cu.rate_note]] : [])],
     alerts: [], next: [], logbook: await logbook(t, 'customer', id) });

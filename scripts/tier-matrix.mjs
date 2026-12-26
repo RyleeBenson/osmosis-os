@@ -1,4 +1,4 @@
-// Checks the access tiers and Team mode on the server (docs/TIERS-PLAN.md): what each plan gets back from the
+// Checks the access tiers and Team mode on the server (docs/history/TIERS-PLAN.md): what each plan gets back from the
 // explorer and market APIs, field by field, and that Team mode refuses the market side. Read-only apart from
 // switching Team mode back and forth, one plan request, and toggling the demo company's lock (restored at the end).
 //   BASE=http://localhost:8796 FREE=<cookie> INDIVIDUAL=<cookie> SALES=<cookie> FIELD=<cookie> OWNER=<cookie> node scripts/tier-matrix.mjs

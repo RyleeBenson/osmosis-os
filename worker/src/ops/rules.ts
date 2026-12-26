@@ -1,5 +1,5 @@
-// The booking rules: one place that decides whether a unit and crew can take a block of time.
-// Every check returns a reason a dispatcher can read. 'block' stops the save; 'warn' is shown but allowed.
+// The booking rules: one place that decides whether a unit and staff can take a block of time.
+// Every check returns a reason a scheduler can read. 'block' stops the save; 'warn' is shown but allowed.
 import type { CompanySettings } from './tenant';
 import { workState, bookingDays } from './roster';
 
@@ -7,13 +7,19 @@ export interface Conflict { level: 'block' | 'warn'; code: string; msg: string; 
 export interface CrewIn { person_id: string; role: string }
 export interface BookingIn { booking_id?: string; unit_id: string; job_id?: string | null; kind?: string; start_at: string; end_at: string; crew?: CrewIn[] }
 
+import { countryOf } from '../country';
+import { placeInAddress } from './overtime';
 export interface UnitType { code: string; label: string; licence_class: number; air_brake: number; tickets: string; crew_size: number; powered: number }
 export interface Person { id: string; name: string; licence_class: number | null; air_brake: number; licence_expiry: string | null; status: string; yard_id: string | null }
 export interface Cert { person_id: string; name: string; expires: string | null }
 
-// Alberta licence classes: which classes each one lets you drive.
+// Driver's licence classes run 1 to 7 in most of Canada. Ontario and every other country count them another way, so a
+// company there starts with vehicles that ask for no class (0): nobody is stopped from driving by a number they don't have.
+/** Does this company's driver's licences come in classes 1 to 7? */
+export const licenceClasses = (settings: any, zone: string) => { const c = countryOf(zone); return c === 'CA' && (settings?.pay?.place || placeInAddress(settings?.details?.address, c)) !== 'CA-ON'; };
+// Which classes each one lets you drive.
 const COVERS: Record<number, number[]> = { 1: [1, 2, 3, 4, 5, 6], 2: [2, 4, 5], 3: [3, 5], 4: [4, 5], 5: [5], 6: [6], 7: [] };
-export const licenceCovers = (held: number | null, needed: number) => held != null && (COVERS[held] ?? []).includes(needed);
+export const licenceCovers = (held: number | null, needed: number) => !needed || (held != null && (COVERS[held] ?? []).includes(needed));
 
 export const dateOf = (iso: string) => iso.slice(0, 10);
 export const hoursBetween = (a: string, b: string) => (Date.parse(b + ':00Z') - Date.parse(a + ':00Z')) / 3600_000;
@@ -27,7 +33,7 @@ export function hoursOnDay(a: string, b: string, d: string) {
   return Math.max(0, (e - s) / 3600_000);
 }
 
-/** Can this person run (operator) or ride on (swamper) a unit of this type on this date? */
+/** Can this person run (operator) or ride on (helper) a unit of this type on this date? */
 export function qualify(p: Person, certs: Cert[], t: UnitType | undefined, role: string, onDate: string, warnDays: number) {
   const blocks: string[] = [], warns: string[] = [];
   if (p.status !== 'active') blocks.push(p.status === 'leave' ? 'on leave' : 'inactive');
@@ -65,12 +71,12 @@ export function serviceState(u: any, onDate: string): { blocked: string | null; 
   return { blocked: null, warn: null };
 }
 
-/** Why a unit can't go out on a date, or null when nothing stops it: its status, a missed service, an expired CVIP or
- *  registration. The board, availability, Home and views all ask here, so none of them calls such a truck free. */
+/** Why a unit can't go out on a date, or null when nothing stops it: its status, a missed service, an expired inspection or
+ *  registration. The board, availability, Home and views all ask here, so none of them calls such a vehicle free. */
 export function unitStop(u: any, onDate: string): string | null {
   if (u.status !== 'active') return u.status_note || String(u.status ?? '').replace(/_/g, ' ') || 'not active';
   const sv = serviceState(u, onDate).blocked; if (sv) return sv;
-  if (u.cvip_expiry && u.cvip_expiry < onDate) return `CVIP expired ${u.cvip_expiry}`;
+  if (u.cvip_expiry && u.cvip_expiry < onDate) return `inspection expired ${u.cvip_expiry}`;
   if (u.reg_expiry && u.reg_expiry < onDate) return `registration expired ${u.reg_expiry}`;
   return null;
 }
@@ -101,8 +107,8 @@ export async function checkBooking(db: D1Database, s: CompanySettings, b: Bookin
     const sv = serviceState(unit, lastDay);
     if (sv.blocked) out.push({ level: 'block', code: 'service', unit_id: unit.id, msg: `${U} is ${sv.blocked}. Book it into the shop or mark it serviced.` });
     else if (sv.warn) out.push({ level: 'warn', code: 'service', unit_id: unit.id, msg: `${U}: ${sv.warn}.` });
-    if (unit.cvip_expiry && unit.cvip_expiry < lastDay) out.push({ level: 'block', code: 'cvip', unit_id: unit.id, msg: `${U}'s CVIP inspection expired ${unit.cvip_expiry}.` });
-    else if (unit.cvip_expiry && daysUntil(lastDay, unit.cvip_expiry) <= s.expiryWarnDays) out.push({ level: 'warn', code: 'cvip', unit_id: unit.id, msg: `${U}'s CVIP expires ${unit.cvip_expiry}.` });
+    if (unit.cvip_expiry && unit.cvip_expiry < lastDay) out.push({ level: 'block', code: 'cvip', unit_id: unit.id, msg: `${U}'s inspection expired ${unit.cvip_expiry}.` });
+    else if (unit.cvip_expiry && daysUntil(lastDay, unit.cvip_expiry) <= s.expiryWarnDays) out.push({ level: 'warn', code: 'cvip', unit_id: unit.id, msg: `${U}'s inspection expires ${unit.cvip_expiry}.` });
     if (unit.reg_expiry && unit.reg_expiry < lastDay) out.push({ level: 'block', code: 'reg', unit_id: unit.id, msg: `${U}'s registration expired ${unit.reg_expiry}.` });
   }
 
@@ -135,7 +141,7 @@ export async function checkBooking(db: D1Database, s: CompanySettings, b: Bookin
   const crew = b.crew ?? [];
   if (type?.powered && !crew.some(c => c.role === 'operator')) out.push({ level: 'warn', code: 'no-operator', msg: `No operator on ${U} yet.` });
   const wantCrew = job?.crew_size ?? type?.crew_size ?? 1;
-  if (type?.powered && crew.length && crew.length < wantCrew) out.push({ level: 'warn', code: 'crew-size', msg: `${job ? job.number + ' asks' : 'This unit needs'} for ${wantCrew} on the crew; ${crew.length} assigned.` });
+  if (type?.powered && crew.length && crew.length < wantCrew) out.push({ level: 'warn', code: 'crew-size', msg: `${job ? job.number + ' asks' : 'This unit needs'} for ${wantCrew} on the team; ${crew.length} assigned.` });
   if (!crew.length) return out;
 
   const ids = crew.map(c => c.person_id);
@@ -162,7 +168,7 @@ export async function checkBooking(db: D1Database, s: CompanySettings, b: Bookin
       const msg = `${p.name} is rostered on ${r.number} ${r.pname} (${r.shift} shift) on ${hit}.`;
       out.push(job?.project_id ? { level: 'block', code: 'roster', person_id: p.id, msg: `${msg} Change the roster first.` } : { level: 'warn', code: 'roster', person_id: p.id, msg });
     }
-    if (!p) { out.push({ level: 'block', code: 'person', msg: 'A crew member no longer exists.' }); continue; }
+    if (!p) { out.push({ level: 'block', code: 'person', msg: 'A team member no longer exists.' }); continue; }
     const first = p.name.split(' ')[0];
     const q = qualify(p, certs, type, cm.role, lastDay, s.expiryWarnDays);
     for (const m of q.blocks) out.push({ level: 'block', code: 'qualification', person_id: p.id, msg: `${p.name}: ${m}.` });

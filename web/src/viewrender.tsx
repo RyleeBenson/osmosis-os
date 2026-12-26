@@ -323,7 +323,7 @@ export function pinLayers(p: any, rows: Rows, alsoRows: Rows, blocked: (s: strin
     .map((l, i) => { const key = l.src.slice(5), placed = l.rows.filter(r => placeOf(key, r));
       return { ...l, i, placed, missing: l.rows.length - placed.length, name: CORE_SOURCES[key]?.label.replace(/ \(.*\)$/, '') ?? l.src, blocked: blocked(l.src) }; });
 }
-/** Put the pins of each layer on a map. Records at the same spot (jobs at one site, trucks in one yard) share one pin with
+/** Put the pins of each layer on a map. Records at the same spot (jobs at one site, vehicles in one location) share one pin with
  * a count; it lists them. Pins open the record. Returns the markers (to take off later) and the area they cover. */
 export function placePins(m: maplibregl.Map, layers: PinLayer[], go: (to: string) => void, sources: Sources) {
   const markers: maplibregl.Marker[] = [], b = new maplibregl.LngLatBounds();
@@ -370,7 +370,7 @@ function MapBlock({ p, rows, ctx }: { p: any; rows: Rows; ctx: Ctx }) {
   const total = layers.reduce((n, l) => n + l.placed.length, 0);
   return <div className="vr-card vr-mapcard">{p.title && <div className="vr-card-h"><b>{p.title}</b></div>}
     <div className="vr-mapwrap"><div ref={el} className="vr-map" role="region" aria-label={`Map: ${layers.map(l => `${l.placed.length} ${l.name.toLowerCase()}`).join(', ')}`} />
-      {!total && <div className="vr-map-empty small">{layers.some(l => l.rows.length) ? 'None of these have a place on the map yet. Add a site with a location, or set the yard.' : 'Nothing matches yet.'}</div>}</div>
+      {!total && <div className="vr-map-empty small">{layers.some(l => l.rows.length) ? 'None of these have a place on the map yet. Add a site with a location, or set the location.' : 'Nothing matches yet.'}</div>}</div>
     <div className="vr-legend tiny">{layers.map(l => <span key={l.i}><i style={{ background: LAYER[l.i] }} />{layerLine(l)}</span>)}</div>
   </div>;
 }

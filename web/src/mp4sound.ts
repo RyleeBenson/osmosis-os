@@ -1,7 +1,7 @@
 // The sound of an MP4 or MOV on its own, without loading the video: the index (moov) is read, the sound track's pieces are
 // picked out of the file by position, and a small file holding only those is put together with its index at the front. A phone
 // writes its index at the end, which the speech service refuses on longer files (tested 2026-12-16), and a 500 MB clip
-// has only a few MB of sound, which matters on a truck's signal. Works on Blob slices, so size doesn't matter.
+// has only a few MB of sound, which matters on a vehicle's signal. Works on Blob slices, so size doesn't matter.
 type Box = { type: string; at: number; head: number; size: number };
 const name = (d: DataView, p: number) => String.fromCharCode(d.getUint8(p), d.getUint8(p + 1), d.getUint8(p + 2), d.getUint8(p + 3));
 function boxes(d: DataView, from: number, to: number): Box[] {

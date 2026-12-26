@@ -7,19 +7,17 @@ import { LiveCard, type LiveStart } from './livecard';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { noAi, NoAiPanel } from './aikey';
 import { PlanCard } from './pages/Builder';
-import { api } from './api';
+import { api, newKey } from './api';
 import { ModelPicker, useModel } from './modelpick';
-import { useSession, useRoute, Icon, Link } from './ui';
+import { useSession, useRoute, Icon, Link, toastErr } from './ui';
 import { useMeta } from './ops';
 import { MAX_PICS, MAX_FILES, MAX_CLIPS, kindOf, ready, toSend, said, sizeWords, timeWords, type Added, type Kind } from './media';
-import { toastErr } from './ui';
 import { readDrawn, showOnSiteMap } from './mapask';
 import { ConnectCards, type Tool as ConnectTool } from './pages/Tools';
 import { ServiceCards, type Found as FoundServices } from './pages/Services';
 import { OutCard, type Out, ProposalCard, ChangeCard, CheckinCard, AlertCard, PageCard, type PageReady, type Proposal, type Change, type CheckedIn, type AlertReady } from './propose';
 import { BuildCard, type BuildAsk } from './buildcard';
 import { AskBox, TooLong, overLimit } from './askbox';
-import { newKey } from './api';
 import { STARTERS, kindOf as workOf } from '../../worker/src/ops/words';
 import { Pretrip } from './pretrip';
 import { AGENT } from '../../worker/src/brand';
@@ -48,12 +46,12 @@ const SUGGEST: Record<string, string[]> = {
 };
 /** For companies that run trucks and crews in the oilfield. */
 const OILFIELD: Record<string, string[]> = {
-  owner: ['What needs a decision from me today?', 'Which trucks lost money last month, and why?', "Who hasn't paid us?", 'Build a standby tracker the crews can fill in', 'Which jobs this week have no truck yet?', "What's due back this week?"],
-  dispatcher: ['Which jobs today still need a truck?', 'Which hydrovacs are free tomorrow?', 'Who can run a picker on Thursday?', 'What trucks are due for service this week?'],
-  office: ['Which jobs are complete but not ticketed?', 'Who has tickets expiring this month?', 'What do we have booked this week?'],
+  owner: ['What needs a decision from me today?', 'Which vehicles lost money last month, and why?', "Who hasn't paid us?", 'Build a standby tracker the teams can fill in', 'Which jobs this week have no vehicle yet?', "What's due back this week?"],
+  dispatcher: ['Which jobs today still need a vehicle?', 'Which hydrovacs are free tomorrow?', 'Who can run a picker on Thursday?', 'What vehicles are due for service this week?'],
+  office: ['Which jobs are complete but not ticketed?', 'Who has certificates expiring this month?', 'What do we have booked this week?'],
   sales: ['Who should I call this week and why?', 'What deals have follow-ups overdue?', 'Which operators are spudding the most wells near Drayton Valley?'],
-  field: ['Start my timesheet', "I'm on this job", "What's my day tomorrow?", 'Which truck am I on today and where is the site?', 'End my day'],
-  customer: ['What do I have booked this week?', 'Which truck is coming tomorrow?', 'Show my recent field tickets'],
+  field: ['Start my timesheet', "I'm on this job", "What's my day tomorrow?", 'Which vehicle am I on today and where is the site?', 'End my day'],
+  customer: ['What do I have booked this week?', 'Which vehicle is coming tomorrow?', 'Show my recent work orders'],
 };
 /** First questions for this person, in the words of their kind of company (worker/src/ops/words.ts). */
 export function suggestFor(role: string, settings: { industry?: string; presentation?: boolean } | undefined) {

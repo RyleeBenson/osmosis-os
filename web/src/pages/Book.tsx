@@ -31,8 +31,8 @@ export default function Book({ slug }: { slug: string }) {
       <button className="btn ghost" onClick={() => { setDone(null); setOpen(''); load(); }}>Back to the list</button>
     </div></div>
   </div></div>;
-  // Trucks first, supplies last; anything else the company named in between, A to Z.
-  const ORDER = ['Trucks', 'Trailers', 'Tanks', 'Equipment', 'Tools'];
+  // Vehicles first, supplies last; anything else the company named in between, A to Z.
+  const ORDER = ['Vehicles', 'Trucks', 'Trailers', 'Tanks', 'Equipment', 'Tools'];
   const rank = (c: string) => c === 'Supplies' ? 99 : c === 'Other' ? 98 : ORDER.includes(c) ? ORDER.indexOf(c) : 50;
   const cats = ([...new Set(d.items.map((i: any) => i.category))] as string[]).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   const days = Math.round((Date.parse(end + 'T12:00:00Z') - Date.parse(start + 'T12:00:00Z')) / 86400_000) + 1;
@@ -102,7 +102,7 @@ function RequestForm({ slug, item, start, end, today, onCancel, onDone, oil }: {
       <div className="field"><label htmlFor={id('m')}>Email</label><input id={id('m')} className="input" type="email" autoComplete="email" value={f.contact_email} onChange={set('contact_email')} /></div>
     </div>
     <div className="seg" role="group" aria-label="Pickup or delivery"><button type="button" className={f.handoff === 'pickup' ? 'on' : ''} onClick={() => setF({ ...f, handoff: 'pickup' })}>I'll pick it up</button><button type="button" className={f.handoff === 'delivery' ? 'on' : ''} onClick={() => setF({ ...f, handoff: 'delivery' })}>Deliver it</button></div>
-    {f.handoff === 'delivery' && <div className="field"><label htmlFor={id('w')}>Deliver to ({oil ? 'site, LSD or address' : 'site or address'})</label><input id={id('w')} className="input" value={f.place} onChange={set('place')} required /></div>}
+    {f.handoff === 'delivery' && <div className="field"><label htmlFor={id('w')}>Deliver to ({'site or address'})</label><input id={id('w')} className="input" value={f.place} onChange={set('place')} required /></div>}
     <div className="field"><label htmlFor={id('x')}>Anything they should know</label><textarea id={id('x')} className="input" rows={2} value={f.message} onChange={set('message')} /></div>
     <div aria-hidden="true" style={{ position: 'absolute', left: -9999, width: 1, height: 1, overflow: 'hidden' }}><label>Website<input tabIndex={-1} autoComplete="off" value={f.website} onChange={set('website')} /></label></div>
     {err && <div className="cf warn" role="alert"><i>!</i>{err}</div>}

@@ -1,14 +1,15 @@
 // Sample data for a large-project workspace (private demo, 2026-12-07). Three projects running at once: a day-and-night
-// turnaround, a shutdown and a maintenance program, about 250 people and 110 units, with bookings, crews, timesheets,
-// field tickets and rentals for every day so far, and a few real gaps (short against the plan, a missing timesheet,
-// a ticket not signed, a rate off the price book, a rental not marked out) so master tickets have something to catch.
+// turnaround, a shutdown and a maintenance program, about 250 people and 110 units, with bookings, teams, timesheets,
+// work orders and rentals for every day so far, and a few real gaps (short against the plan, a missing timesheet,
+// a work order not signed, a rate off the price book, a rental not marked out) so master work orders have something to catch.
 // Every person, customer and figure is made up. Every row is marked sample. It only loads into an empty workspace
 // that has projects turned on and its own sign-in page, so it can never land in a real or test company by mistake.
-import type { Tenant } from './tenant';
-import { ensureUnitTypes, localToday } from './sample';
-import { ensurePriceBook } from './tickets';
-import { addDays } from './finance';
-import { checkShift } from './master';
+import type { Tenant } from '../ops/tenant';
+import { ensureUnitTypes, localToday } from '../ops/sample';
+import { ensurePriceBook } from '../ops/tickets';
+import { addDays } from '../ops/finance';
+import { ENERGY_PRICES } from './starters';
+import { checkShift } from '../ops/master';
 
 const FIRST = ['Aaron', 'Abby', 'Adrian', 'Alana', 'Alex', 'Amir', 'Andre', 'Bailey', 'Beau', 'Bianca', 'Blake', 'Brandon', 'Brooke', 'Cal', 'Carmen', 'Casey', 'Chad', 'Chloe', 'Cole', 'Connor', 'Dana', 'Dante', 'Darcy', 'Derek', 'Devon', 'Dylan', 'Elena', 'Eli', 'Emmett', 'Erin', 'Ethan', 'Faith', 'Felix', 'Gabe', 'Gavin', 'Gemma', 'Grant', 'Haley', 'Hank', 'Ivan', 'Jada', 'Jared', 'Jesse', 'Jonah', 'Kara', 'Keegan', 'Kendra', 'Kurt', 'Lacey', 'Lane', 'Leah', 'Logan', 'Luis', 'Maddie', 'Mason', 'Mia', 'Nate', 'Nico', 'Noah', 'Olivia', 'Owen', 'Paige', 'Quinn', 'Reid', 'Rhett', 'Riley', 'Rosa', 'Ryder', 'Sam', 'Seth', 'Shane', 'Sierra', 'Tanner', 'Tess', 'Troy', 'Tyson', 'Wade', 'Wyatt', 'Zane', 'Zoe'];
 const LAST = ['Ambrose', 'Banfield', 'Bergeron', 'Calder', 'Corrigan', 'Dahl', 'Delorme', 'Ellery', 'Fairweather', 'Fennimore', 'Gallant', 'Greaves', 'Halloran', 'Hartwick', 'Ingram', 'Janvier', 'Kessler', 'Kowalyk', 'Lachance', 'Larocque', 'Lindqvist', 'Macklin', 'Marchuk', 'Nordstrom', 'Ostrowski', 'Pelletier', 'Prentice', 'Quill', 'Radford', 'Rousseau', 'Sandoval', 'Sauder', 'Strand', 'Tetrault', 'Underhill', 'Vandal', 'Wallin', 'Westover', 'Yablonski', 'Zelinski'];
@@ -61,8 +62,8 @@ export async function loadProjectSample(t: Tenant) {
   const flush = async () => { while (st.length) await db.batch(st.splice(0, 250)); };
   const add = (sql: string, ...v: unknown[]) => st.push(db.prepare(sql).bind(...v));
 
-  await ensureUnitTypes(db);
-  await ensurePriceBook(db, true);
+  await ensureUnitTypes(db, 'oilfield');
+  await ensurePriceBook(db, true, ENERGY_PRICES);
   add(`INSERT INTO price_items (id,customer_id,code,label,kind,unit_type,uom,rate,active,sample,created_at) VALUES ('pi-labour','','LABOUR','Labourer','labour','','hr',62,1,1,?)`, now);
   add(`INSERT INTO yards (id,name,address,lat,lon,sample) VALUES ('y-main','Main yard','Highway 43 west',55.1707,-118.7947,1)`);
 
@@ -75,12 +76,12 @@ export async function loadProjectSample(t: Tenant) {
   }
   let pi = 0; const take = () => people[pi++];
   const position = new Map<string, string>();
-  // The office and dispatch people who sign off earlier shifts, so approvals carry a person's name.
+  // The office and schedulers people who sign off earlier shifts, so approvals carry a person's name.
   const office = people[people.length - 1], dispatcher = people[people.length - 2];
   position.set(office.id, 'Office administrator'); position.set(dispatcher.id, 'Dispatcher');
   const supName: Record<string, Record<string, string>> = {};
 
-  // Units: 73 on projects, the rest in the yard.
+  // Units: 73 on projects, the rest in the location.
   const counters: Record<string, number> = {}; const units: { id: string; no: string; type: string }[] = [];
   const newUnit = (type: string) => { counters[type] = (counters[type] ?? 100) + 1; const no = `${PREFIX[type]}-${counters[type]}`; const u = { id: `pu-${no.toLowerCase()}`, no, type }; units.push(u); return u; };
 
@@ -95,7 +96,7 @@ export async function loadProjectSample(t: Tenant) {
     add('INSERT INTO projects (id,number,name,customer_id,site_id,kind,status,start_date,end_date,shifts,contract_value,po,notes,sample,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)',
       pid, number, P.name, cid, sid, P.kind, 'active', start, end, P.nights ? 'day_night' : 'day', P.contract, `PO-${74000 + ci * 311}`, '', 'Sample', now, now);
     for (const [cat, amt] of Object.entries(P.budget)) add('INSERT INTO project_budget (id,project_id,category,baseline,current,note,sample,updated_at) VALUES (?,?,?,?,?,?,1,?)', `pb-${P.key}-${cat}`, pid, cat, amt, amt, '', now);
-    // Needs match the crew and units sent, except a short gap a few days out that the planner still has to fill.
+    // Needs match the team and units sent, except a short gap a few days out that the planner still has to fill.
     const have: Record<string, number> = {}; const bump = (k: string, n: number) => { have[k] = (have[k] ?? 0) + n; };
     for (const [type, count, shift] of P.units) { bump(`units|${type}|${shift}`, count); bump(`people|operator|${shift}`, count); if (SWAMPER.has(type)) bump(`people|swamper|${shift}`, count); }
     for (const [n, shift] of P.labourers) bump(`people|labourer|${shift}`, n);
@@ -107,7 +108,7 @@ export async function loadProjectSample(t: Tenant) {
       if (qty > base && gapFrom <= gapTo) add('INSERT INTO project_needs (id,project_id,kind,what,shift,qty,start_date,end_date,sample,created_at) VALUES (?,?,?,?,?,?,?,?,1,?)', `pn-${P.key}-${i}-gap`, pid, kind, what, shift, qty - base, gapFrom, gapTo, now);
     }
 
-    // One job per unit type and shift, each holding that crew's bookings for the whole project.
+    // One job per unit type and shift, each holding that staff's bookings for the whole project.
     const crewRows: { person: { id: string; name: string }; role: string; shift: string; unit?: any; booking?: string; job: string }[] = [];
     const generalJob: Record<string, string> = {};
     for (const [type, count, shift] of P.units) {
@@ -126,7 +127,7 @@ export async function loadProjectSample(t: Tenant) {
     for (const shift of P.supervisors) { const s = take(); position.set(s.id, 'Supervisor'); (supName[P.key] ??= {})[shift] = s.name; add('INSERT INTO project_crew (id,project_id,person_id,role,shift,start_date,end_date,sample,created_at) VALUES (?,?,?,?,?,?,?,1,?)', `pcr-${s.id}`, pid, s.id, 'supervisor', shift, start, end, now); crewRows.push({ person: s, role: 'supervisor', shift, job: generalJob[shift] ?? generalJob.day }); }
     for (const [n, shift] of P.labourers) for (let k = 0; k < n; k++) { const l = take(); position.set(l.id, 'Labourer'); add('INSERT INTO project_crew (id,project_id,person_id,role,shift,start_date,end_date,sample,created_at) VALUES (?,?,?,?,?,?,?,1,?)', `pcr-${l.id}`, pid, l.id, 'labourer', shift, start, end, now); crewRows.push({ person: l, role: 'labourer', shift, job: generalJob[shift] ?? generalJob.day }); }
 
-    // Every day so far: timesheets and field tickets, with a few real gaps on the last two days.
+    // Every day so far: timesheets and work orders, with a few real gaps on the last two days.
     const unitsOn = [...new Map(crewRows.filter(r => r.unit).map(r => [r.unit.id, r])).values()];
     for (let d = start; d <= today; d = addDays(d, 1)) {
       const age = Math.round((Date.parse(today) - Date.parse(d)) / 86400_000);
@@ -142,7 +143,7 @@ export async function loadProjectSample(t: Tenant) {
         add('INSERT INTO timesheet_lines (id,timesheet_id,kind,job_id,booking_id,unit_id,hours,note,sort) VALUES (?,?,?,?,?,?,?,?,0)', `ptl-${tsNo}`, tid, 'work', r.job, r.booking ?? null, r.unit?.id ?? null, hours, '');
       }
       for (const [i, r] of unitsOn.entries()) {
-        if (age === 1 && i % 19 === 3) continue;             // no field ticket for this unit yet
+        if (age === 1 && i % 19 === 3) continue;             // no work order for this unit yet
         if (age === 0 && i % 2 === 0) continue;
         const status = age >= 3 ? 'approved' : age === 2 ? 'signed' : age === 1 ? (i % 7 === 2 ? 'submitted' : 'signed') : 'draft';
         const ftid = `pft-${++ftNo}`, type = r.unit.type;
@@ -169,7 +170,7 @@ export async function loadProjectSample(t: Tenant) {
   { const tid = `pts-${++tsNo}`, d = addDays(today, -1); add('INSERT INTO timesheets (id,person_id,work_date,status,start_at,end_at,break_min,hours,source,submitted_at,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)', tid, extra.id, d, 'submitted', `${d}T07:00`, `${d}T17:00`, 0, 10, 'crew', now, now, now);
     add('INSERT INTO timesheet_lines (id,timesheet_id,kind,job_id,booking_id,unit_id,hours,note,sort) VALUES (?,?,?,?,?,?,?,?,0)', `ptl-${tsNo}`, tid, 'work', 'pj-B-vac-day', null, null, 10, ''); }
 
-  // The yard pool, then every person and unit row.
+  // The location pool, then every person and unit row.
   for (const [type, n] of POOL_UNITS) for (let k = 0; k < n; k++) newUnit(type);
   for (const u of units) add('INSERT INTO units (id,unit_no,type,make,model,year,yard_id,status,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,1,?,?)', u.id, u.no, u.type, u.type === 'pickup' ? 'Ford' : 'Kenworth', u.type === 'pickup' ? 'F-350' : 'T880', 2018 + (u.no.length % 6), 'y-main', 'active', now, now);
   for (const p of people) add('INSERT INTO people (id,name,position,yard_id,phone,email,status,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,1,?,?)', p.id, p.name, position.get(p.id) ?? 'Labourer', 'y-main', '', `${p.id}@sample.example`, 'active', now, now);
@@ -207,7 +208,7 @@ export async function loadProjectSample(t: Tenant) {
   return { projects: projects.length + 1, people: r.people, units: units.length };
 }
 
-/** The roster top-up (2026-12-08): the bench that takes the workspace to 300 people, a second rotating crew on the
+/** The roster top-up (2026-12-08): the bench that takes the workspace to 300 people, a second rotating staff on the
  *  maintenance program (14 days on, 7 off), and a planned January turnaround that starts the day after the December
  *  one ends (the maintenance program is brought in to 24 days), part-rostered, with travel days in and out. A few rows break the rules on purpose, the way an imported
  *  workbook does, so the roster has something real to catch: six December night operators carried straight onto
@@ -241,8 +242,8 @@ export async function loadRosterSample(t: Tenant) {
     add('INSERT INTO project_crew (id,project_id,person_id,role,shift,start_date,end_date,rot_on,rot_off,rot_start,mob_days,demob_days,note,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)',
       id, pid, person, role, shift, from, to, x.on ?? 0, x.off ?? 0, x.on ? (x.anchor ?? from) : '', x.mob ?? 0, x.demob ?? 0, '', now);
 
-  // Maintenance program: brought in to 24 days, so the crews on its trucks stay inside the 24-day rest rule. The crew
-  // assigned directly works 14 on, 7 off from the program's start; a second crew from the bench covers their days off,
+  // Maintenance program: brought in to 24 days, so the teams on its vehicles stay inside the 24-day rest rule. The team
+  // assigned directly works 14 on, 7 off from the program's start; a second staff from the bench covers their days off,
   // starting with a travel day.
   C.end_date = addDays(C.start_date, 23);
   await db.batch([

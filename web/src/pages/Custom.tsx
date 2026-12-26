@@ -21,7 +21,7 @@ import { isExpiryField, dueOf, daysUntilDate, type Field, type FieldType } from 
 import { MAX_FORMULA, SHOWS, mathOf, sayFormula, sayShown, usable, workOut } from '../../../worker/src/ops/workedout';
 import { AGENT, PRODUCT } from '../../../worker/src/brand';
 
-const ROLE: Record<string, string> = { owner: 'Owners', dispatcher: 'Dispatch', office: 'Office', field: 'Field crew', supervisor: 'Supervisors', sales: 'Sales', manager: 'Managers' };
+const ROLE: Record<string, string> = { owner: 'Owners', dispatcher: 'Schedulers', office: 'Office', field: 'Staff', supervisor: 'Supervisors', sales: 'Sales', manager: 'Managers' };
 const TERMS = 'v2-2026-12-13';
 type Cat = { id: string; slug: string; name: string; description: string; fields: Field[]; visibility: string; shared_roles: string[]; keep_days?: number | null; created_by_name: string; made_from: string; records?: number; runs?: boolean; updated_at: string };
 type View = { id: string; category_id: string | null; name: string; spec: any; asked: string; visibility: string; shared_roles: string[]; status: string; support_status: string; created_by_name: string; runs?: boolean; updated_at: string };
@@ -125,7 +125,7 @@ export function Terms({ onClose, onOn, again }: { onClose: () => void; onOn: () 
       <ul>
         <li>{PRODUCT} draws them only from its own fixed set of blocks (tables, counts, charts, boards). It does not write new software for your company.</li>
         <li>A view shows each person only what their own role can already open. It never widens who sees what.</li>
-        <li>A view can open records and, after a person confirms, set a pick-list or yes/no field on your own category records. It cannot change jobs, tickets, invoices, pay or customers.</li>
+        <li>A view can open records and, after a person confirms, set a pick-list or yes/no field on your own category records. It cannot change jobs, work orders, invoices, pay or customers.</li>
         <li>Views are not tested by Service Road the way the regular screens are. They can be wrong or awkward. Check what a view shows against the regular list before you rely on it. The regular list is the record that counts.</li>
         <li>Every view has Revert to default, which puts the regular list back, and Request official support, which sends it to Service Road. Sending a request costs nothing.</li>
         <li>Asking {AGENT} to draw a view uses AI. What you type, your company name and the names and choices of your fields are sent to OpenAI's GPT models, with Anthropic's Claude models as backup, both run through Microsoft Azure, and may be processed outside Canada. They are not used to train AI models.</li>
@@ -165,12 +165,12 @@ function Answer({ a, d, onMade }: { a: any; d: any; onMade: () => void }) {
     {a.tier === 'build' && a.build?.kind === 'category' && <div className="stack" style={{ gap: 8 }}>
       <div className="small"><b>{a.build.name}</b>{a.build.description ? `: ${a.build.description}` : ''}</div>
       <div className="yo-fields small">{a.build.fields.map((f: Field) => <span key={f.key} className="chip">{f.label} <span className="tiny mute">{typeName(f.type)}{f.formula ? `: ${sayFormula(f.formula, a.build.fields)}` : ''}</span></span>)}</div>
-      {a.canBuild ? <div><button className="btn sm" onClick={() => setForm(true)}>Check the fields and make it</button></div> : <div className="small mute">Ask your owner, dispatch, office, sales or a manager to make it.</div>}
+      {a.canBuild ? <div><button className="btn sm" onClick={() => setForm(true)}>Check the fields and make it</button></div> : <div className="small mute">Ask your owner, schedulers, office, sales or a manager to make it.</div>}
       {form && <CategoryForm start={{ name: a.build.name, description: a.build.description, fields: a.build.fields, personal: a.build.personal, made_from: a.asked }} shareable={d.shareable} onClose={() => setForm(false)} onSaved={slug => { setForm(false); onMade(); navChanged(); go(`/custom/${slug}`); }} />}
     </div>}
     {a.tier === 'build' && a.build?.kind === 'view' && (
       !a.experimental ? <div className="small mute">{a.isOwner ? 'Turn on experimental views first: press Turn them on lower on this page, then ask again.' : 'Experimental views are off for your company. Only an owner can turn them on.'}</div>
-        : !a.canBuild ? <div className="small mute">Ask your owner, dispatch, office, sales or a manager to draw it.</div>
+        : !a.canBuild ? <div className="small mute">Ask your owner, schedulers, office, sales or a manager to draw it.</div>
           : <ViewDraft ask={a.asked} now shareable={d.shareable} onSaved={id => { onMade(); go(`/custom/view/${id}`); }} />)}
     {a.tier === 'custom' && a.custom && <Closest c={a.custom} closest={a.closest} asked={a.asked} canSend={a.canBuild} />}
     <div className="tiny mute">AI answer. Check it before you act on it.</div>
@@ -189,7 +189,7 @@ function Closest({ c, closest, asked, canSend }: { c: any; closest?: { headline:
       <div><button className="btn" onClick={() => openAsk(closest?.ask ?? asked)}>Set this up now</button></div>
       {sent ? <div className="tiny mute">Noted for Service Road. Nothing here waits on it.</div>
         : <div className="tiny mute">Want the full thing one day? <button className="linkbtn tiny" disabled={busy} onClick={send}>Tell Service Road</button> Only your request goes, not your records, and nothing here waits on it.</div>}
-    </> : <div className="small mute">Ask your owner, dispatch, office, sales or a manager to set it up.</div>}
+    </> : <div className="small mute">Ask your owner, schedulers, office, sales or a manager to set it up.</div>}
   </div>;
 }
 
@@ -232,7 +232,7 @@ export function CategoryForm({ start, shareable, onClose, onSaved, edit, lockVis
   return <Modal title={edit ? `Change ${edit.name}` : 'Make a category'} onClose={onClose} foot={<div className="row" style={{ gap: 8, justifyContent: 'flex-end', flex: 1 }}><button className="btn ghost sm" onClick={onClose}>Cancel</button><button className="btn sm" disabled={busy || !name.trim() || !fields.some(f => f.label.trim())} onClick={save}>{busy ? 'Saving…' : edit ? 'Save changes' : 'Make it'}</button></div>}>
     {!edit && !start.fields?.length && <div className="yo-draft stack" style={{ gap: 6 }}>
       <label className="small" htmlFor="yo-words">Say what it is for and {PRODUCT} drafts the fields. Or fill them in yourself below.</label>
-      <div className="row" style={{ gap: 8 }}><AskBox id="yo-words" rows={1} placeholder="Example: resumes that come in, with the job they want and their tickets" value={words} onText={setWords} /><button className="btn sm ghost" disabled={drafting || words.trim().length < 3 || overLimit(words)} onClick={draft}>{drafting ? 'Drafting…' : 'Draft fields'}</button></div>
+      <div className="row" style={{ gap: 8 }}><AskBox id="yo-words" rows={1} placeholder="Example: resumes that come in, with the job they want and their work orders" value={words} onText={setWords} /><button className="btn sm ghost" disabled={drafting || words.trim().length < 3 || overLimit(words)} onClick={draft}>{drafting ? 'Drafting…' : 'Draft fields'}</button></div>
     </div>}
     <div className="field"><label htmlFor="yo-name">Name</label><input id="yo-name" className="input" maxLength={300} placeholder="Products to sell" value={name} onChange={e => setName(e.target.value)} /></div>
     <div className="field"><label htmlFor="yo-desc">What it is for <span className="mute">(optional)</span></label><input id="yo-desc" className="input" maxLength={100000} value={desc} onChange={e => setDesc(e.target.value)} /></div>
@@ -248,7 +248,7 @@ export function CategoryForm({ start, shareable, onClose, onSaved, edit, lockVis
       </div>)}
       {fields.length < 30 && <div><button className="btn sm ghost" onClick={() => setFields(fs => [...fs, { key: '', label: '', type: 'text' }])}>Add a field</button></div>}
     </div>
-    {personal && <p className="yo-pipa small" role="note"><b>This list holds people's personal details.</b> Alberta's privacy law (PIPA) asks you to collect only what you need, let only the people who need it see it, and not keep it longer than you need it. It starts private to you and the people above you, and records are deleted after a year. Change either below.</p>}
+    {personal && <p className="yo-pipa small" role="note"><b>This list holds people's personal details.</b> Privacy law in most places asks you to collect only what you need, let only the people who need it see it, and not keep it longer than you need it. It starts private to you and the people above you, and records are deleted after a year. Change either below.</p>}
     {edit && <ListButtonsHeld cat={edit} />}
     <Visibility v={vis} set={setVis} shareable={shareable} locked={lockVis} />
     <div className="field"><label htmlFor="yo-keep">Keep records</label>
@@ -493,7 +493,7 @@ export function ViewDraft({ ask: start = '', now, category, shareable, onSaved }
   </div>;
 }
 
-/** A view that is not tied to one category (jobs by customer, trucks by status). */
+/** A view that is not tied to one category (jobs by customer, vehicles by status). */
 export function CustomViewPage({ id }: { id: string }) {
   const [d, setD] = useState<any | null>(null); const [err, setErr] = useState('');
   const { go } = useRoute();

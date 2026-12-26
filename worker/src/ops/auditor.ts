@@ -1,7 +1,7 @@
-// A read-only page for an auditor or a prime contractor (Rylee, 2026-12-16): the dates on file today for the people, trucks
+// A read-only page for an auditor or a prime contractor (Rylee, 2026-12-16): the dates on file today for the people, vehicles
 // and lists an owner picks, behind a private link that runs out and can be cancelled.
 // - Only an owner makes one, after seeing exactly what it shows.
-// - It shows names, what each ticket is and its date. Never a photo, phone, address, licence number, pay or note.
+// - It shows names, what each work order is and its date. Never a photo, phone, address, licence number, pay or note.
 // - Expired ones always show. Anything left off the page for having no date is counted for the owner, not hidden.
 // - There is nothing on it to press: the address answers reads only.
 import { Hono } from 'hono';
@@ -21,7 +21,7 @@ export const auditorLink = new Hono<{ Bindings: Env }>();
 const fail = (m: string, status = 400) => Object.assign(new Error(m), { status });
 const nowIso = () => new Date().toISOString();
 const DAYS = [1, 7, 14, 30, 90], MAX = 5000;
-const CORE: [string, string][] = [['cert', 'Safety tickets'], ['lic', 'Driver’s licences'], ['cvip', 'CVIP inspections'], ['reg', 'Registrations']];
+const CORE: [string, string][] = [['cert', 'Certificates'], ['lic', 'Driver’s licences'], ['cvip', 'inspections'], ['reg', 'Registrations']];
 interface Scope { kinds: string[]; people: string[] | null; units: string[] | null }
 const ids = (v: unknown) => Array.isArray(v) ? [...new Set(v.map(String))].filter(x => x.length <= 80).slice(0, 1000) : null;
 
@@ -29,7 +29,7 @@ async function lists(c: any) { return (await visibleCategories(c)).rows.filter(r
 async function readScope(c: any, v: any): Promise<Scope> {
   const ok = new Set([...CORE.map(k => k[0]), ...(await lists(c)).map(r => `list:${r.id}`)]), kinds = [...new Set((Array.isArray(v?.kinds) ? v.kinds : []).map(String))].filter(k => ok.has(k as string)) as string[];
   const s = { kinds, people: ids(v?.people), units: ids(v?.units) };
-  if (!kinds.length) throw fail('Pick at least one thing to show.'); if ((s.people && !s.people.length && kinds.some(k => ['cert', 'lic'].includes(k))) || (s.units && !s.units.length && kinds.some(k => ['cvip', 'reg'].includes(k)))) throw fail('Pick who or which trucks to show, or show all of them.');
+  if (!kinds.length) throw fail('Pick at least one thing to show.'); if ((s.people && !s.people.length && kinds.some(k => ['cert', 'lic'].includes(k))) || (s.units && !s.units.length && kinds.some(k => ['cvip', 'reg'].includes(k)))) throw fail('Pick who or which vehicles to show, or show all of them.');
   return s;
 }
 /** What the page shows right now, built field by field. */
@@ -45,7 +45,7 @@ async function fill(db: D1Database, s: Scope, today: string) {
   }
   if (has('cvip') || has('reg')) {
     const m = by(core.filter(x => x.unit_id), x => x.unit_id), units = (await db.prepare(`SELECT id, unit_no FROM units WHERE status<>'retired'`).all<any>()).results.filter(u => inU(u.id));
-    bare.push(...units.filter(u => !m.has(u.id)).map(u => u.unit_no)); groups.push({ title: 'Trucks and equipment', rows: [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })) });
+    bare.push(...units.filter(u => !m.has(u.id)).map(u => u.unit_no)); groups.push({ title: 'Vehicles and equipment', rows: [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })) });
   }
   for (const k of s.kinds.filter(k => k.startsWith('list:'))) {
     const cat = await db.prepare('SELECT id, name, slug, fields FROM custom_categories WHERE id=? AND archived=0 AND keep_days IS NULL').bind(k.slice(5)).first<any>(); if (!cat) continue;

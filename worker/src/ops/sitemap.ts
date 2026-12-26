@@ -1,5 +1,7 @@
-// Site map (Location map standard, DECISIONS 2026-12-05): one satellite map and site panel for every location in Ops.
-// Public data lives in the main database: AER ST37 wells (grouped into pads by surface location), ST102 facilities,
+// Site map: one satellite map and site panel for every location in a company's workspace. The company's own data comes
+// from the tenant: sites, jobs, yards, contacts and the team's notes. Oilfield companies (isOilfield) also get public
+// Alberta energy data; nobody else is sent any of it.
+// That public data lives in the main database: AER ST37 wells (grouped into pads by surface location), ST102 facilities,
 // ST49 spuds, ST104 licensee head-office contacts, and the Alberta Township System grid for LSDs. Company data comes
 // from the tenant: sites, jobs, contacts and the team's notes (comments on a pad, well, LSD, facility or site).
 // AER data is shown under the closed pre-release demo (Rylee, 2026-12-05); AER written permission comes before sale.
@@ -9,6 +11,9 @@ import { need, type Tenant } from './tenant';
 import { parseLsd, fmtLsd, lsdLocation } from './roads';
 import { localToday } from './sample';
 import { askText } from '../asktext';
+import { isOilfield } from './words';
+import { findPlaces } from './setup';
+import { countryOf } from '../country';
 
 type Ctx = { Bindings: Env; Variables: any };
 export const sitemap = new Hono<Ctx>();
@@ -36,7 +41,7 @@ const bboxOf = (raw: string | undefined) => {
   const b = String(raw ?? '').split(',').map(Number);
   if (b.length !== 4 || !b.every(Number.isFinite)) throw Object.assign(new Error('Move the map to load sites.'), { status: 400 });
   const [w, s, e, n] = b;
-  return { w: Math.max(w, -120.1), s: Math.max(s, 48.9), e: Math.min(e, -109.9), n: Math.min(n, 60.1) };
+  return { w: Math.max(w, -180), s: Math.max(s, -85), e: Math.min(e, 180), n: Math.min(n, 85) };
 };
 
 const KIND_CODES: Record<string, string[]> = { battery: ['BT'], compressor: ['CS'], plant: ['GP', 'CT', 'RF', 'OS'], injection: ['IF'], meter: ['MS', 'GS', 'PL'], water: ['WS'], terminal: ['TM'], waste: ['WP'] };
@@ -80,6 +85,9 @@ sitemap.get('/features', async c => {
   const bb = bboxOf(c.req.query('bbox'));
   const z = Math.max(4, Math.min(18, Number(c.req.query('z') ?? 8)));
   const show = new Set((c.req.query('show') ?? 'producing,suspended,drilling,licensed,facilities,spuds,ours').split(','));
+  // The public energy layers are for oilfield companies only, whatever the address bar asks for.
+  const energy = isOilfield(t.settings);
+  if (!energy) for (const k of [...STATES, 'facilities', 'inactive', 'spuds']) show.delete(k);
   const states = STATES.filter(s => show.has(s));
   const stateIn = states.length ? `(${STATE}) IN (${states.map(s => `'${s}'`).join(',')})` : '1=0';
   const facOn = show.has('facilities'), facAll = show.has('inactive');
@@ -170,7 +178,8 @@ async function licenseeContact(db: D1Database, ba?: string | null, name?: string
   return r ? { ba_id: r.ba_id, name: r.name, address: r.address, phone: r.phone, source: 'AER ST104 licensee list (head office, not a field contact)' } : null;
 }
 
-async function nearbyPublic(db: D1Database, at: { lat: number; lon: number }, skipFac?: string) {
+async function nearbyPublic(t: Tenant, db: D1Database, at: { lat: number; lon: number }, skipFac?: string) {
+  if (!isOilfield(t.settings)) return { facilities: [] as any[], spuds: [] as any[] };
   const since = new Date(Date.now() - 180 * 86400_000).toISOString().slice(0, 10);
   const [facs, spuds] = await Promise.all([
     db.prepare(`SELECT id, name, operator, type, subtype, status, lsd, lat, lon FROM facilities WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 300`).bind(at.lat - 0.03, at.lat + 0.03, at.lon - 0.05, at.lon + 0.05).all<any>().then(r => r.results).catch(() => [] as any[]),
@@ -189,6 +198,8 @@ sitemap.get('/place', async c => {
   const t = need(c, 'sitemap'); const db = c.env.DB;
   const kind = c.req.query('kind') ?? '', id = (c.req.query('id') ?? '').trim();
   if (!id) throw new Error('Pick a place on the map.');
+  const energy = isOilfield(t.settings);
+  if (!energy && ['pad', 'well', 'fac'].includes(kind)) return c.json({ error: 'That place isn’t part of your workspace.' }, 404);
   const src = { wells: 'AER ST37 list of wells', facilities: 'AER ST102 facility list', spuds: 'AER ST49 spud data', grid: 'Government of Alberta, Alberta Township System v4.1' };
 
   if (kind === 'pad' || kind === 'well') {
@@ -199,7 +210,7 @@ sitemap.get('/place', async c => {
     const at = { lat: wells.reduce((a: number, w: any) => a + Number(w.lat), 0) / wells.length, lon: wells.reduce((a: number, w: any) => a + Number(w.lon), 0) / wells.length };
     const counts: Record<string, number> = {}; for (const w of wells) counts[w.state] = (counts[w.state] ?? 0) + 1;
     const lead = wells.find((w: any) => w.state === 'producing') ?? wells[0];
-    const [licensee, near, ours, notes] = await Promise.all([licenseeContact(db, lead.ba_id, lead.licensee), nearbyPublic(db, at), oursNear(t, at, { lsd: lead.lsd }), noteCount(t, 'pad', padKey)]);
+    const [licensee, near, ours, notes] = await Promise.all([licenseeContact(db, lead.ba_id, lead.licensee), nearbyPublic(t, db, at), oursNear(t, at, { lsd: lead.lsd }), noteCount(t, 'pad', padKey)]);
     const licensees = [...new Set(wells.map((w: any) => w.licensee))];
     return c.json({
       kind: 'pad', id: padKey, entity: 'pad', title: wells.length > 1 ? `${wells.length}-well pad at ${lead.lsd}` : lead.name || `Licence ${lead.licence}`, lsd: lead.lsd, lat: +at.lat.toFixed(6), lon: +at.lon.toFixed(6),
@@ -215,7 +226,7 @@ sitemap.get('/place', async c => {
     if (!f) return c.json({ error: 'No facility with that ID.' }, 404);
     const at = f.lat != null ? { lat: Number(f.lat), lon: Number(f.lon) } : null;
     const [licensee, near, ours, notes, wellsNear] = await Promise.all([
-      licenseeContact(db, null, f.operator), at ? nearbyPublic(db, at, f.id) : { facilities: [], spuds: [] }, oursNear(t, at, { facilityId: f.id }), noteCount(t, 'facility', f.id),
+      licenseeContact(db, null, f.operator), at ? nearbyPublic(t, db, at, f.id) : { facilities: [], spuds: [] }, oursNear(t, at, { facilityId: f.id }), noteCount(t, 'facility', f.id),
       at ? db.prepare(`SELECT COUNT(*) n FROM wells WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? AND (${STATE})='producing'`).bind(at.lat - 0.009, at.lat + 0.009, at.lon - 0.015, at.lon + 0.015).first<any>().then(r => Number(r?.n ?? 0)).catch(() => 0) : 0,
     ]);
     const k = facKind(f.type);
@@ -233,13 +244,13 @@ sitemap.get('/place', async c => {
     const label = l.quarter ? `${l.quarter}-${fmtLsd(l).slice(3)}` : fmtLsd(l);
     const [[x0, y0], [x1, y1]] = loc.corners;
     const [wells, near, ours, notes] = await Promise.all([
-      db.prepare(`SELECT pad, COUNT(*) n, MAX(licensee) licensee, MIN(lsd) lsd, AVG(lat) lat, AVG(lon) lon FROM wells WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? GROUP BY pad LIMIT 40`).bind(y0, y1, x0, x1).all<any>().then(r => r.results).catch(() => [] as any[]),
-      nearbyPublic(db, loc), oursNear(t, loc, { lsd: fmtLsd(l) }), noteCount(t, 'lsd', label),
+      !energy ? [] : db.prepare(`SELECT pad, COUNT(*) n, MAX(licensee) licensee, MIN(lsd) lsd, AVG(lat) lat, AVG(lon) lon FROM wells WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? GROUP BY pad LIMIT 40`).bind(y0, y1, x0, x1).all<any>().then(r => r.results).catch(() => [] as any[]),
+      nearbyPublic(t, db, loc), oursNear(t, loc, { lsd: fmtLsd(l) }), noteCount(t, 'lsd', label),
     ]);
     return c.json({
       kind: 'lsd', id: label, entity: 'lsd', title: label, lsd: label, lat: loc.lat, lon: loc.lon, corners: loc.corners,
       pads: wells.map((p: any) => ({ id: p.pad, n: Number(p.n), licensee: p.licensee, lsd: p.lsd, lat: num(p.lat), lon: num(p.lon) })),
-      nearby: near, ours, notes, sources: [src.grid, src.wells, src.facilities],
+      nearby: near, ours, notes, sources: energy ? [src.grid, src.wells, src.facilities] : [src.grid],
     });
   }
 
@@ -247,15 +258,15 @@ sitemap.get('/place', async c => {
     const s = await t.db.prepare('SELECT s.*, cu.name customer FROM sites s LEFT JOIN customers cu ON cu.id=s.customer_id WHERE s.id=?').bind(id).first<any>();
     if (!s) return c.json({ error: 'No site with that ID.' }, 404);
     const at = s.lat != null ? { lat: Number(s.lat), lon: Number(s.lon) } : null;
-    const [near, ours, notes] = await Promise.all([at ? nearbyPublic(db, at, s.facility_id) : { facilities: [], spuds: [] }, oursNear(t, at, { siteId: s.id }), noteCount(t, 'site', s.id)]);
-    return c.json({ kind: 'site', id: s.id, entity: 'site', title: `${s.customer ?? 'Site'} · ${s.name}`, lsd: s.lsd, lat: s.lat, lon: s.lon, site: { id: s.id, name: s.name, customer: s.customer, customer_id: s.customer_id, access_notes: s.access_notes, facility_id: s.facility_id }, nearby: near, ours, notes, sources: ['Your company records', src.facilities, src.spuds] });
+    const [near, ours, notes] = await Promise.all([at ? nearbyPublic(t, db, at, s.facility_id) : { facilities: [], spuds: [] }, oursNear(t, at, { siteId: s.id }), noteCount(t, 'site', s.id)]);
+    return c.json({ kind: 'site', id: s.id, entity: 'site', title: `${s.customer ?? 'Site'} · ${s.name}`, lsd: s.lsd, lat: s.lat, lon: s.lon, site: { id: s.id, name: s.name, customer: s.customer, customer_id: s.customer_id, access_notes: s.access_notes, facility_id: s.facility_id }, nearby: near, ours, notes, sources: energy ? ['Your company records', src.facilities, src.spuds] : ['Your company records'] });
   }
   if (kind === 'yard') {
     const y = await t.db.prepare('SELECT * FROM yards WHERE id=?').bind(id).first<any>();
     if (!y || y.lat == null) return c.json({ error: 'That yard has no location yet. Add one in Settings, under Yards.' }, 404);
     const at = { lat: Number(y.lat), lon: Number(y.lon) };
-    const [near, ours, notes] = await Promise.all([nearbyPublic(db, at), oursNear(t, at), noteCount(t, 'yard', y.id)]);
-    return c.json({ kind: 'yard', id: y.id, entity: 'yard', title: y.name, lsd: '', lat: at.lat, lon: at.lon, yard: { id: y.id, name: y.name, address: y.address }, nearby: near, ours, notes, sources: [src.facilities, src.spuds] });
+    const [near, ours, notes] = await Promise.all([nearbyPublic(t, db, at), oursNear(t, at), noteCount(t, 'yard', y.id)]);
+    return c.json({ kind: 'yard', id: y.id, entity: 'yard', title: y.name, lsd: '', lat: at.lat, lon: at.lon, yard: { id: y.id, name: y.name, address: y.address }, nearby: near, ours, notes, sources: energy ? [src.facilities, src.spuds] : [] });
   }
 
   // A point with no record behind it (a brief's area, a dropped pin): "lat,lon", with an optional label.
@@ -263,8 +274,8 @@ sitemap.get('/place', async c => {
     const [lat, lon] = id.split(',').map(Number);
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error('That point is not a GPS location.');
     const at = { lat, lon };
-    const [near, ours] = await Promise.all([nearbyPublic(db, at), oursNear(t, at)]);
-    return c.json({ kind: 'pt', id, entity: null, title: (c.req.query('label') ?? '').slice(0, 80) || `${lat.toFixed(5)}, ${lon.toFixed(5)}`, lsd: '', lat, lon, nearby: near, ours, notes: 0, sources: [src.facilities, src.spuds] });
+    const [near, ours] = await Promise.all([nearbyPublic(t, db, at), oursNear(t, at)]);
+    return c.json({ kind: 'pt', id, entity: null, title: (c.req.query('label') ?? '').slice(0, 80) || `${lat.toFixed(5)}, ${lon.toFixed(5)}`, lsd: '', lat, lon, nearby: near, ours, notes: 0, sources: energy ? [src.facilities, src.spuds] : [] });
   }
   throw new Error('Unknown kind of place.');
 });
@@ -274,6 +285,7 @@ sitemap.get('/place', async c => {
  * from the nearest yard with a location, or from the middle of the map when no yard has one. */
 sitemap.get('/facilities', async c => {
   const t = need(c, 'sitemap'); const db = c.env.DB; const q = c.req.query();
+  if (!isOilfield(t.settings)) return c.json({ total: 0, capped: false, from: 'map', results: [] });
   const bb = bboxOf(q.bbox);
   const box = [bb.s, bb.n, bb.w, bb.e];
   const flt = await filtersOf(q, t);
@@ -308,7 +320,15 @@ sitemap.get('/facilities', async c => {
   return c.json({ total: rows.length, capped: rows.length >= 3000, from: yards.length ? 'yards' : 'map', results: rows.slice(0, 100) });
 });
 
-/** One box for everything: LSD, UWI, licence, well name, facility, licensee, or one of our sites. */
+/** Where the map opens: around the company's own sites and yards. Null when none has a location yet. */
+sitemap.get('/start', async c => {
+  const t = need(c, 'sitemap');
+  const b = await t.db.prepare(`SELECT MIN(lat) s, MAX(lat) n, MIN(lon) w, MAX(lon) e FROM (SELECT lat, lon FROM sites WHERE lat IS NOT NULL UNION ALL SELECT lat, lon FROM yards WHERE lat IS NOT NULL) x`).first<any>().catch(() => null);
+  return c.json({ bounds: b?.s == null ? null : [[num(b.w), num(b.s)], [num(b.e), num(b.n)]] });
+});
+
+/** One box for everything: one of our sites or yards, or any address. Oilfield companies can also type an LSD, UWI,
+ * licence, well, facility or operator. */
 sitemap.get('/search', async c => {
   const t = need(c, 'sitemap'); const db = c.env.DB;
   const q = (c.req.query('q') ?? '').trim().slice(0, 80);
@@ -323,14 +343,23 @@ sitemap.get('/search', async c => {
   const up = q.toUpperCase(), like = `%${up}%`;
   // A UWI or LSD typed in any form also finds wells whose UWI names that location (UWI is 00/LS-SC-TWP-RGWM/0).
   const uwiLoc = l && !l.quarter ? `%/${fmtLsd(l)}/%` : '__none__';
+  const energy = isOilfield(t.settings);
   const [wells, facs, lic, sites] = await Promise.all([
-    db.prepare(`SELECT licence, uwi, name, licensee, lsd, lat, lon, pad FROM wells WHERE licence=? OR UPPER(uwi) LIKE ? OR UPPER(uwi) LIKE ? OR UPPER(name) LIKE ? ORDER BY CASE WHEN licence=? THEN 0 ELSE 1 END LIMIT 8`).bind(q.padStart(7, '0'), `%${up.replace(/^1\d\d\//, '')}%`, uwiLoc, like, q.padStart(7, '0')).all<any>().then(r => r.results).catch(() => [] as any[]),
-    db.prepare(`SELECT id, name, operator, type, lsd, lat, lon FROM facilities WHERE lat IS NOT NULL AND (UPPER(id)=? OR UPPER(name) LIKE ?) ORDER BY CASE WHEN UPPER(status) LIKE 'ACTIVE%' THEN 0 ELSE 1 END LIMIT 6`).bind(up, like).all<any>().then(r => r.results).catch(() => [] as any[]),
-    up.length >= 3 ? db.prepare(`SELECT licensee, COUNT(*) n, MIN(lat) s, MAX(lat) n2, MIN(lon) w, MAX(lon) e FROM wells WHERE UPPER(licensee) LIKE ? AND (${STATE}) IN ('producing','suspended','drilling') GROUP BY licensee ORDER BY COUNT(*) DESC LIMIT 4`).bind(like).all<any>().then(r => r.results).catch(() => [] as any[]) : [],
+    !energy ? [] as any[] : db.prepare(`SELECT licence, uwi, name, licensee, lsd, lat, lon, pad FROM wells WHERE licence=? OR UPPER(uwi) LIKE ? OR UPPER(uwi) LIKE ? OR UPPER(name) LIKE ? ORDER BY CASE WHEN licence=? THEN 0 ELSE 1 END LIMIT 8`).bind(q.padStart(7, '0'), `%${up.replace(/^1\d\d\//, '')}%`, uwiLoc, like, q.padStart(7, '0')).all<any>().then(r => r.results).catch(() => [] as any[]),
+    !energy ? [] as any[] : db.prepare(`SELECT id, name, operator, type, lsd, lat, lon FROM facilities WHERE lat IS NOT NULL AND (UPPER(id)=? OR UPPER(name) LIKE ?) ORDER BY CASE WHEN UPPER(status) LIKE 'ACTIVE%' THEN 0 ELSE 1 END LIMIT 6`).bind(up, like).all<any>().then(r => r.results).catch(() => [] as any[]),
+    energy && up.length >= 3 ? db.prepare(`SELECT licensee, COUNT(*) n, MIN(lat) s, MAX(lat) n2, MIN(lon) w, MAX(lon) e FROM wells WHERE UPPER(licensee) LIKE ? AND (${STATE}) IN ('producing','suspended','drilling') GROUP BY licensee ORDER BY COUNT(*) DESC LIMIT 4`).bind(like).all<any>().then(r => r.results).catch(() => [] as any[]) : [],
     t.db.prepare(`SELECT s.id, s.name, s.lsd, s.lat, s.lon, cu.name customer FROM sites s LEFT JOIN customers cu ON cu.id=s.customer_id WHERE s.lat IS NOT NULL AND (UPPER(s.name) LIKE ? OR UPPER(s.lsd) LIKE ? OR UPPER(cu.name) LIKE ?) LIMIT 6`).bind(like, like, like).all<any>().then(r => r.results).catch(() => [] as any[]),
   ]);
   for (const o of lic) results.push({ kind: 'licensee', id: o.licensee, label: o.licensee, sub: `${Number(o.n).toLocaleString('en-CA')} standing wells`, bounds: [[num(o.w), num(o.s)], [num(o.e), num(o.n2)]] });
   for (const s of sites) results.push({ kind: 'site', id: s.id, label: `${s.customer ?? 'Site'} · ${s.name}`, sub: `Your site · ${s.lsd || ''}`.trim(), lat: s.lat, lon: s.lon });
+  if (!results.length || (!energy && !l)) {
+    const yards = (await t.db.prepare('SELECT id, name, address, lat, lon FROM yards WHERE lat IS NOT NULL AND (UPPER(name) LIKE ? OR UPPER(address) LIKE ?) LIMIT 4').bind(like, like).all<any>().catch(() => ({ results: [] as any[] }))).results;
+    for (const y of yards) results.push({ kind: 'yard', id: y.id, label: y.name, sub: `Your location · ${y.address ?? ''}`.replace(/ · $/, ''), lat: num(y.lat), lon: num(y.lon) });
+  }
+  // Any address, once nothing of the company's own matches. An LSD was already answered above.
+  if (!results.length && !l && !wells.length && !facs.length && q.length >= 3) {
+    for (const p of await findPlaces(c.env, q, countryOf(t.company.timezone))) results.push({ kind: 'pt', id: `${p.lat},${p.lon}`, label: p.label, sub: 'Address', lat: p.lat, lon: p.lon });
+  }
   for (const w of wells) results.push({ kind: 'well', id: w.licence, label: w.name || `Licence ${w.licence}`, sub: `${w.uwi || w.lsd} · ${w.licensee}`, lat: num(w.lat), lon: num(w.lon) });
   for (const f of facs) results.push({ kind: 'fac', id: f.id, label: f.name, sub: `${FAC_LABEL[facKind(f.type)]} · ${title(f.operator)} · ${f.lsd ?? ''}`, lat: f.lat, lon: f.lon });
   return c.json({ results: results.slice(0, 20) });
@@ -339,7 +368,9 @@ sitemap.get('/search', async c => {
 // ---------------- imagery tags (R2 deploy 4) ----------------
 // People mark what they see on the satellite picture. A tag stays "not confirmed" until a second person, or the owner
 // or dispatch, confirms it. Automatic image reading waits for a cost check (Rylee, 2026-12-05).
-export const TAGS = ['Tank', 'Pump jack', 'Wellhead', 'Flare stack', 'Separator or building', 'Pond or pit', 'Lease road', 'Gate', 'Power line', 'Pipeline marker', 'Other'];
+const TAGS = ['Entrance', 'Gate', 'Parking', 'Loading area', 'Building', 'Storage', 'Power line', 'Tank', 'Water', 'Hazard', 'Other'];
+const ENERGY_TAGS = ['Tank', 'Pump jack', 'Wellhead', 'Flare stack', 'Separator or building', 'Pond or pit', 'Lease road', 'Gate', 'Power line', 'Pipeline marker', 'Other'];
+const tagsFor = (t: Tenant) => (isOilfield(t.settings) ? ENERGY_TAGS : TAGS);
 const tagOut = (x: any) => ({ id: x.id, lat: x.lat, lon: x.lon, tag: x.tag, note: x.note, by: x.created_name, at: x.created_at, confirmed: !!x.confirmed_name, confirmedBy: x.confirmed_name ?? null, mine: false });
 
 sitemap.get('/tags', async c => {
@@ -347,15 +378,15 @@ sitemap.get('/tags', async c => {
   const lat = Number(c.req.query('lat')), lon = Number(c.req.query('lon'));
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error('Pick a place on the map.');
   const rows = (await t.db.prepare('SELECT * FROM imagery_tags WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? ORDER BY created_at DESC LIMIT 40').bind(lat - 0.0025, lat + 0.0025, lon - 0.004, lon + 0.004).all<any>()).results;
-  return c.json({ kinds: TAGS, tags: rows.map((x: any) => ({ ...tagOut(x), mine: x.created_by === u.id, km: +km({ lat, lon }, x).toFixed(2) })) });
+  return c.json({ kinds: tagsFor(t), tags: rows.map((x: any) => ({ ...tagOut(x), mine: x.created_by === u.id, km: +km({ lat, lon }, x).toFixed(2) })) });
 });
 
 sitemap.post('/tags', async c => {
   const t = need(c, 'sitemap'); const u = c.get('user');
   const b = await c.req.json<any>();
   const lat = Number(b.lat), lon = Number(b.lon), tag = String(b.tag ?? '');
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < 48.9 || lat > 60.1 || lon < -120.1 || lon > -109.9) throw new Error('Tags go on a spot in Alberta.');
-  if (!TAGS.includes(tag)) throw new Error('Pick what you see from the list.');
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error('Pick a spot on the map to tag.');
+  if (!tagsFor(t).includes(tag)) throw new Error('Pick what you see from the list.');
   const id = crypto.randomUUID();
   await t.db.prepare('INSERT INTO imagery_tags (id,lat,lon,tag,note,created_by,created_name,created_at) VALUES (?,?,?,?,?,?,?,?)').bind(id, +lat.toFixed(6), +lon.toFixed(6), tag, askText(b.note), u.id, t.actor, new Date().toISOString()).run();
   return c.json({ ok: true, id });

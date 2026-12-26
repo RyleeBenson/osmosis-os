@@ -1,5 +1,5 @@
 // Payroll checks (private SSI demo, 2026-12-08): what the office looks at before a pay period goes to payroll.
-//   - Paid vs billed: a person's paid hours against the hours billed for them on field tickets that day.
+//   - Paid vs billed: a person's paid hours against the hours billed for them on work orders that day.
 //   - Missing timesheets: on the board or the project roster that day (not resting, not booked off), no timesheet.
 //   - Duplicates: two timesheets for the same person and day.
 //   - Overlaps: two shifts that overlap in time (a night shift running into the next day's start).
@@ -51,7 +51,7 @@ export async function payChecks(t: Tenant, date: string) {
     }
   }
 
-  // Paid vs billed: hours billed for a person are the span of each field ticket they are on that day.
+  // Paid vs billed: hours billed for a person are the span of each work order they are on that day.
   const billed = new Map<string, { h: number; tickets: string[] }>();
   for (const tk of tickets) {
     const h = span(tk.start_at, tk.end_at); if (!h) continue;
@@ -61,13 +61,13 @@ export async function payChecks(t: Tenant, date: string) {
   for (const [k, b] of billed) {
     const [pid, d] = k.split('|'); if (!byPD.has(k)) continue;   // no timesheet at all: listed under missing
     const paid = byPD.get(k)!.reduce((n, s) => n + (Number(s.hours) || 0), 0);
-    // A ticket bills time on site; the timesheet pays it less the unpaid break. Compare like with like.
+    // A work order bills time on site; the timesheet pays it less the unpaid break. Compare like with like.
     const onSite = paid + byPD.get(k)!.reduce((n, s) => n + (Number(s.break_min) || 0) / 60, 0);
     const diff = q(onSite - b.h);
     if (Math.abs(diff) > tol) out.push({ kind: 'paid_billed', person_id: pid, name: nm(pid), date: d, text: diff > 0 ? `Paid ${q(paid)} h ${onSite !== paid ? ` (${q(onSite)} h with break)` : ''}, billed ${q(b.h)} h on ${b.tickets.join(', ')}: ${diff} h paid and not billed` : `Billed ${q(b.h)} h on ${b.tickets.join(', ')}, paid ${q(paid)} h ${onSite !== paid ? ` (${q(onSite)} h with break)` : ''}: ${-diff} h billed and not paid`, sheet_id: byPD.get(k)![0].id });
   }
 
-  // Missing timesheets: working that day on the board or the project roster, or on a field ticket, and no sheet.
+  // Missing timesheets: working that day on the board or the project roster, or on a work order, and no sheet.
   if (last >= per.start) {
     const { by, offDays } = await assignments(t, per.start, last);
     const seen = new Set<string>();
@@ -77,7 +77,7 @@ export async function payChecks(t: Tenant, date: string) {
       if ((rates.get(pid)?.pay_type ?? 'hourly') === 'salary') continue;   // salaried people need no timesheet
       out.push({ kind: 'missing', person_id: pid, name: nm(pid), date: d, text: `On ${[...new Set(list.filter(a => a.state !== 'rest').map(a => a.label))].join(', ')} (${list[0].shift} shift), no timesheet` });
     }
-    for (const [k, b] of billed) if (!byPD.has(k) && !seen.has(k)) { seen.add(k); const [pid, d] = k.split('|'); out.push({ kind: 'missing', person_id: pid, name: nm(pid), date: d, text: `On field ticket ${b.tickets.join(', ')} (${q(b.h)} h billed), no timesheet` }); }
+    for (const [k, b] of billed) if (!byPD.has(k) && !seen.has(k)) { seen.add(k); const [pid, d] = k.split('|'); out.push({ kind: 'missing', person_id: pid, name: nm(pid), date: d, text: `On work order ${b.tickets.join(', ')} (${q(b.h)} h billed), no timesheet` }); }
   }
 
   // Near overtime this week: hourly people within 4 h of the weekly line, or past it.
@@ -85,6 +85,7 @@ export async function payChecks(t: Tenant, date: string) {
   const weekHours = new Map<string, number>();
   for (const s of sheets) if (s.work_date >= wk0 && s.work_date <= addDays(wk0, 6)) weekHours.set(s.person_id, (weekHours.get(s.person_id) ?? 0) + (Number(s.hours) || 0));
   for (const [pid, h] of weekHours) {
+    if (!pay.otSet) break;   // nobody has said where overtime starts
     if ((rates.get(pid)?.pay_type ?? 'hourly') !== 'hourly') continue;
     if (h >= pay.otWeekly) out.push({ kind: 'overtime', person_id: pid, name: nm(pid), date: wk0, text: `${q(h)} h in the week of ${wk0.slice(5)}: ${q(h - pay.otWeekly)} h past the ${pay.otWeekly} h weekly line` });
     else if (h >= pay.otWeekly - 4) out.push({ kind: 'overtime', person_id: pid, name: nm(pid), date: wk0, text: `${q(h)} h in the week of ${wk0.slice(5)}: ${q(pay.otWeekly - h)} h before weekly overtime` });

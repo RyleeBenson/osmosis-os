@@ -3,14 +3,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { AuthArt } from '../authart';
+import { ZonePick, zoneHere } from '../zonepick';
 import { PRODUCT } from '../../../worker/src/brand';
 
 export { INDUSTRIES } from '../../../worker/src/ops/words';
-export const TIMEZONES: [string, string][] = [
-  ['America/Edmonton', 'Mountain (Alberta)'], ['America/Vancouver', 'Pacific (BC)'], ['America/Regina', 'Saskatchewan'],
-  ['America/Winnipeg', 'Central (Manitoba)'], ['America/Toronto', 'Eastern (Ontario, Quebec)'], ['America/Halifax', 'Atlantic'],
-  ['America/St_Johns', 'Newfoundland'], ['America/Whitehorse', 'Yukon'], ['America/Yellowknife', 'Northwest Territories'],
-];
 
 export interface NoCompany { email: string; name: string; company: string; request: { id: string; company: string; status: 'open' | 'granted' | 'declined'; created_at: string; checkout_id?: string } | null; pay?: boolean; free?: string[]; prices?: { crew: number; staff: number; lead: number }; offer?: { days: number; percent: number; through: string } }
 
@@ -30,14 +26,10 @@ export function rememberPlan() {
 export const savedFree = () => { try { return localStorage.getItem(PLAN_KEY) === 'free'; } catch { return false; } };
 const savedPlan = (): Seat | null => { try { return planOf(localStorage.getItem(PLAN_KEY)); } catch { return null; } };
 
-/** The time zone this device is in. */
-const here = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
-/** Every time zone, this device's first. */
-const ZONES = (() => { let all: string[] = []; try { all = Intl.supportedValuesOf('timeZone'); } catch { all = TIMEZONES.map(([z]) => z); } return [...new Set([here(), 'UTC', ...all])]; })();
 
 export default function SetUpCompany({ info }: { info: NoCompany }) {
   const [req, setReq] = useState(info.request);
-  const [f, setF] = useState({ name: info.name || '', company: info.request?.company || info.company || '', timezone: here(), phone: '', message: '' });
+  const [f, setF] = useState({ name: info.name || '', company: info.request?.company || info.company || '', timezone: zoneHere(), phone: '', message: '' });
   const [plan, setPlan] = useState<Seat | null>(savedPlan), [free, setFree] = useState(() => !!info.free && (!info.pay || savedFree()));
   const [editing, setEditing] = useState(!info.request || info.request.status !== 'open' || !!info.pay);
   const [busy, setBusy] = useState(false);
@@ -92,7 +84,7 @@ export default function SetUpCompany({ info }: { info: NoCompany }) {
             {req?.status === 'declined' && <div className="err">Your last request wasn't approved. Questions: <a href="https://serviceroad.ca/#contact" target="_blank" rel="noreferrer">ask at serviceroad.ca</a>.</div>}
             <div className="field"><label htmlFor="co">Company name</label><input id="co" className="input" required minLength={2} maxLength={80} autoComplete="organization" autoFocus value={f.company} onChange={e => setF({ ...f, company: e.target.value })} /></div>
             <div className="field"><label htmlFor="nm">Your name</label><input id="nm" className="input" required maxLength={80} autoComplete="name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></div>
-            <div className="field"><label htmlFor="tz">Time zone</label><select id="tz" className="select" value={f.timezone} onChange={e => setF({ ...f, timezone: e.target.value })}>{ZONES.map(z => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}</select></div>
+            <div className="field"><label htmlFor="tz">Time zone</label><ZonePick id="tz" value={f.timezone} onChange={timezone => setF({ ...f, timezone })} /></div>
             {(p && info.pay || info.free) && <fieldset className="plan-pick">
               <legend>{info.free ? 'How to start' : `Plan to try${o?.days ? `, free for ${o.days} days` : ''}`}</legend>
               {p && info.pay && <div className="plan-opts" role="radiogroup" aria-label="Plan to try">

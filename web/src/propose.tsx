@@ -30,7 +30,7 @@ export function ProposalCard({ p, go }: { p: Proposal; go: (to: string) => void 
       <div className="prop-h"><span className="eyebrow">{state === 'booked' ? 'Booked' : 'Proposed booking'}</span><a href={`/jobs/${p.job_id}`} onClick={e => { e.preventDefault(); go(`/jobs/${p.job_id}`); }}>{p.number}</a></div>
       <div className="prop-what"><b>{p.unit_no}</b> <span className="mute">{p.unit_type}</span></div>
       <div className="small">{when(p.start_at, p.end_at)} · {p.customer}{p.site ? ` · ${p.site}` : ''}</div>
-      <div className="small">{p.crew.length ? p.crew.map(x => `${x.name} (${roleWord(x.role).toLowerCase()})`).join(', ') : <span className="mute">No crew yet</span>}</div>
+      <div className="small">{p.crew.length ? p.crew.map(x => `${x.name} (${roleWord(x.role).toLowerCase()})`).join(', ') : <span className="mute">No staff yet</span>}</div>
       {p.reasons.length > 0 && <details className="prop-why"><summary className="tiny">Why this one</summary><ul className="tiny">{p.reasons.slice(0, 6).map((r, i) => <li key={i}>{r}</li>)}</ul></details>}
       {p.warns.length > 0 && state !== 'booked' && <ul className="prop-warn tiny">{p.warns.map((w, i) => <li key={i}>{w}</li>)}</ul>}
       {(blocked || refused.length > 0) && state !== 'booked' && <div className="prop-block tiny" role="status">{(refused.length ? refused : p.blocks).map((b, i) => <div key={i}>{b}</div>)}</div>}
@@ -38,7 +38,7 @@ export function ProposalCard({ p, go }: { p: Proposal; go: (to: string) => void 
         {state === 'booked'
           ? <button className="btn sm ghost" onClick={() => go(`/board?d=${p.start_at.slice(0, 10)}`)}>Open the board</button>
           : <button className="btn sm" disabled={blocked || state === 'busy'} onClick={book}>{state === 'busy' ? 'Booking…' : 'Book it'}</button>}
-        <span className="tiny mute">{state === 'booked' ? 'Saved on the board. Change or remove it there.' : blocked ? 'A rule stops this one. Ask for another truck, person or time.' : 'Nothing is booked until you press it. The rules are checked again then.'}</span>
+        <span className="tiny mute">{state === 'booked' ? 'Saved on the board. Change or remove it there.' : blocked ? 'A rule stops this one. Ask for another vehicle, person or time.' : 'Nothing is booked until you press it. The rules are checked again then.'}</span>
       </div>
     </div>
   );

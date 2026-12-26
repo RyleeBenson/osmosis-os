@@ -5,7 +5,7 @@ import { api } from './api';
 import { Link } from './ui';
 
 const when = (s: string) => new Date(s).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const FIELD: [string, string][] = [['caller_name', 'Name'], ['caller_company', 'Company'], ['need', 'Needs'], ['site', 'Site'], ['lsd', 'LSD'], ['when', 'When'], ['callback', 'Call back']];
+const FIELD: [string, string][] = [['caller_name', 'Name'], ['caller_company', 'Company'], ['need', 'Needs'], ['site', 'Site'], ['lsd', 'Address'], ['when', 'When'], ['callback', 'Call back']];
 
 export function Conversation({ phones, title = 'Texts and calls', empty = 'No texts or calls with this number yet.' }: { phones: string[]; title?: string; empty?: string }) {
   const [items, setItems] = useState<any[] | null>(null); const [err, setErr] = useState('');

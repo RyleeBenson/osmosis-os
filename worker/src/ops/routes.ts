@@ -1,9 +1,13 @@
-// /api/ops/*: fleet, people, customers, jobs, the dispatch board, availability, import, crew sheets.
+// /api/ops/*: fleet, people, customers, jobs, the board, availability, import, day sheets.
+import { localTime, zoneOf } from '../zones';
+import { placeOf } from '../country';
+import { once } from '../limits';
+import { isOilfield, vocab, cap as capWord, type Vocab } from './words';
 import { readSite } from '../web';
 import { seats, seatSettings, seatForRole, pinSeat, readSeat, tierRow, lowerFrom } from './seats';
 import { billing, syncSeats, planBar, lockedCompanies } from './billing';
 import { readInvite, INVITE_ROLES } from './invites';
-import { realEmail } from './payments';
+import { realEmail, payments } from './payments';
 import { agents } from './agents';
 import { leaveRoutes } from './workspace';
 import { ads } from './ads';
@@ -26,7 +30,6 @@ import { controls } from './controls';
 import { accounting } from './accounting';
 import { paychecks } from './paychecks';
 import { dispatch, ticketStates } from './dispatch';
-import { TIMEZONES } from '../signup';
 import { audit, auditWrites } from './audit';
 import { records, seedSampleRecords } from './records';
 import { expiries } from './expiries';
@@ -38,15 +41,15 @@ import { vault } from './vault';
 import { docs, photos, seedSampleDocs } from './docs';
 import { attach, attachmentFile, checkAttachments, saveAttachments } from './attach';
 import { putFile } from '../files';
-import { sites, seedSampleRoutes } from './sites';
+import { sites } from './sites';
 import { sitemap } from './sitemap';
-import { marketGuard } from '../explore';
+import { marketGuard } from '../energy/explore';
 import { teamView } from '../dash';
 import { smsRoutes } from './sms';
 import { callRoutes } from './calls';
 import { phoneRoutes } from './phone';
 import { loadout, seedSampleLoadout, clearSampleLoadout } from './loadout';
-import { checkBooking, serviceState, unitStop, qualify, hoursOnDay, addDays, dateOf, type BookingIn, type Cert, type Person, type UnitType } from './rules';
+import { checkBooking, licenceClasses, serviceState, unitStop, qualify, hoursOnDay, addDays, dateOf, type BookingIn, type Cert, type Person, type UnitType } from './rules';
 import { logEvent, logEvents, timeline, type Entity, type EventIn } from './timeline';
 import { suggest } from './suggest';
 import { arrivalsFor } from './arrival';
@@ -55,7 +58,6 @@ import { checkNeeds, companyTypes, startType } from './unitneeds';
 import { remove } from './remove';
 import { keepVersion, insertRow } from './versions';
 import { loadSample, clearSample, hasSample, ensureUnitTypes, swapStarterTypes, localToday } from './sample';
-import { sampleKind } from './sample-service';
 import { parseCsv, fetchSheet, autoMap, customerRows, headerAt, isKind, type CustomerRow, FIELDS, KNOWN_TICKETS, typeFromText, parseDate, yes, slug } from './importer';
 import { readXlsx, toCsv, XLSX_MAX } from '../xlsx';
 import { tools, markTool } from './tools';
@@ -74,7 +76,6 @@ import { FREE, roomForPerson } from './free';
 import { endGrants } from '../own-ai-end';
 import { tests } from './testaccounts';
 import { peek } from './peek';
-import { payments } from './payments';
 import { tickets, prices, invoices, portalTickets, seedSampleTickets, clearSampleTickets } from './tickets';
 import { capture, seedSampleCosts } from './capture';
 import { rollDemo } from './demo';
@@ -112,7 +113,6 @@ import { DOWN_STATUS, UNIT_STATUSES, STATUS_WORDS, REPAIR_ROUTES, ROUTE_WORDS, m
 import { sendEmail, shell, esc } from '../email';
 import { rentals, portalRentals, rentalsOnDay, seedSampleRentals, clearSampleRentals } from './rentals';
 import { typed, words } from '../asktext';
-import { vocab, cap as capWord, type Vocab } from './words';
 import { listen } from './listen';
 import { uploads } from './uploads';
 import { AGENT, PRODUCT } from '../brand.ts';
@@ -127,12 +127,12 @@ ops.use('*', async (c, next) => {
   const t = c.get('tenant');
   const path = c.req.path.replace(/^\/api\/ops/, '');
   if (t.role === 'customer' && !(path === '/meta' || path === '/ai-policy/me' || path.startsWith('/portal'))) return c.json({ error: 'Not available in the customer portal.' }, 403);
-  // The job list is open to crew for reading: the route gives them the jobs they are booked on and no others.
+  // The job list is open to staff for reading: the route gives them the jobs they are booked on and no others.
   if (isCrew(t.role) && !(path === '/jobs' && c.req.method === 'GET') && /^\/(customers|import|admin|members|people$|jobs$|crm|connect|home|test-accounts|finance|fieldcap|reports|accounts|quotes)/.test(path)) return c.json({ error: 'Not available for field staff.' }, 403);
   if (path.startsWith('/portal') && t.role !== 'customer') return c.json({ error: 'The portal is for customers. Owners can preview it with View as → Customer.' }, 403);
   await next();
 });
-// Crews read only their own jobs, reports, photos and timelines (scope.ts, audit 2026-12-11 section 2).
+// Teams read only their own jobs, reports, photos and timelines (scope.ts, audit 2026-12-11 section 2).
 ops.use('*', crewScope as any);
 // Team mode mutes the market side: the facility browser and the AER prospect list are refused on the server.
 ops.use('*', async (c, next) => {
@@ -244,7 +244,7 @@ const T = (c: Context<Ctx>) => c.get('tenant');
 const id = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 const nowIso = () => new Date().toISOString();
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** A truck drives itself; a light tower or trailer is equipment. The company's own unit types decide. */
+/** A vehicle drives itself; a light tower or trailer is equipment. The company's own unit types decide. */
 const kindOf = (types: any[], type: string) => Number(types.find(x => x.code === type)?.powered ?? 1) ? 'truck' : 'equipment';
 const str = typed;
 const numOrNull = (v: unknown) => v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v);
@@ -265,8 +265,8 @@ ops.get('/meta', async c => {
   // The standard unit types are a starting point, given once. After that the list is the company's own, so a type an
   // owner removes stays removed.
   if (!(t.settings as any).typesSeeded) {
-    // A company that hasn't said what it does yet gets the general set (pickup, van, car, trailer), not the oilfield one.
-    await ensureUnitTypes(t.db, (t.settings as any).industry ?? 'general');
+    // A company that hasn't said what it does yet gets the general set (pickup, van, car, trailer).
+    await ensureUnitTypes(t.db, (t.settings as any).industry ?? 'general', licenceClasses(t.settings, t.company.timezone));
     const row = await c.env.DB.prepare('SELECT settings FROM companies WHERE id=?').bind(t.company.id).first<any>();
     let cur: any = {}; try { cur = JSON.parse(row?.settings || '{}'); } catch { /* start fresh */ }
     await c.env.DB.prepare('UPDATE companies SET settings=? WHERE id=?').bind(JSON.stringify({ ...cur, typesSeeded: true }), t.company.id).run();
@@ -280,23 +280,23 @@ ops.get('/meta', async c => {
   if (t.role !== 'customer' && !isGuest(c.get('user'))) await settleMenu(c.env, t, sample);
   // Another company added this person, who already has a workspace: ask before joining (signup.ts, /join).
   const me = c.get('user') as User, invites = isGuest(me) ? [] : (await c.env.DB.prepare(`SELECT i.company_id id, co.name, i.role, i.invited_by FROM company_invites i JOIN companies co ON co.id=i.company_id WHERE i.email=? AND i.company_id<>?`).bind(me.email.toLowerCase(), t.company.id).all<any>()).results;
-  return c.json({ ...(invites.length ? { invites } : {}), ...(t.role === 'owner' && !t.viewing && !isGuest(me) ? { plan: await planBar(c.env, t.company.id) } : {}), ...(t.role === 'owner' && !t.viewing && !isGuest(c.get('user')) && builderOn(c.env, t) ? { builder: true } : {}), ...(t.role !== 'customer' ? { ai: await aiState(c.env, t.company.id).then(a => ({ mode: a.mode, problem: a.problem, ...(a.free ? { free: FREE } : {}) })) } : {}), workspaces: (c as any).get('workspaces') ?? [], viewing: t.viewing, personId: t.personId, customerId: t.customerId, company: t.company, role: t.role, permissions: permissions(t.role, t.settings), settings: publicSettings(t, c.get('user')), today: localToday(t.company.timezone), yards, types, sample, counts });
+  return c.json({ ...(invites.length ? { invites } : {}), ...(t.role === 'owner' && !t.viewing && !isGuest(me) ? { plan: await planBar(c.env, t.company.id) } : {}), ...(t.role === 'owner' && !t.viewing && !isGuest(c.get('user')) && builderOn(c.env, t) ? { builder: true } : {}), ...(t.role !== 'customer' ? { ai: await aiState(c.env, t.company.id).then(a => ({ mode: a.mode, problem: a.problem, ...(a.free ? { free: FREE } : {}) })) } : {}), workspaces: (c as any).get('workspaces') ?? [], viewing: t.viewing, personId: t.personId, customerId: t.customerId, company: { ...t.company, ...placeOf(t.company.timezone) }, role: t.role, permissions: permissions(t.role, t.settings), settings: publicSettings(t, c.get('user')), today: localToday(t.company.timezone), yards, types, sample, counts });
 });
 
 // ---------------- the board (one day) ----------------
 const JOB_DONE = ['complete', 'ticketed', 'invoiced', 'cancelled'];
-/** Unfinished job bookings on a unit from today through the next week: what a truck going down puts at risk. */
+/** Unfinished job bookings on a unit from today through the next week: what a vehicle going down puts at risk. */
 export async function bookingsAtRisk(db: D1Database, unitId: string, today: string) {
   return (await db.prepare(`SELECT b.id, b.start_at, b.end_at, j.id job_id, j.number, c.name customer FROM bookings b JOIN jobs j ON j.id=b.job_id LEFT JOIN customers c ON c.id=j.customer_id
     WHERE b.unit_id=? AND b.kind='job' AND b.end_at > ? AND b.start_at < ? AND j.status NOT IN ('complete','ticketed','invoiced','cancelled') ORDER BY b.start_at`).bind(unitId, today + 'T00:00', addDays(today, 7) + 'T00:00').all<any>()).results;
 }
 const riskWhen = (iso: string, today: string) => `${dateOf(iso) === today ? 'today' : dateOf(iso) === addDays(today, 1) ? 'tomorrow' : dateOf(iso).slice(5)} ${hm(iso)}`;
-const riskLine = (rows: any[], today: string) => rows.length ? `Needs a replacement truck: ${rows.slice(0, 4).map(r => `${r.number} (${r.customer}) ${riskWhen(r.start_at, today)}`).join('; ')}${rows.length > 4 ? `; and ${rows.length - 4} more` : ''}.` : '';
-/** Short form, today's jobs by number first: "J-24202 needs a truck today, 7 more this week". */
+const riskLine = (rows: any[], today: string) => rows.length ? `Needs a replacement vehicle: ${rows.slice(0, 4).map(r => `${r.number} (${r.customer}) ${riskWhen(r.start_at, today)}`).join('; ')}${rows.length > 4 ? `; and ${rows.length - 4} more` : ''}.` : '';
+/** Short form, today's jobs by number first: "J-24202 needs a vehicle today, 7 more this week". */
 const riskTitle = (rows: any[], today: string) => {
   const now = rows.filter(r => dateOf(r.start_at) <= today), later = rows.length - now.length;
-  if (!now.length) return rows.length === 1 ? `${rows[0].number} needs a truck ${riskWhen(rows[0].start_at, today).split(' ')[0]}` : `${rows.length} jobs this week need a truck`;
-  return `${now.map(r => r.number).join(', ')} ${now.length === 1 ? 'needs' : 'need'} a truck today${later ? `, ${later} more this week` : ''}`;
+  if (!now.length) return rows.length === 1 ? `${rows[0].number} needs a vehicle ${riskWhen(rows[0].start_at, today).split(' ')[0]}` : `${rows.length} jobs this week need a vehicle`;
+  return `${now.map(r => r.number).join(', ')} ${now.length === 1 ? 'needs' : 'need'} a vehicle today${later ? `, ${later} more this week` : ''}`;
 };
 
 ops.get('/board', async c => {
@@ -319,7 +319,7 @@ ops.get('/board', async c => {
   ]);
   const unitType = new Map(units.map(u => [u.id, u.type]));
   const typeSort = new Map(types.map(x => [x.code, x.sort]));
-  // A job booked on a truck that has since gone down (failed pre-trip, out of service, into the shop) needs a replacement.
+  // A job booked on a vehicle that has since gone down (failed pre-trip, out of service, into the shop) needs a replacement.
   const downUnit = new Map(units.filter(u => DOWN_STATUS.includes(u.status)).map(u => [u.id, u]));
   const needsUnit = (b: any) => { const u = b.kind === 'job' && !JOB_DONE.includes(b.job_status ?? '') ? downUnit.get(b.unit_id) : null; return u ? { unit_no: u.unit_no as string, status: u.status as string, reason: (u.status_note || '') as string } : null; };
   const outBookings = bookings.map(b => ({ ...b, needs_unit: needsUnit(b), crew: crew.filter(x => x.booking_id === b.id).map(x => ({ person_id: x.person_id, name: x.name, role: x.role })) }));
@@ -337,14 +337,14 @@ ops.get('/board', async c => {
     if (u.status === 'out_of_service') blocks.push('Out of service');
     const sv = serviceState(u, date);
     if (sv.blocked) blocks.push(`Service: ${sv.blocked}`);
-    if (u.cvip_expiry && u.cvip_expiry < date) blocks.push('CVIP expired');
+    if (u.cvip_expiry && u.cvip_expiry < date) blocks.push('inspection expired');
     if (u.reg_expiry && u.reg_expiry < date) blocks.push('Registration expired');
     const warns: string[] = [];
     if (sv.warn) warns.push(`Service: ${sv.warn}`);
-    if (u.cvip_expiry && u.cvip_expiry >= date && u.cvip_expiry <= addDays(date, t.settings.expiryWarnDays)) warns.push(`CVIP ${u.cvip_expiry}`);
+    if (u.cvip_expiry && u.cvip_expiry >= date && u.cvip_expiry <= addDays(date, t.settings.expiryWarnDays)) warns.push(`inspection ${u.cvip_expiry}`);
     return { id: u.id, unit_no: u.unit_no, type: u.type, unit_kind: kindOf(types, u.type), yard_id: u.yard_id, yard: u.yard, make: u.make, model: u.model, status: u.status, status_note: u.status_note, sample: u.sample, blocks, warns, hours: bookings.filter(b => b.unit_id === u.id && b.kind === 'job').reduce((n, b) => n + hoursOnDay(b.start_at, b.end_at, date), 0) };
   }).sort((a, b) => (typeSort.get(a.type) ?? 99) - (typeSort.get(b.type) ?? 99) || a.unit_no.localeCompare(b.unit_no, 'en', { numeric: true }));
-  // A swamper rides on any unit, so they need the tickets every powered unit type asks for (the company's own rules,
+  // A helper rides on any unit, so they need the certificates every powered unit type asks for (the company's own rules,
   // not a fixed oilfield list).
   const ticketLists = types.filter(x => x.powered).map(x => { try { return JSON.parse(x.tickets || '[]') as string[]; } catch { return []; } });
   const swamperTickets = JSON.stringify(ticketLists.length ? ticketLists.reduce((a, l) => a.filter(x => l.includes(x))) : []);
@@ -360,11 +360,11 @@ ops.get('/board', async c => {
   const tstate = await ticketStates(t, outJobs.map(j => j.id), localNowTz(t.company.timezone));
   const jobsOut = outJobs.map(j => ({ ...j, ticket_state: tstate.get(j.id) ?? null }));
   if (isCrew(t.role)) {
-    // Crews see the trucks and who's working, but only their own bookings and jobs, and no one else's phone or licence
+    // Teams see the vehicles and who's working, but only their own bookings and jobs, and no one else's phone or licence
     // (scope.ts, audit 2026-12-11 section 2).
     const myB = new Set(crew.filter(x => x.person_id === t.personId).map(x => x.booking_id));
     const myJ = new Set(bookings.filter(b => myB.has(b.id)).map(b => b.job_id).filter(Boolean));
-    // Hours count only the bookings shown, so no truck or crewmate shows hours with no bar behind them.
+    // Hours count only the bookings shown, so no vehicle or crewmate shows hours with no bar behind them.
     const shownHours = (ids: (b: any) => boolean) => bookings.filter(b => myB.has(b.id) && b.kind === 'job' && ids(b)).reduce((n, b) => n + hoursOnDay(b.start_at, b.end_at, date), 0);
     return c.json({ date, today: localToday(t.company.timezone), settings: t.settings, yards, types, units: outUnits.map(u => ({ ...u, hours: shownHours(b => b.unit_id === u.id) })), crewView: true,
       people: outPeople.map(p => p.id === t.personId ? p : { ...personFor(t, p), off: p.off ? { start_date: p.off.start_date, end_date: p.off.end_date } : null, bookings: p.bookings.filter((b: string) => myB.has(b)), hours: shownHours(b => crew.some(x => x.booking_id === b.id && x.person_id === p.id)) }),
@@ -406,7 +406,7 @@ ops.get('/availability', async c => {
       if (segs.some(g => g.kind === 'maintenance')) { state = 'shop'; reason = segs.find(g => g.kind === 'maintenance')!.label; }
       const sv = serviceState(u, d);
       if (sv.blocked && state !== 'shop') { state = 'service'; reason = `Service: ${sv.blocked}`; }
-      if (u.cvip_expiry && u.cvip_expiry < d) { state = 'blocked'; reason = 'CVIP expired'; }
+      if (u.cvip_expiry && u.cvip_expiry < d) { state = 'blocked'; reason = 'inspection expired'; }
       if (u.reg_expiry && u.reg_expiry < d) { state = 'blocked'; reason = 'Registration expired'; }
       if (u.status === 'in_shop' && state !== 'shop') { state = 'shop'; reason = u.status_note || 'In shop'; }
       if (u.status === 'out_of_service') { state = 'oos'; reason = u.status_note || 'Out of service'; }
@@ -440,8 +440,8 @@ async function names(db: D1Database, ids: string[]) {
   const r = (await db.prepare(`SELECT id,name FROM people WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all<any>()).results;
   return new Map(r.map(x => [x.id, x.name]));
 }
-// Put back a removed booking or an older version of one, crew included (owner, office). Booking rules are checked
-// again: a restore that would double-book a truck or a person is refused. The booking as it is now is kept first.
+// Put back a removed booking or an older version of one, staff included (owner, office). Booking rules are checked
+// again: a restore that would double-book a vehicle or a person is refused. The booking as it is now is kept first.
 export async function restoreBookingVersion(t: Tenant, v: any) {
   const d = v.data; const crew = (Array.isArray(v.extra?.crew) ? v.extra.crew : []).map((x: any) => ({ person_id: x.person_id, role: x.role || 'operator' }));
   const cur = await bookingSummary(t.db, v.row_id);
@@ -460,7 +460,7 @@ export async function restoreBookingVersion(t: Tenant, v: any) {
   await t.db.batch([t.db.prepare('DELETE FROM crew WHERE booking_id=?').bind(v.row_id), ...crew.map((x: any) => t.db.prepare('INSERT INTO crew (booking_id,person_id,role) VALUES (?,?,?)').bind(v.row_id, x.person_id, x.role))]);
   await refreshJobStatus(t.db, d.job_id);
   const s = await bookingSummary(t.db, v.row_id);
-  return { name: `${s?.unit_no ?? 'Truck'}${s?.number ? ` on ${s.number}` : ''}`, warnings: conflicts.filter(x => x.level !== 'block').map(x => x.msg) };
+  return { name: `${s?.unit_no ?? 'Vehicle'}${s?.number ? ` on ${s.number}` : ''}`, warnings: conflicts.filter(x => x.level !== 'block').map(x => x.msg) };
 }
 
 async function refreshJobStatus(db: D1Database, jobId: string | null | undefined) {
@@ -525,7 +525,7 @@ ops.patch('/bookings/:id', async c => {
   const moved = next.unit_id !== cur.unit_id;
   if (changes.length) await logEvent(t.db, { kind: 'booked', actor: t.actor, title: moved ? `${s.number ?? 'Booking'} moved from ${cur.unit_no} to ${s.unit_no}${changes.length > 1 ? `; ${changes.slice(1).join('; ')}` : ''}` : `${s.number ?? 'Booking'} on ${s.unit_no}: ${changes.join('; ')}`, body: s.customer ?? '',
     links: [['unit', cur.unit_id], ['unit', next.unit_id], ['job', cur.job_id], ['customer', cur.customer_id], ...[...oldCrew, ...next.crew].map(x => ['person', x.person_id] as [Entity, string])] });
-  // A different truck for the same job: tell the crew on it, so the change reaches the phone that needs it.
+  // A different vehicle for the same job: tell the team on it, so the change reaches the phone that needs it.
   if (next.unit_id !== cur.unit_id && cur.kind === 'job' && next.crew.length && !t.viewing) {
     const linked = (await c.env.DB.prepare(`SELECT user_id FROM memberships WHERE company_id=? AND person_id IN (${next.crew.map(() => '?').join(',')})`).bind(t.company.id, ...next.crew.map(x => x.person_id)).all<any>().catch(() => ({ results: [] as any[] }))).results;
     for (const l of linked) await pushToUser(c.env, l.user_id, { title: `${s.number ?? 'Your job'}: you are now on ${s.unit_no}`, body: `${cur.unit_no} is off this job. ${next.start_at.replace('T', ' ')}${s.customer ? ` · ${s.customer}` : ''}`, url: `/sheets/${dateOf(next.start_at)}` }).catch(() => 0);
@@ -562,16 +562,16 @@ ops.post('/suggest', async c => {
 // ---------------- fleet ----------------
 ops.get('/units', async c => {
   const t = T(c);
-  // Home yard place (for a map) and whether it is on a job today / how many jobs in the next 7 days (idle units), 2026-12-15.
+  // Home location place (for a map) and whether it is on a job today / how many jobs in the next 7 days (idle units), 2026-12-15.
   const today = localToday(t.company.timezone), d0 = today + 'T00:00', d1 = addDays(today, 1) + 'T00:00', d7 = addDays(today, 7) + 'T00:00';
   const rows = (await t.db.prepare(`SELECT u.*, y.name yard, y.lat yard_lat, y.lon yard_lon, ut.label type_label, COALESCE(ut.powered, 1) powered,
       CASE WHEN EXISTS (SELECT 1 FROM bookings b WHERE b.unit_id=u.id AND b.start_at < ? AND b.end_at > ?) THEN 1 ELSE 0 END booked_today,
       CASE WHEN EXISTS (SELECT 1 FROM bookings b JOIN jobs j ON j.id=b.job_id WHERE b.unit_id=u.id AND b.kind='job' AND b.start_at < ? AND b.end_at > ? AND j.status <> 'cancelled') THEN 1 ELSE 0 END on_job_today,
       (SELECT COUNT(DISTINCT b.job_id) FROM bookings b JOIN jobs j ON j.id=b.job_id WHERE b.unit_id=u.id AND b.kind='job' AND b.start_at < ? AND b.end_at > ? AND j.status <> 'cancelled') jobs_next_7_days
     FROM units u LEFT JOIN yards y ON y.id=u.yard_id LEFT JOIN unit_types ut ON ut.code=u.type ORDER BY ut.sort, u.unit_no`).bind(d1, d0, d1, d0, d7, d0).all<any>()).results;
-  // Free today: nothing booked on it (a job, the shop or a rental) and nothing that stops it going out, such as an expired CVIP.
+  // Free today: nothing booked on it (a job, the shop or a rental) and nothing that stops it going out, such as an expired inspection.
   for (const r of rows) { const stop = unitStop(r, today); r.unit_kind = Number(r.powered) ? 'truck' : 'equipment'; r.not_free_why = stop ?? (Number(r.booked_today) ? 'booked today' : ''); r.free_today = r.not_free_why ? 0 : 1; delete r.powered; delete r.booked_today; }
-  // What a truck costs to own is owner/office information; everyone else gets the list without it.
+  // What a vehicle costs to own is owner/office information; everyone else gets the list without it.
   if (!can(t.role, 'finance')) for (const r of rows) delete r.daily_cost;
   return c.json({ units: rows });
 });
@@ -626,7 +626,7 @@ ops.patch('/units/:id', async c => {
   const diffs = keys.filter((k, i) => String(cur[k] ?? '') !== String(vals[i] ?? '')).map((k, i) => `${k.replace(/_/g, ' ')}: ${cur[k] ?? '—'} → ${clean(k, b[k]) ?? '—'}`);
   if (diffs.length) {
     const statusChange = keys.includes('status') && cur.status !== b.status;
-    // Going down with work booked: say which jobs need a replacement, in the log and to dispatch.
+    // Going down with work booked: say which jobs need a replacement, in the log and to the office.
     const today = localToday(t.company.timezone);
     const risk = statusChange && cur.status === 'active' && DOWN_STATUS.includes(b.status) ? await bookingsAtRisk(t.db, cur.id, today) : [];
     const what = STATUS_WORDS[b.status] ?? b.status;
@@ -653,7 +653,7 @@ ops.post('/units/:id/serviced', async c => {
   return c.json({ ok: true, service_due_date: due });
 });
 
-// ---------------- field: status from the truck, pre-trip inspections ----------------
+// ---------------- field: status from the vehicle, pre-trip inspections ----------------
 ops.post('/jobs/:id/field-status', async c => {
   const t = T(c); const { status, note } = await c.req.json<{ status: string; note?: string }>();
   await fieldStatus(c.env, t, c.get('user') as User, c.req.param('id'), status, note);
@@ -706,8 +706,8 @@ ops.post('/units/:id/inspection', async c => {
   return c.json({ id, passed: true, affected: [] });
 });
 /**
- * The one path that takes a truck out of service from the field: a failed inspection or a breakdown report.
- * Sets the status, finds the jobs it strands (today and the next week), logs it and tells dispatch, so the
+ * The one path that takes a vehicle out of service from the field: a failed inspection or a breakdown report.
+ * Sets the status, finds the jobs it strands (today and the next week), logs it and tells the office, so the
  * board's truck-down hand-off (replacement Suggest) works the same either way.
  */
 async function takeOutOfService(env: Env, t: Tenant, u: any, why: string, logLabel: string, pushLabel: string, to = 'out_of_service', source = 'inspection') {
@@ -720,16 +720,16 @@ async function takeOutOfService(env: Env, t: Tenant, u: any, why: string, logLab
   return { risk, needs: risk.length ? riskTitle(risk, today) : '' };
 }
 
-/** "Broke down at <site>" from where the truck was last placed; never stacks a previous down label. */
+/** "Broke down at <site>" from where the vehicle was last placed; never stacks a previous down label. */
 function breakdownPlace(prev: unknown) {
   const where = String(prev ?? '').replace(/^(Broke down|Reported broken|Out of service|Repair on site)( at )?/, '').trim();
   return where && !/^(to|back to) /.test(where) ? `Broke down at ${where}` : 'Broke down';
 }
 
 /**
- * A truck that breaks down mid-shift (on a lease, on the road): the crew on it today, dispatch or the owner report it.
- * Same consequences as a failed pre-trip. Saved in the truck's inspection history as a "breakdown" entry with the photo,
- * and the map keeps the truck where it stopped, shown as down.
+ * A vehicle that breaks down mid-shift (on a lease, on the road): the team on it today, schedulers or the owner report it.
+ * Same consequences as a failed pre-trip. Saved in the vehicle's inspection history as a "breakdown" entry with the photo,
+ * and the map keeps the vehicle where it stopped, shown as down.
  */
 ops.post('/units/:id/breakdown', async c => {
   const t = T(c);
@@ -740,7 +740,7 @@ ops.post('/units/:id/breakdown', async c => {
   const today = localToday(t.company.timezone);
   if (isCrew(t.role)) {
     const mine = t.personId && await t.db.prepare(`SELECT 1 FROM bookings b JOIN crew cr ON cr.booking_id=b.id WHERE b.unit_id=? AND cr.person_id=? AND b.start_at < ? AND b.end_at > ?`).bind(u.id, t.personId, `${today}T23:59`, `${today}T00:00`).first();
-    if (!mine) throw Object.assign(new Error('You can only report a breakdown on a truck you are crewing today.'), { status: 403 });
+    if (!mine) throw Object.assign(new Error('You can only report a breakdown on a vehicle you are crewing today.'), { status: 403 });
   }
   if (DOWN_STATUS.includes(u.status)) throw Object.assign(new Error(`${u.unit_no} is already ${u.status === 'in_shop' ? 'in the shop' : 'out of service'}.`), { status: 409 });
   const b = await c.req.json<{ note?: string; photo?: string; lat?: number; lon?: number }>().catch(() => ({} as any));
@@ -751,7 +751,7 @@ ops.post('/units/:id/breakdown', async c => {
   const id = `in-${crypto.randomUUID().slice(0, 8)}`;
   await t.db.prepare('INSERT INTO inspections (id,unit_id,person_id,kind,at,passed,items,odometer_km,notes,photo,author) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
     .bind(id, u.id, t.personId, 'breakdown', nowIso(), 0, JSON.stringify([{ item: 'Broke down', ok: false, note }]), null, note, photo, t.actor).run();
-  // Where it stopped: the phone's location when given, else wherever the truck was last placed.
+  // Where it stopped: the phone's location when given, else wherever the vehicle was last placed.
   const prev = await t.db.prepare('SELECT lat, lon, place FROM unit_positions WHERE unit_id=?').bind(u.id).first<any>().catch(() => null);
   const at = lat != null && lon != null ? { lat, lon } : prev ? { lat: prev.lat, lon: prev.lon } : null;
   if (at) await t.db.prepare('INSERT OR REPLACE INTO unit_positions (unit_id,at,lat,lon,speed_kmh,heading,status,place,source) VALUES (?,?,?,?,?,?,?,?,?)')
@@ -759,7 +759,7 @@ ops.post('/units/:id/breakdown', async c => {
   const { risk, needs } = await takeOutOfService(c.env, t, u, `Broke down: ${note}`, 'broke down', 'broke down, decide what happens to it', 'pending', 'breakdown');
   return c.json({ id, affected: risk, needs });
 });
-/** A person decides what happens to a broken truck: repair on site, our shop, an outside shop, park it, or keep working. */
+/** A person decides what happens to a broken vehicle: repair on site, our shop, an outside shop, park it, or keep working. */
 ops.post('/units/:id/decision', async c => {
   const t = need(c, 'fleet.write');
   if (t.viewing) throw Object.assign(new Error('Previewing another role: switch back to decide.'), { status: 403 });
@@ -769,7 +769,7 @@ ops.post('/units/:id/decision', async c => {
   if (u.status === 'active' && !(await openRepair(t, u.id))) throw Object.assign(new Error(`${u.unit_no} is in service. Report a breakdown or take it out of service first.`), { status: 409 });
   const b = await c.req.json<any>().catch(() => ({}));
   const route = String(b.route ?? '') as RepairRoute;
-  if (!(REPAIR_ROUTES as readonly string[]).includes(route)) throw new Error('Pick what happens to the truck.');
+  if (!(REPAIR_ROUTES as readonly string[]).includes(route)) throw new Error('Pick what happens to the vehicle.');
   const note = words(b.note);
   if (route === 'keep_working' && !note) throw new Error('Say what the restriction is (for example: no highway driving, finish today only).');
   if (route === 'outside_shop' && !str(b.shop_name, 120)) throw new Error('Which shop is it going to?');
@@ -785,7 +785,7 @@ ops.post('/units/:id/decision', async c => {
 /** Back in service: closes the repair with what was done and what it cost. Needs a passed inspection after it went down. */
 ops.post('/units/:id/return', async c => {
   const t = need(c, 'fleet.write');
-  if (t.viewing) throw Object.assign(new Error('Previewing another role: switch back to return a truck to service.'), { status: 403 });
+  if (t.viewing) throw Object.assign(new Error('Previewing another role: switch back to return a vehicle to service.'), { status: 403 });
   const u = await t.db.prepare('SELECT * FROM units WHERE id=?').bind(c.req.param('id')).first<any>();
   if (!u) throw Object.assign(new Error('Unit not found'), { status: 404 });
   const repair = await openRepair(t, u.id);
@@ -877,7 +877,7 @@ ops.get('/people/:id', async c => {
   const t = T(c); const today = localToday(t.company.timezone);
   const p = await t.db.prepare('SELECT p.*, y.name yard FROM people p LEFT JOIN yards y ON y.id=p.yard_id WHERE p.id=?').bind(c.req.param('id')).first<any>();
   if (!p) throw Object.assign(new Error('Person not found'), { status: 404 });
-  // Crew opening a crewmate: the name, position and yard only (scope.ts). Their own record in full.
+  // Staff opening a crewmate: the name, position and location only (scope.ts). Their own record in full.
   if (isCrew(t.role) && p.id !== t.personId) return c.json({ person: personFor(t, p), certs: [], off: [], upcoming: [], timeline: [], qualifies: [], hours7: 0, limited: true });
   const [certs, off, upcoming, events, types, hours] = await Promise.all([
     t.db.prepare('SELECT * FROM certifications WHERE person_id=? ORDER BY expires').bind(p.id).all<any>().then(r => r.results),
@@ -937,7 +937,7 @@ ops.post('/people/:id/certs', async c => {
   const t = need(c, 'people.write');
   const b = await c.req.json<{ name: string; issued?: string; expires?: string }>();
   const p = await t.db.prepare('SELECT * FROM people WHERE id=?').bind(c.req.param('id')).first<any>();
-  if (!p || !str(b.name)) throw new Error('Name the ticket.');
+  if (!p || !str(b.name)) throw new Error('Name the work order.');
   const cid = id('c');
   await t.db.prepare('INSERT INTO certifications (id,person_id,name,issued,expires) VALUES (?,?,?,?,?)').bind(cid, p.id, str(b.name, 80), b.issued || null, b.expires || null).run();
   await logEvent(t.db, { kind: 'cert', actor: t.actor, title: `${b.name} added for ${p.name}`, body: b.expires ? `Expires ${b.expires}` : 'No expiry', links: [['person', p.id]] });
@@ -987,7 +987,7 @@ ops.get('/customers/:id', async c => {
     t.db.prepare('SELECT * FROM contacts WHERE customer_id=? ORDER BY name').bind(cu.id).all<any>().then(r => r.results),
     t.db.prepare(`SELECT j.*, s.lsd, (SELECT GROUP_CONCAT(u.unit_no, ', ') FROM bookings b JOIN units u ON u.id=b.unit_id WHERE b.job_id=j.id) units FROM jobs j LEFT JOIN sites s ON s.id=j.site_id WHERE j.customer_id=? ORDER BY j.req_date DESC, j.req_start DESC LIMIT 100`).bind(cu.id).all<any>().then(r => r.results),
     timeline(t.db, 'customer', cu.id).then(x => timelineFor(t, x)),
-    // FieldCap tickets imported against this customer's name join the same timeline.
+    // FieldCap work orders imported against this customer's name join the same timeline.
     t.db.prepare(`SELECT * FROM tickets WHERE customer_id=? OR (customer_id IS NULL AND UPPER(customer) LIKE ?) ORDER BY work_date DESC LIMIT 50`).bind(cu.id, '%' + cu.name.toUpperCase().split(' ')[0] + '%').all<any>().then(r => r.results).catch(() => []),
     cu.operator_key ? t.db.prepare(`SELECT (SELECT COUNT(*) FROM licences WHERE UPPER(licensee)=?) licences, (SELECT COUNT(*) FROM spuds WHERE UPPER(licensee)=?) spuds, (SELECT COUNT(*) FROM facilities WHERE operator=?) facilities`).bind(cu.operator_key, cu.operator_key, cu.operator_key).first<any>() : null,
   ]);
@@ -1022,7 +1022,7 @@ ops.post('/customers/:id/sites', async c => {
     const f = await t.db.prepare('SELECT * FROM facilities WHERE id=?').bind(str(b.facility_id, 20).toUpperCase()).first<any>();
     if (f) { lat ??= f.lat; lon ??= f.lon; name ||= f.name; lsd ||= f.lsd; }
   }
-  // An LSD with no GPS: look it up on the provincial township grid.
+  // An address with no GPS: look it up on the provincial township grid.
   const parsed = lsd ? parseLsd(lsd) : null;
   if (parsed) { lsd = fmtLsd(parsed); if (lat == null || lon == null) { const loc = await lsdLocation(parsed); if (loc) { lat = loc.lat; lon = loc.lon; } } }
   if (!name && lsd) name = `Site ${lsd}`;
@@ -1046,7 +1046,7 @@ const JOB_STATUSES = ['requested', 'scheduled', 'dispatched', 'on_site', 'comple
 ops.get('/jobs', async c => {
   const t = T(c); const today = localToday(t.company.timezone);
   const from = c.req.query('from') || addDays(today, -7), to = c.req.query('to') || addDays(today, 14);   // sent but blank is the same as not sent
-  // Crew: only jobs they are booked on, the same rule as opening one (onJob in scope.ts). No person linked: none.
+  // Staff: only jobs they are booked on, the same rule as opening one (onJob in scope.ts). No person linked: none.
   const own = isCrew(t.role) ? ' AND j.id IN (SELECT b.job_id FROM crew cr JOIN bookings b ON b.id=cr.booking_id WHERE cr.person_id=?)' : '';
   // open=1 adds jobs from before the window that nobody finished, so an overdue count never misses the oldest ones.
   const older = c.req.query('open') === '1' ? ` OR (j.req_date<? AND j.status IN ('requested','scheduled','dispatched','on_site','in_progress'))` : '';
@@ -1108,7 +1108,7 @@ ops.patch('/jobs/:id', async c => {
     if (bk.length) await t.db.batch([t.db.prepare(`DELETE FROM crew WHERE booking_id IN (SELECT id FROM bookings WHERE job_id=?)`).bind(cur.id), t.db.prepare('DELETE FROM bookings WHERE job_id=?').bind(cur.id)]);
   }
   const statusChange = 'status' in b && b.status !== cur.status;
-  await logEvent(t.db, { kind: statusChange ? 'status' : 'edit', actor: t.actor, title: statusChange ? `${cur.number} ${b.status.replace('_', ' ')}` : `${cur.number} updated`, body: statusChange ? `${cur.status} → ${b.status}${b.status === 'cancelled' ? '. Units and crew released.' : ''}` : keys.join(', '), links: [['job', cur.id], ['customer', cur.customer_id]] });
+  await logEvent(t.db, { kind: statusChange ? 'status' : 'edit', actor: t.actor, title: statusChange ? `${cur.number} ${b.status.replace('_', ' ')}` : `${cur.number} updated`, body: statusChange ? `${cur.status} → ${b.status}${b.status === 'cancelled' ? '. Units and staff released.' : ''}` : keys.join(', '), links: [['job', cur.id], ['customer', cur.customer_id]] });
   return c.json({ ok: true });
 });
 ops.post('/notes', async c => {
@@ -1128,7 +1128,7 @@ ops.get('/notes/file/:aid', async c => {
 });
 ops.get('/timeline/:entity/:id', async c => { const t = T(c); return c.json({ timeline: timelineFor(t, await timeline(t.db, c.req.param('entity') as Entity, c.req.param('id'))) }); });
 
-// ---------------- crew sheets ----------------
+// ---------------- day sheets ----------------
 async function sheets(t: Tenant, date: string, control: D1Database) {
   const db = t.db; const next = addDays(date, 1);
   const rows = (await db.prepare(`SELECT cr.person_id, cr.role, p.name, p.phone, b.id bid, b.job_id, j.status job_status, u.id unit_id, u.status unit_status, u.status_note unit_status_note, b.start_at, b.end_at, b.note, u.unit_no, u.type, j.number, j.title, j.scope, j.notes jnotes, j.po, c.name customer, s.name site_name, s.lsd, s.facility_id, s.lat, s.lon, s.access_notes, ct.name contact_name, ct.phone contact_phone, y.name yard
@@ -1151,14 +1151,14 @@ ops.get('/sheets', async c => {
   if (!DAY.test(date)) throw new Error('Bad date');
   let list = await sheets(t, date, c.env.DB);
   if (isCrew(t.role)) list = list.filter(s => s.person_id === t.personId);
-  // Which of these trucks still need their pre-trip today, by the company's own rules (pretrip.ts).
+  // Which of these vehicles still need their pre-trip today, by the company's own rules (pretrip.ts).
   if (date === localToday(t.company.timezone) && list.length) {
     const done = await checkedToday(t, date), rule = new Map((await t.db.prepare('SELECT u.id, u.pretrip, ut.pretrip type_pretrip FROM units u LEFT JOIN unit_types ut ON ut.code=u.type').all<any>()).results.map(u => [u.id, needsPretrip(u)]));
     for (const s of list) for (const x of s.stops) { x.pretrip_needed = rule.get(x.unit_id) ?? true; x.pretrip_done = done.get(x.unit_id) ?? null; }
   }
   return c.json({ date, sheets: list });
 });
-/** Build and send a day's crew sheets. Used by the "Send to crews" button and the evening cron. */
+/** Build and send a day's day sheets. Used by the "Send to teams" button and the evening cron. */
 export async function sendSheets(env: Env, t: Tenant, date: string) {
   const list = await sheets(t, date, env.DB);
   let pushed = 0; const notLinked: string[] = [];
@@ -1168,7 +1168,7 @@ export async function sendSheets(env: Env, t: Tenant, date: string) {
     if (s.user_id) {
       pushed += await pushToUser(env, s.user_id, { title: `Your day ${date}: ${s.stops.length} job${s.stops.length > 1 ? 's' : ''}`, body: `${first.start_at.slice(11)} ${first.unit_no} · ${first.customer ?? ''} ${first.lsd ?? ''}`.trim(), url: `/sheets/${date}?p=${s.person_id}` });
     } else notLinked.push(s.name);
-    evs.push({ kind: 'sheet', actor: t.actor, title: `Crew sheet for ${date} ${s.user_id ? 'sent to' : 'ready for'} ${s.name}`, body: s.stops.map((x: any) => `${x.start_at.slice(11)} ${x.unit_no} ${x.number ?? ''} ${x.customer ?? ''}`).join('\n'), links: [['person', s.person_id]] });
+    evs.push({ kind: 'sheet', actor: t.actor, title: `Day sheet for ${date} ${s.user_id ? 'sent to' : 'ready for'} ${s.name}`, body: s.stops.map((x: any) => `${x.start_at.slice(11)} ${x.unit_no} ${x.number ?? ''} ${x.customer ?? ''}`).join('\n'), links: [['person', s.person_id]] });
   }
   await logEvents(t.db, evs);
   return { sheets: list.length, pushed, notLinked };
@@ -1180,7 +1180,7 @@ ops.post('/sheets/send', async c => {
   return c.json(await sendSheets(c.env, t, date));
 });
 
-/** Monday 7 AM cron: weekly sales report for companies that turned it on. */
+/** Monday from 7 where the company is: the weekly sales report, for companies that turned it on. */
 export async function mondayReports(env: Env) {
   const cos = (await env.DB.prepare('SELECT * FROM companies').all<any>()).results, locked = await lockedCompanies(env);
   for (const co of cos) {
@@ -1188,11 +1188,13 @@ export async function mondayReports(env: Env) {
     let settings = DEFAULT_SETTINGS; try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(co.settings || '{}') }; } catch { /* defaults */ }
     const db = companyDb(env, co.db_binding);
     if (!settings.weeklySales || !db) continue;
+    const now = localTime(co.timezone);
+    if (now.weekday !== 'Mon' || now.time < '07:00' || now.time >= '12:00' || !await once(env, `monday:${co.id}:${now.day}`)) continue;
     await forCompany(co.id, () => mondaySalesReport(env, { company: { id: co.id, name: co.name, timezone: co.timezone }, role: 'owner', personId: null, customerId: null, viewing: null, db, settings, actor: 'Automatic (Monday)' }));
   }
 }
 
-/** Evening cron: every company with automatic crew sheets on gets tomorrow's sheets pushed. */
+/** Evening, from 7 where the company is: tomorrow's day sheets, for every company with automatic day sheets on. */
 export async function eveningSheets(env: Env) {
   const cos = (await env.DB.prepare('SELECT * FROM companies').all<any>()).results, locked = await lockedCompanies(env);
   for (const co of cos) {
@@ -1200,6 +1202,8 @@ export async function eveningSheets(env: Env) {
     let settings = DEFAULT_SETTINGS; try { settings = { ...DEFAULT_SETTINGS, ...JSON.parse(co.settings || '{}') }; } catch { /* defaults */ }
     if (!settings.autoSheets) continue;
     const db = companyDb(env, co.db_binding); if (!db) continue;
+    const now = localTime(co.timezone);
+    if (now.time < '19:00' || now.time >= '23:00' || !await once(env, `sheets:${co.id}:${now.day}`)) continue;
     const t: Tenant = { company: { id: co.id, name: co.name, timezone: co.timezone }, role: 'owner', personId: null, customerId: null, viewing: null, db, settings, actor: 'Automatic (evening)' };
     await sendSheets(env, t, addDays(localToday(co.timezone), 1));
   }
@@ -1268,7 +1272,7 @@ ops.patch('/settings', async c => {
     // Adding a screen turns its area on, or it would sit on the menu and refuse to open.
     const areas = add.map(x => screenOf(x)!.area);
     if (next.areasOff?.length) next.areasOff = next.areasOff.filter(k => !areas.includes(k));
-    if (add.includes('/sales')) { if (((next as any).industry ?? 'oilfield') !== 'oilfield') throw new Error('Market is oil and gas data. Set the kind of work to Oilfield service first.'); next.teamLock = false; }
+    if (add.includes('/sales')) { if (!isOilfield(next as any)) throw new Error('Market is oil and gas data. Set the kind of work to Oilfield service first.'); next.teamLock = false; }
   }
   if ((b as any).menuNote === 'ok' || (b as any).menuNote === 'back') {
     // The owner's answer to "your menu is shorter" on Home: fine, or put everything back.
@@ -1280,11 +1284,11 @@ ops.patch('/settings', async c => {
     if (!INDUSTRIES.some(([k]) => k === ind)) throw new Error('Pick the kind of work from the list.');
     if (t.settings.presentation) throw new Error('The demo company stays as it is.');
     (next as any).industry = ind;
-    // Roads and LSDs is an oilfield screen: off the menu for other kinds of work, back on for oilfield. Menu only (the
+    // Roads and addresses is an oilfield screen: off the menu for other kinds of work, back on for oilfield. Menu only (the
     // owner's Menu card can show it again); access is unchanged.
     const menu = { hidden: [...((next as any).menu?.hidden ?? [])], order: [...((next as any).menu?.order ?? [])] };
     if (shortMenu((next as any).menu)) {
-      // The short menu: the tools that go with this kind of work are added, and the LSD finder goes when it isn't oilfield.
+      // The short menu: the tools that go with this kind of work are added, and the address finder goes when it isn't oilfield.
       const m = (next as any).menu as NonNullable<MenuPrefs>;
       (next as any).menu = menuAdd(ind === 'oilfield' ? m : { ...m, on: m.on!.filter(x => x !== '/roads') }, INDUSTRY_SCREENS[ind] ?? []);
     } else {
@@ -1294,12 +1298,12 @@ ops.patch('/settings', async c => {
     // Its starter unit types are added. Before any unit exists, the general starter types it doesn't list are taken off;
     // after that nothing is removed (the owner removes types on Fleet).
     // The setup assistant sends starterTypes:false: it adds the types the owner named, and tidies unused starters at Finish.
-    const off = (b as any).starterTypes === false ? [] : await swapStarterTypes(t.db, ind);
+    const off = (b as any).starterTypes === false ? [] : await swapStarterTypes(t.db, ind, licenceClasses({ ...t.settings, ...b }, t.company.timezone));
     await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `Kind of work: ${INDUSTRIES.find(i => i[0] === ind)![1]}`, body: off.length ? `Starter unit types taken off: ${off.join(', ')}` : '', links: [] });
   }
   if (typeof (b as any).timezone === 'string') {
     const tz = (b as any).timezone;
-    if (!TIMEZONES.some(([k]) => k === tz)) throw new Error('Pick a time zone from the list.');
+    if (!zoneOf(tz)) throw new Error('Pick a time zone from the list.');
     await c.env.DB.prepare('UPDATE companies SET timezone=? WHERE id=?').bind(tz, t.company.id).run();
   }
   if (b.profile && typeof b.profile === 'object') {
@@ -1314,7 +1318,7 @@ ops.patch('/settings', async c => {
   }
   for (const k of ['dayStart', 'dayEnd', 'warnHours', 'maxHours', 'expiryWarnDays'] as const) if (b[k] != null && Number.isFinite(Number(b[k]))) next[k] = Number(b[k]);
   const bx = b as any;
-  if (bx.pretripPhotos != null) { if (!['off', 'all', 'weight'].includes(String(bx.pretripPhotos))) throw new Error('Pre-trip photos are off, on every truck, or on trucks over a weight.'); (next as any).pretripPhotos = bx.pretripPhotos; }
+  if (bx.pretripPhotos != null) { if (!['off', 'all', 'weight'].includes(String(bx.pretripPhotos))) throw new Error('Pre-trip photos are off, on every vehicle, or on vehicles over a weight.'); (next as any).pretripPhotos = bx.pretripPhotos; }
   if (bx.pretripPhotoKg != null) { const kg = Math.round(Number(bx.pretripPhotoKg)); if (!(kg >= 500 && kg <= 80000)) throw new Error('Enter the weight in kilograms, between 500 and 80,000.'); (next as any).pretripPhotoKg = kg; }
   if (next.dayEnd <= next.dayStart || next.maxHours < next.warnHours) throw new Error('Those hours do not make sense together.');
   await c.env.DB.prepare('UPDATE companies SET settings=? WHERE id=?').bind(JSON.stringify(next), t.company.id).run();
@@ -1412,7 +1416,7 @@ async function buildImport(t: Tenant, kind: 'units' | 'people', b: { csv?: strin
     if (kind === 'units') {
       const rawType = get(r, 'type');
       let type = typeFromText(rawType, types);
-      if (!type && rawType) { type = slug(rawType); newTypes.set(type, rawType); warns.push(`New type "${rawType}": set its licence and tickets after import`); }
+      if (!type && rawType) { type = slug(rawType); newTypes.set(type, rawType); warns.push(`New type "${rawType}": set its licence and certificates after import`); }
       const y = yardFor(get(r, 'yard')); if (y.isNew) newYards.set(y.id!, (y as any).name);
       const statusRaw = get(r, 'status').toLowerCase();
       const status = /shop|repair|down/.test(statusRaw) ? 'in_shop' : /out|oos|parked/.test(statusRaw) ? 'out_of_service' : /sold|retir|scrap/.test(statusRaw) ? 'retired' : 'active';
@@ -1421,9 +1425,9 @@ async function buildImport(t: Tenant, kind: 'units' | 'people', b: { csv?: strin
         service_due_date: parseDate(get(r, 'service_due_date')), capacity: get(r, 'capacity'), notes: get(r, 'notes') };
       if (!rec.unit_no) errors.push('No unit number');
       if (!rec.type) errors.push('No type');
-      if (get(r, 'cvip_expiry') && !rec.cvip_expiry) warns.push(`CVIP date "${get(r, 'cvip_expiry')}" not understood`);
+      if (get(r, 'cvip_expiry') && !rec.cvip_expiry) warns.push(`inspection date "${get(r, 'cvip_expiry')}" not understood`);
       const today = localToday(t.company.timezone);
-      if (rec.cvip_expiry && rec.cvip_expiry < today) warns.push(`CVIP expired ${rec.cvip_expiry}: it can't be booked until renewed`);
+      if (rec.cvip_expiry && rec.cvip_expiry < today) warns.push(`inspection expired ${rec.cvip_expiry}: it can't be booked until renewed`);
       if (rec.reg_expiry && rec.reg_expiry < today) warns.push(`Registration expired ${rec.reg_expiry}`);
       if (rec.vin && rec.vin.length !== 17) warns.push('VIN is not 17 characters');
       return { line: i + first, rec, errors, warns };
@@ -1448,7 +1452,7 @@ async function buildImport(t: Tenant, kind: 'units' | 'people', b: { csv?: strin
     const rec: any = { name, position: get(r, 'position'), yard_id: y.id, phone: get(r, 'phone'), email: get(r, 'email').toLowerCase(), licence_class: cls, air_brake: air ? 1 : 0, licence_expiry: parseDate(get(r, 'licence_expiry')), certs };
     if (!name) errors.push('No name');
     if (lic && !cls) warns.push(`Licence "${lic}" not understood`);
-    if (!lic) warns.push((words ?? vocab(t.settings)).oil ? 'No licence class: they can only be booked as a swamper' : "No driver's licence class: they can only go out as a helper");
+    if (!lic) warns.push((words ?? vocab(t.settings)).oil ? 'No licence class: they can only be booked as a helper' : "No driver's licence class: they can only go out as a helper");
     const today = localToday(t.company.timezone);
     for (const c of certs.filter(c => c.expires && c.expires < today)) warns.push(`${c.name} expired ${c.expires}`);
     return { line: i + first, rec, errors, warns };
@@ -1458,7 +1462,7 @@ async function buildImport(t: Tenant, kind: 'units' | 'people', b: { csv?: strin
     : new Set((await t.db.prepare('SELECT LOWER(name) n FROM people').all<any>()).results.map(x => x.n));
   for (const r of rows) (r as any).exists = kind === 'units' ? existing.has(r.rec.unit_no) : existing.has(String(r.rec.name).toLowerCase());
   const v = words ?? vocab(t.settings);
-  // Column names in the company's words: a heating company's crew list has a shop, a driver's licence and certificates.
+  // Column names in the company's words: a heating company's staff list has a shop, a driver's licence and certificates.
   const fields = v.oil ? FIELDS[kind] : FIELDS[kind].map((f: any) => ({ ...f, label: f.key === 'yard' ? capWord(v.yard) : f.key === 'licence' ? v.licence : f.key === 'cvip_expiry' ? 'Inspection expiry' : f.key === 'tickets' ? 'Certificates (list)' : f.label }));
   return { headers, map, tickets: tix, fields, rows, newTypes: [...newTypes].map(([code, label]) => ({ code, label })), newYards: [...newYards].map(([id, name]) => ({ id, name })), sampleRows: body.slice(0, 3) };
 }
@@ -1466,7 +1470,7 @@ async function buildImport(t: Tenant, kind: 'units' | 'people', b: { csv?: strin
 ops.post('/import/preview', async c => {
   const t = need(c, 'import');
   const b = await c.req.json<any>();
-  if (!isKind(b.kind)) throw new Error('Import a fleet, crew or customer list.');
+  if (!isKind(b.kind)) throw new Error('Import a fleet, staff or customer list.');
   if (b.kind === 'customers') need(c, 'customers.write');
   if (b.kind === 'customers') return c.json(customerPreview(await buildCustomers(t, b)));
   return c.json(await buildImport(t, b.kind, b, await setupVocab(c.env, t)));
@@ -1474,7 +1478,7 @@ ops.post('/import/preview', async c => {
 ops.post('/import/commit', async c => {
   const t = need(c, 'import');
   const b = await c.req.json<any>();
-  if (!isKind(b.kind)) throw new Error('Import a fleet, crew or customer list.');
+  if (!isKind(b.kind)) throw new Error('Import a fleet, staff or customer list.');
   if (b.kind === 'customers') {
     need(c, 'customers.write');
     const all = await buildCustomers(t, b), ready = all.rows.filter(r => !r.errors.length);
@@ -1487,7 +1491,7 @@ ops.post('/import/commit', async c => {
   const good = p.rows.filter(r => !r.errors.length);
   const now = nowIso(); const st: D1PreparedStatement[] = [];
   for (const y of p.newYards) st.push(t.db.prepare('INSERT OR IGNORE INTO yards (id,name,address,lat,lon,sample) VALUES (?,?,?,NULL,NULL,0)').bind(y.id, y.name, ''));
-  for (const ty of p.newTypes) st.push(t.db.prepare('INSERT OR IGNORE INTO unit_types (code,label,licence_class,air_brake,tickets,crew_size,powered,sort) VALUES (?,?,5,0,?,1,1,70)').bind(ty.code, ty.label, '[]'));
+  for (const ty of p.newTypes) st.push(t.db.prepare('INSERT OR IGNORE INTO unit_types (code,label,licence_class,air_brake,tickets,crew_size,powered,sort) VALUES (?,?,?,0,?,1,1,70)').bind(ty.code, ty.label, licenceClasses(t.settings, t.company.timezone) ? 5 : 0, '[]'));
   const evs: EventIn[] = [];
   let created = 0, updated = 0;
   if (kind === 'units') {
@@ -1539,19 +1543,19 @@ ops.get('/import/template/:kind', async c => {
   const kind = c.req.param('kind'), t0 = T(c), v = t0 ? await setupVocab(c.env, t0) : vocab(undefined);
   // Outside the oilfield the example rows are a service van and a tech, with the certificates most trades keep.
   const csv = !v.oil && kind === 'people'
-    ? `Name,Position,${capWord(v.yard)},Phone,Email,Driver's licence class,Licence expiry,First Aid expiry,WHMIS expiry,Working at Heights expiry\nJane Doe,Service technician,Main ${v.yard},780-555-0100,,5,2029-04-30,2027-02-15,2028-01-10,2027-09-01\n`
+    ? `Name,Position,${capWord(v.yard)},Phone,Email,Driver's licence class,Licence expiry,First Aid expiry,WHMIS expiry,Working at Heights expiry\nJane Doe,Service technician,Main ${v.yard},902-555-0100,,5,2029-04-30,2027-02-15,2028-01-10,2027-09-01\n`
     : !v.oil && kind !== 'customers'
     ? `Unit #,Type,Make,Model,Year,VIN,Plate,${capWord(v.yard)},Status,Registration expiry,Inspection expiry,Odometer km,Next service,Notes\nV-12,Service ${v.vehicle},Ford,Transit 250,2023,,,Main ${v.yard},Active,2027-03-31,2027-05-15,64000,2027-01-20,\n`
     : kind === 'customers'
-    ? 'Customer name,Contact name,Job title,Phone,Email,Billing email,Site name,Address,City,Province,Postal code,Notes\nBirchwood Condos,Jane Doe,Property manager,780-555-0100,jane@birchwood.example,ap@birchwood.example,Building A,1200 Example Street,Peace River,AB,T8S 0A0,Gate code at the office\n'
+    ? 'Customer name,Contact name,Job title,Phone,Email,Billing email,Site name,Address,City,Province,Postal code,Notes\nBirchwood Condos,Jane Doe,Property manager,902-555-0100,jane@birchwood.example,ap@birchwood.example,Building A,1200 Example Street,Halifax,NS,B3H 0A0,Gate code at the office\n'
     : kind === 'people'
-    ? 'Name,Position,Yard,Phone,Email,Licence class,Air brake,Licence expiry,H2S Alive expiry,First Aid expiry,TDG expiry,WHMIS expiry,Ground Disturbance 201 expiry\nJane Doe,Vac operator,Drayton Valley,780-555-0100,,3,Y,2029-04-30,2027-06-01,2027-02-15,2028-01-10,2026-12-31,\n'
-    : 'Unit #,Type,Make,Model,Year,VIN,Plate,Yard,Status,Registration expiry,CVIP expiry,Odometer km,Engine hours,Next service,Capacity,Notes\nV-110,Vac truck,Kenworth,T880,2023,,,Drayton Valley,Active,2027-03-31,2027-05-15,182000,6100,2027-01-20,16 m³,\n';
+    ? 'Name,Position,Location,Phone,Email,Licence class,Air brake,Licence expiry,H2S Alive expiry,First Aid expiry,TDG expiry,WHMIS expiry,Ground Disturbance 201 expiry\nJane Doe,Vac operator,Drayton Valley,902-555-0100,,3,Y,2029-04-30,2027-06-01,2027-02-15,2028-01-10,2026-12-31,\n'
+    : 'Unit #,Type,Make,Model,Year,VIN,Plate,Location,Status,Registration expiry,inspection expiry,Odometer km,Engine hours,Next service,Capacity,Notes\nV-110,Vac truck,Kenworth,T880,2023,,,Drayton Valley,Active,2027-03-31,2027-05-15,182000,6100,2027-01-20,16 m³,\n';
   return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${kind === 'customers' ? 'customer' : kind === 'people' ? 'crew' : 'fleet'}-template.csv"` } });
 });
 
 // ---------------- AI access: what the assistant may use, per role and per person ----------------
-export const AI_AREAS: [string, string][] = [['fleet', 'Board, trucks and crew sheets'], ['people', 'People, tickets and hours'], ['customers', 'Customers and jobs'], ['business', 'Owner numbers (revenue, utilization)'], ['inbox', 'Company email'], ['spend', 'Fuel and card spend'], ['billing', 'Field tickets and invoices'], ['safety', 'Safety forms, incidents and journeys'], ['time', 'Timesheets and hours'], ['sales', 'Sales pipeline'], ['market', 'AER market data'], ['field', 'Field record: clock taps, photos, equipment and stock'], ['portal', 'Customer portal (their own jobs)'], ['custom', 'Your own categories (only the ones each person can see)'], ['web', 'Looking things up on the web (only the question goes out, never your records)']];
+export const AI_AREAS: [string, string][] = [['fleet', 'Board, vehicles and day sheets'], ['people', 'People, certificates and hours'], ['customers', 'Customers and jobs'], ['business', 'Owner numbers (revenue, utilization)'], ['inbox', 'Company email'], ['spend', 'Fuel and card spend'], ['billing', 'Work orders and invoices'], ['safety', 'Safety forms, incidents and trips'], ['time', 'Timesheets and hours'], ['sales', 'Sales pipeline'], ['market', 'AER market data'], ['field', 'Field record: clock taps, photos, equipment and stock'], ['portal', 'Customer portal (their own jobs)'], ['custom', 'Your own categories (only the ones each person can see)'], ['web', 'Looking things up on the web (only the question goes out, never your records)']];
 const AI_DEFAULT: Record<string, string[]> = {
   owner: ['fleet', 'people', 'customers', 'business', 'inbox', 'spend', 'billing', 'safety', 'time', 'sales', 'market', 'field', 'custom'], dispatcher: ['fleet', 'people', 'customers', 'business', 'inbox', 'billing', 'safety', 'time', 'market', 'field', 'custom'],
   office: ['fleet', 'people', 'customers', 'business', 'inbox', 'spend', 'billing', 'safety', 'time', 'sales', 'market', 'field', 'custom'], sales: ['fleet', 'customers', 'sales', 'market', 'time', 'field', 'custom'], field: ['fleet', 'billing', 'safety', 'time', 'field', 'custom'], supervisor: ['fleet', 'billing', 'safety', 'time', 'field', 'custom'], manager: ['fleet', 'people', 'customers', 'business', 'spend', 'billing', 'safety', 'time', 'field', 'custom'], customer: ['portal'],
@@ -1574,7 +1578,7 @@ ops.get('/ai-policy', async c => {
   const members = (await c.env.DB.prepare(`SELECT u.id, u.name, m.role FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=?${demoMembers(t)} AND u.id NOT LIKE 'guest-%' ORDER BY m.role, u.name`).bind(t.company.id).all<any>()).results;
   const roles = Object.keys(AI_DEFAULT).map(role => { const r = rows.find(x => x.scope === 'role' && x.key === role); return { role, enabled: r ? !!r.enabled : true, areas: r ? JSON.parse(r.areas) : AI_DEFAULT[role], custom: !!r }; });
   const users = members.map(m => { const r = rows.find(x => x.scope === 'user' && x.key === m.id); return { ...m, override: r ? { enabled: !!r.enabled, areas: JSON.parse(r.areas) } : null }; });
-  return c.json({ areas: AI_AREAS, roles, users });
+  return c.json({ areas: AI_AREAS.filter(([k]) => k !== 'market' || isOilfield(t.settings)), roles, users });
 });
 ops.put('/ai-policy', async c => {
   const t = need(c, 'admin');
@@ -1589,7 +1593,7 @@ ops.put('/ai-policy', async c => {
 
 // A job with no site of its own is placed at its customer's site when the customer has exactly one site with a location
 // (labelled "customer's site" on the Board map). With several sites there is no honest guess, so it stays unpinned.
-// ---------------- truck GPS ----------------
+// ---------------- vehicle GPS ----------------
 ops.get('/gps', async c => {
   const t = T(c);
   const { telematicsSource, refreshDemoPositions } = await import('../connectors/gps');
@@ -1597,14 +1601,14 @@ ops.get('/gps', async c => {
   if (!src) return c.json({ source: { provider: 'board', status: 'board' }, units: await boardPositions(t) });
   const clock = src.status === 'demo' ? await refreshDemoPositions(t) : null;
   const rows = (await t.db.prepare(`SELECT p.*, u.unit_no, u.type FROM unit_positions p JOIN units u ON u.id=p.unit_id WHERE u.status<>'retired'`).all<any>()).results;
-  // Trucks the GPS account doesn't report (no device yet) still show where the board puts them, marked as such.
+  // Vehicles the GPS account doesn't report (no device yet) still show where the board puts them, marked as such.
   const have = new Set(rows.map((r: any) => r.unit_id));
   const rest = (await boardPositions(t)).filter(p => !have.has(p.unit_id)).map(p => ({ ...p, from_board: true }));
   return c.json({ source: { provider: src.provider, status: src.status }, clock, units: [...rows, ...rest] });
 });
 
-/** With no GPS account connected, each truck is where the board puts it: on its job site while a booking runs,
- *  otherwise at its yard. Shown as "from the board", never as live GPS (finding 4: the map was empty without Samsara). */
+/** With no GPS account connected, each vehicle is where the board puts it: on its job site while a booking runs,
+ *  otherwise at its location. Shown as "from the board", never as live GPS (finding 4: the map was empty without Samsara). */
 async function boardPositions(t: Tenant) {
   const db = t.db; const day = localToday(t.company.timezone); const now = localNowTz(t.company.timezone);
   const [units, yards, bks] = await Promise.all([
@@ -1613,18 +1617,18 @@ async function boardPositions(t: Tenant) {
     db.prepare(`SELECT b.unit_id, b.start_at, b.end_at, j.number, s.name site, s.lat, s.lon FROM bookings b JOIN jobs j ON j.id=b.job_id LEFT JOIN sites s ON s.id=COALESCE(j.site_id, (SELECT MIN(x.id) FROM sites x WHERE x.customer_id=j.customer_id AND x.lat IS NOT NULL HAVING COUNT(*)=1)) WHERE b.kind='job' AND b.unit_id IS NOT NULL AND b.start_at < ? AND b.end_at > ? ORDER BY b.start_at`).bind(`${day}T23:59`, `${day}T00:00`).all<any>().then(r => r.results),
   ]);
   const out: any[] = [];
-  // A truck with no yard set (common right after self-setup) belongs to the company's only or busiest yard.
+  // A vehicle with no location set (common right after self-setup) belongs to the company's only or busiest location.
   const count = (id: string) => units.filter(u => u.yard_id === id).length;
   const home = yards.length ? yards.slice().sort((a, b) => count(b.id) - count(a.id))[0] : null;
   for (const u of units) {
     const y = yards.find(x => x.id === u.yard_id) ?? home;
     const on = bks.find(b => b.unit_id === u.id && b.start_at <= now && b.end_at > now);
     const down = ['pending', 'out_of_service', 'repair_on_site', 'in_shop'].includes(u.status);
-    // On a booking with a site location: on the site. On a booking whose site has no location yet: at its yard, still "booked".
+    // On a booking with a site location: on the site. On a booking whose site has no location yet: at its location, still "booked".
     if (on && !down && on.lat != null) out.push({ unit_id: u.id, unit_no: u.unit_no, type: u.type, lat: Number(on.lat) + 0.0004, lon: Number(on.lon) + 0.0005, speed_kmh: 0, status: 'booked', place: `${on.number} · ${on.site}` });
-    else if (y) out.push({ unit_id: u.id, unit_no: u.unit_no, type: u.type, lat: Number(y.lat), lon: Number(y.lon), speed_kmh: 0, status: down ? 'down' : on ? 'booked' : 'at yard', place: on ? `${on.number} · site has no location, shown at ${y.name}` : y.name });
+    else if (y) out.push({ unit_id: u.id, unit_no: u.unit_no, type: u.type, lat: Number(y.lat), lon: Number(y.lon), speed_kmh: 0, status: down ? 'down' : on ? 'booked' : 'at location', place: on ? `${on.number} · site has no location, shown at ${y.name}` : y.name });
   }
-  // Trucks at the same yard or site would sit on one pin: spread them on a small ring around it (about 150 m).
+  // Vehicles at the same location or site would sit on one pin: spread them on a small ring around it (about 150 m).
   const groups = new Map<string, any[]>();
   for (const p of out) { const k = `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`; groups.set(k, [...(groups.get(k) ?? []), p]); }
   for (const g of groups.values()) if (g.length > 1) g.forEach((p, i) => { const a = (2 * Math.PI * i) / g.length, r = 0.0012 + 0.0002 * g.length; p.lat += r * Math.sin(a); p.lon += (r * Math.cos(a)) / Math.cos(p.lat * Math.PI / 180); });
@@ -1639,12 +1643,12 @@ ops.patch('/types/:code', async c => {
   if (!cur) throw new Error('Unknown type');
   const tickets = Array.isArray(b.tickets) ? JSON.stringify(b.tickets.map((x: unknown) => str(x, 60)).filter(Boolean)) : cur.tickets;
   await t.db.prepare('UPDATE unit_types SET label=?, licence_class=?, air_brake=?, tickets=?, crew_size=?, powered=?, pretrip=?, pretrip_items=? WHERE code=?')
-    .bind(str(b.label ?? cur.label, 60), Math.min(7, Math.max(1, Number(b.licence_class ?? cur.licence_class))), b.air_brake ?? cur.air_brake ? 1 : 0, tickets, Math.min(60, Math.max(0, Number(b.crew_size ?? cur.crew_size))), b.powered ?? cur.powered ? 1 : 0, b.pretrip ?? cur.pretrip ? 1 : 0, 'pretrip_items' in b ? JSON.stringify(cleanItems(b.pretrip_items)) : cur.pretrip_items, cur.code).run();
+    .bind(str(b.label ?? cur.label, 60), Math.min(7, Math.max(0, Number(b.licence_class ?? cur.licence_class) || 0)), b.air_brake ?? cur.air_brake ? 1 : 0, tickets, Math.min(60, Math.max(0, Number(b.crew_size ?? cur.crew_size))), b.powered ?? cur.powered ? 1 : 0, b.pretrip ?? cur.pretrip ? 1 : 0, 'pretrip_items' in b ? JSON.stringify(cleanItems(b.pretrip_items)) : cur.pretrip_items, cur.code).run();
   return c.json({ ok: true });
 });
 
 // ---------------- customer portal ----------------
-// Everything here is filtered to the signed-in customer. No crew phone numbers, rates or internal notes.
+// Everything here is filtered to the signed-in customer. No staff phone numbers, rates or internal notes.
 const CUSTOMER_KINDS = ['created', 'booked', 'status', 'ticket', 'request'];
 ops.get('/portal', async c => {
   const t = need(c, 'portal'); const db = t.db; const cid = t.customerId!; const today = localToday(t.company.timezone);
@@ -1678,7 +1682,7 @@ ops.post('/portal/request', async c => {
   await db.prepare(`INSERT INTO jobs (id,number,customer_id,site_id,title,scope,status,priority,req_date,req_start,hours,needs,crew_size,contact_id,po,notes,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,'requested',?,?,?,?,?,1,NULL,?,?,?,?,?)`)
     .bind(jid, number, t.customerId, b.site_id || null, str(b.title, 160), words(b.scope), b.priority === 'urgent' ? 'urgent' : 'normal', b.req_date, /^\d{2}:\d{2}$/.test(b.req_start) ? b.req_start : '07:00', Math.min(720, Math.max(1, Number(b.hours) || 8)), JSON.stringify(needs), str(b.po, 60), `Requested through the customer portal by ${t.actor}.`, t.actor, now, now).run();
   await logEvent(db, { kind: 'request', actor: t.actor, title: `${number} requested by the customer: ${str(b.title, 160)}`, body: `${b.req_date} ${b.req_start ?? ''}${b.priority === 'urgent' ? ' · URGENT' : ''}`, links: [['job', jid], ['customer', t.customerId], ['site', b.site_id]] });
-  // Tell the dispatchers (in-app push). No email or text to anyone outside the company.
+  // Tell the schedulers (in-app push). No email or text to anyone outside the company.
   const disp = (await c.env.DB.prepare(`SELECT user_id FROM memberships WHERE company_id=? AND role IN ('owner','dispatcher')`).bind(t.company.id).all<any>()).results;
   if (!t.viewing) for (const d of disp) await pushToUser(c.env, d.user_id, { title: `${b.priority === 'urgent' ? 'URGENT ' : ''}Request ${number}`, body: `${str(b.title, 80)} · ${b.req_date}`, url: `/jobs/${jid}` });
   return c.json({ id: jid, number });
@@ -1686,12 +1690,12 @@ ops.post('/portal/request', async c => {
 
 // ---------------- admin ----------------
 ops.post('/admin/sample', async c => c.json(await loadFullSample(need(c, 'admin'), c.env)));
-/** Clear and load every feature's sample. Oilfield companies get the vac and hydrovac fleet; every other company (and
- *  the public demo since 2026-12-18) gets the made-up instrument service company (sample-service.ts). */
+/** Clear and load every feature's sample: one made-up instrument service company, the same for every kind of business
+ *  (sample-service.ts). */
 export async function loadFullSample(t: Tenant, env: Env) {
   const c = { env };
   await clearAllSample(t);
-  const r = await loadSample(t.db, localToday(t.company.timezone), t.actor, !!t.settings.presentation, c.env.DB, sampleKind(t.settings));
+  const r = await loadSample(t.db, localToday(t.company.timezone), t.actor, !!t.settings.presentation);
   await seedSampleCrm(t);
   await seedSampleTickets(t);
   await seedSampleSpace(t, c.env);
@@ -1708,16 +1712,15 @@ export async function loadFullSample(t: Tenant, env: Env) {
   await seedSampleRentals(t, c.env);
   await seedSampleRecords(t);
   await seedSampleDocs(t);
-  if (sampleKind(t.settings) === 'oilfield') await seedSampleRoutes(t, c.env);   // AER facilities and routes: oilfield only
   await seedSampleLoadout(t);
   return r;
 }
 // Move a demo company's dates to today now (it also runs nightly).
 ops.post('/admin/roll-demo', async c => { const t = need(c, 'admin'); if (!t.settings.presentation) throw new Error('Only demo companies move their dates.'); return c.json({ rolled: await rollDemo(c.env, t.company.id) }); });
-// Add sample tickets and invoices to a company that already has the sample loaded.
-ops.post('/admin/sample-tickets', async c => { const t = need(c, 'admin'); await seedSampleTickets(t); await seedSampleSpace(t, c.env); await seedSampleCosts(t); await seedSampleSafety(t, c.env); await seedSampleTime(t, c.env); await seedSampleFinance(t); await seedSampleReports(t, c.env); await seedSampleAccounts(t, c.env); await seedSampleQuotes(t); await seedSampleField(t, c.env); await seedSampleRentals(t, c.env); await seedSampleRecords(t); await seedSampleRoutes(t, c.env); await seedSampleLoadout(t); return c.json({ ok: true }); });
+// Add sample work orders and invoices to a company that already has the sample loaded.
+ops.post('/admin/sample-tickets', async c => { const t = need(c, 'admin'); await seedSampleTickets(t); await seedSampleSpace(t, c.env); await seedSampleCosts(t); await seedSampleSafety(t, c.env); await seedSampleTime(t, c.env); await seedSampleFinance(t); await seedSampleReports(t, c.env); await seedSampleAccounts(t, c.env); await seedSampleQuotes(t); await seedSampleField(t, c.env); await seedSampleRentals(t, c.env); await seedSampleRecords(t); await seedSampleLoadout(t); return c.json({ ok: true }); });
 /** Every sample row, from every feature. Reset runs this first: several seeders skip when their own sample rows are
- *  still there, so a reset that cleared only the core left their tickets, invoices and contacts pointing at deleted jobs
+ *  still there, so a reset that cleared only the core left their work orders, invoices and contacts pointing at deleted jobs
  *  and customers, and the year of sample history never came back (Rylee's workspace, 2026-12-06). */
 async function clearAllSample(t: Tenant) {
   await clearSampleRentals(t.db);
@@ -1818,7 +1821,7 @@ ops.delete('/members/:userId', async c => {
   await syncSeats(c.env, t.company.id);
   return c.json({ ok: true });
 });
-// Role, AI tier, crew record or customer. A new role never moves the tier: role is what they may do, the tier is what they cost and
+// Role, AI tier, staff record or customer. A new role never moves the tier: role is what they may do, the tier is what they cost and
 // which AI answers them (seats.ts). Someone who was a customer had no tier, so they get the one picked, or the one their new role suggests.
 ops.patch('/members/:userId', async c => {
   const t = need(c, 'admin'), id = c.req.param('userId');

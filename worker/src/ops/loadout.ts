@@ -1,9 +1,9 @@
-// Load lists and the accept flow. Dispatch books a truck and crew; the load list fills in from each person's usual kit
-// and dispatch adds more (another truck or trailer, tagged equipment, parts). Each crew member gets the job and the
-// list by text and push. When they accept (in the app, or by replying YES), the extra trucks are booked onto the job,
-// the equipment is checked out to them for the job, parts move from the shelf onto the truck, the job timeline records
+// Load lists and the accept flow. The office books a vehicle and staff; the load list fills in from each person's usual kit
+// and the office adds more (another vehicle or trailer, tagged equipment, parts). Each team member gets the job and the
+// list by text and push. When they accept (in the app, or by replying YES), the extra vehicles are booked onto the job,
+// the equipment is checked out to them for the job, parts move from the shelf onto the vehicle, the job timeline records
 // it, and a confirmation goes out: "Going out: … Reply to make changes, no reply needed if this is right." A reply with
-// changes lands on the job thread and reaches dispatch.
+// changes lands on the job thread and reaches the office.
 import { Hono } from 'hono';
 import type { Env } from '../env';
 import { need, can, type Tenant, isCrew } from './tenant';
@@ -13,7 +13,6 @@ import { sendSms, onSmsReply, notifyDispatch } from '../sms';
 import { pushToUser } from '../push';
 import { localToday } from './sample';
 import { companyDb } from '../db/companies';
-import { sampleKind } from './sample-service';
 
 type Ctx = { Bindings: Env; Variables: any };
 export const loadout = new Hono<Ctx>();
@@ -26,7 +25,7 @@ const day = (s: string) => { const d = new Date(s.slice(0, 10) + 'T12:00:00Z'); 
 const hm = (s: string) => s.slice(11, 16);
 const qtyText = (q: number, _uom: string) => q === 1 ? '' : `${q % 1 ? q : Math.round(q)} x `;
 
-/** The booking with its job, crew (and each person's offer), and the load list with names. */
+/** The booking with its job, staff (and each person's offer), and the load list with names. */
 export async function loadoutFor(db: D1Database, bookingId: string) {
   const b = await db.prepare(`SELECT b.*, u.unit_no, u.type unit_type, j.number, j.title, j.id job_id, j.customer_id, c.name customer, s.name site_name, s.lsd, s.lat, s.lon
     FROM bookings b JOIN units u ON u.id=b.unit_id LEFT JOIN jobs j ON j.id=b.job_id LEFT JOIN customers c ON c.id=j.customer_id LEFT JOIN sites s ON s.id=j.site_id WHERE b.id=?`).bind(bookingId).first<any>();
@@ -46,7 +45,7 @@ export async function loadoutFor(db: D1Database, bookingId: string) {
   };
 }
 
-/** Tagged equipment and extra trucks can only be in one place at a time. For each one, the other truck and job it is
+/** Tagged equipment and extra vehicles can only be in one place at a time. For each one, the other vehicle and job it is
  *  already planned or out on at an overlapping time (not returned), as "PU-901 for J-24202". Parts are not tagged. */
 export async function clashesFor(db: D1Database, b: { id: string; start_at: string; end_at: string }, refs: { kind: string; ref_id: string }[]) {
   const out = new Map<string, string>(); if (!refs.length) return out;
@@ -70,7 +69,7 @@ function confirmText(l: Awaited<ReturnType<typeof loadoutFor>>) {
   return `Locked in: ${b.number ?? 'Job'} ${day(b.start_at)} ${hm(b.start_at)}. Going out: ${goingOut(l)}. Reply to make changes, no reply needed if this is right.`;
 }
 
-/** Each crew member's usual kit goes on the list once, unless it's already there. */
+/** Each team member's usual kit goes on the list once, unless it's already there. */
 async function addKit(db: D1Database, bookingId: string, actor: string) {
   const l = await loadoutFor(db, bookingId);
   const kit = l.crew.length ? (await db.prepare(`SELECT * FROM person_kit WHERE person_id IN (${l.crew.map(() => '?').join(',')})`).bind(...l.crew.map(c => c.person_id)).all<any>()).results : [];
@@ -129,7 +128,7 @@ export async function acceptOffer(db: D1Database, bookingId: string, personId: s
   return { loadout: await loadoutFor(db, bookingId), moved, skipped };
 }
 
-/** Back from the job: equipment checked back in. Parts stay recorded as loaded on the truck (used or restocked later). */
+/** Back from the job: equipment checked back in. Parts stay recorded as loaded on the vehicle (used or restocked later). */
 async function returnLoad(db: D1Database, bookingId: string, actor: string) {
   const l = await loadoutFor(db, bookingId); const now = nowIso(); let n = 0;
   for (const i of l.items.filter(x => x.status === 'out')) {
@@ -157,7 +156,7 @@ loadout.get('/booking/:id', async c => {
   return c.json(await view(t, c.req.param('id')));
 });
 
-/** What can be added: other trucks and trailers, tagged equipment that's in, parts with where they're stocked. */
+/** What can be added: other vehicles and trailers, tagged equipment that's in, parts with where they're stocked. */
 loadout.get('/options', async c => {
   const t = need(c, 'book');
   const [units, assets, items] = await Promise.all([
@@ -171,8 +170,8 @@ loadout.get('/options', async c => {
 loadout.post('/booking/:id/items', async c => {
   const t = need(c, 'book'); const l = await loadoutFor(t.db, c.req.param('id'));
   const b = await c.req.json<{ kind?: string; ref_id?: string; qty?: number; from_place?: string; kit?: boolean }>();
-  if (!KINDS.includes(b.kind ?? '') || !b.ref_id) throw fail('Pick a truck, a piece of equipment or a part.');
-  if (b.kind === 'unit' && b.ref_id === l.booking.unit_id) throw fail(`${l.booking.unit_no} is already the booked truck.`);
+  if (!KINDS.includes(b.kind ?? '') || !b.ref_id) throw fail('Pick a vehicle, a piece of equipment or a part.');
+  if (b.kind === 'unit' && b.ref_id === l.booking.unit_id) throw fail(`${l.booking.unit_no} is already the booked vehicle.`);
   const table = b.kind === 'unit' ? 'units' : b.kind === 'asset' ? 'assets' : 'items';
   if (!(await t.db.prepare(`SELECT 1 FROM ${table} WHERE id=?`).bind(b.ref_id).first())) throw fail('That isn’t in the system any more.', 404);
   if (b.kind === 'item' && b.from_place && !(await t.db.prepare('SELECT 1 FROM stock WHERE item_id=? AND place_id=?').bind(b.ref_id, b.from_place).first())) throw fail('That part isn’t stocked there.');
@@ -200,7 +199,7 @@ loadout.delete('/items/:id', async c => {
 loadout.post('/booking/:id/offer', async c => {
   const t = need(c, 'book'); if (t.viewing) throw fail('Previewing another role: switch back to send.', 403);
   const id = c.req.param('id'); const added = await addKit(t.db, id, t.actor);
-  const l = await loadoutFor(t.db, id); if (!l.crew.length) throw fail('Add crew to the booking first.');
+  const l = await loadoutFor(t.db, id); if (!l.crew.length) throw fail('Add staff to the booking first.');
   const text = offerText(l); const now = nowIso(); const sent: any[] = [];
   for (const p of l.crew) {
     if (p.offer?.status === 'accepted') { sent.push({ name: p.name, status: 'already accepted' }); continue; }
@@ -215,13 +214,13 @@ loadout.post('/booking/:id/offer', async c => {
   return c.json({ sent, kitAdded: added, loadout: await view(t, id) });
 });
 
-/** Accept in the app (crew: themselves; dispatch: on someone's behalf after a call). A confirmation text follows. */
+/** Accept in the app (staff: themselves; the office: on someone's behalf after a call). A confirmation text follows. */
 loadout.post('/booking/:id/accept', async c => {
   const t = need(c, 'ops.read'); const id = c.req.param('id'); await mayOpenBooking(t, id);
   const b = await c.req.json<{ person_id?: string }>().catch(() => ({} as any));
   const personId = isCrew(t.role) ? t.personId : (b.person_id ?? null);
   if (!personId) throw fail('Who is accepting?');
-  if (!isCrew(t.role) && !can(t.role, 'book')) throw fail('Only the crew or dispatch can accept.', 403);
+  if (!isCrew(t.role) && !can(t.role, 'book')) throw fail('Only the team or a scheduler can accept.', 403);
   const r = await acceptOffer(t.db, id, personId, isCrew(t.role) ? 'app' : 'dispatch', t.actor);
   const p = r.loadout.crew.find(x => x.person_id === personId);
   if (p?.phone && !t.viewing) await sendSms(c.env, { companyId: t.company.id, to: p.phone, body: confirmText(r.loadout), actor: t.actor, context: { kind: 'gear', booking_id: id, person_id: personId, job_id: r.loadout.booking.job_id } });
@@ -229,19 +228,19 @@ loadout.post('/booking/:id/accept', async c => {
   return c.json({ ...r, loadout: await view(t, id) });
 });
 
-/** Crew: "swap the steamer for the jetter". Lands on the job thread and reaches dispatch. */
+/** Staff: "swap the steamer for the jetter". Lands on the job thread and reaches the office. */
 loadout.post('/booking/:id/changes', async c => {
   const t = need(c, 'ops.read'); const id = c.req.param('id'); await mayOpenBooking(t, id);
   const b = await c.req.json<{ note?: string; decline?: boolean }>(); const note = String(b.note ?? '').trim().slice(0, 600);
   if (!note && !b.decline) throw fail('Say what should change.');
-  if (!t.personId) throw fail('Only crew on the booking can ask for changes.', 403);
+  if (!t.personId) throw fail('Only staff on the booking can ask for changes.', 403);
   const r = await requestChange(c.env, t.db, t.company.id, id, t.personId, note, !!b.decline, 'app');
   return c.json({ ...r, loadout: await view(t, id) });
 });
 
-/** Dispatch takes back a crew Accept made by mistake (iOS proof, 2026-12-07): the offer goes back to "sent". If no one
+/** Office takes back a team Accept made by mistake (iOS proof, 2026-12-07): the offer goes back to "sent". If no one
  * else on the booking has accepted, what the accept moved goes back too: equipment checked back in, parts moved back
- * to where they came from, the extra trucks' bookings removed, the load list back to planned. Refused once the load
+ * to where they came from, the extra vehicles' bookings removed, the load list back to planned. Refused once the load
  * is confirmed: take the confirmation back first. Leaves a line on the job's timeline. */
 loadout.delete('/booking/:id/accept/:person', async c => {
   const t = need(c, 'book'); const id = c.req.param('id'), personId = c.req.param('person');
@@ -278,7 +277,7 @@ loadout.post('/booking/:id/return', async c => {
   return c.json({ returned: await returnLoad(t.db, c.req.param('id'), t.actor), loadout: await view(t, c.req.param('id')) });
 });
 
-/** Crew: my bookings from today on, with the load list and my offer. */
+/** Staff: my bookings from today on, with the load list and my offer. */
 loadout.get('/mine', async c => {
   const t = need(c, 'ops.read'); if (!t.personId) return c.json({ bookings: [] });
   if (t.settings.presentation) { await seedSampleLoadout(t).catch(() => 0); await seedMine(t).catch(() => 0); }
@@ -288,7 +287,7 @@ loadout.get('/mine', async c => {
   return c.json({ bookings: out.map(l => ({ ...l, mine: l.crew.find(x => x.person_id === t.personId) })) });
 });
 
-/** Change request or decline: on the job thread, offer marked, dispatch told. */
+/** Change request or decline: on the job thread, offer marked, the office told. */
 async function requestChange(env: Env, db: D1Database, companyId: string, bookingId: string, personId: string, note: string, decline: boolean, via: 'app' | 'text') {
   const l = await loadoutFor(db, bookingId); const me = l.crew.find(c => c.person_id === personId); if (!me) throw fail('Not on this booking.', 403);
   const now = nowIso(); const status = decline ? 'declined' : (me.offer?.status === 'accepted' ? 'accepted' : 'changes');
@@ -302,7 +301,7 @@ async function requestChange(env: Env, db: D1Database, companyId: string, bookin
   return { status, loadout: await loadoutFor(db, bookingId) };
 }
 
-/** Texts: YES accepts, NO declines, anything else is a change request (or, after accepting, a note for dispatch). */
+/** Texts: YES accepts, NO declines, anything else is a change request (or, after accepting, a note for the office). */
 async function loadoutCompanyDb(env: Env, companyId: string) {
   const co = await env.DB.prepare('SELECT id, name, timezone, db_binding FROM companies WHERE id=?').bind(companyId).first<any>();
   const db = co ? companyDb(env, co.db_binding) : undefined;
@@ -313,22 +312,22 @@ onSmsReply('gear', async (env, r) => {
   const db = await loadoutCompanyDb(env, r.companyId);
   const bookingId = String(r.context.booking_id ?? ''); const personId = String(r.context.person_id ?? '');
   const word = r.body.trim().toLowerCase().replace(/[.!]+$/, '');
-  const l = await loadoutFor(db, bookingId).catch(() => null); if (!l) return 'Thanks. That job has changed; dispatch will be in touch.';
-  const me = l.crew.find(c => c.person_id === personId); if (!me) return 'Thanks. You’re no longer on that job; dispatch will be in touch.';
+  const l = await loadoutFor(db, bookingId).catch(() => null); if (!l) return 'Thanks. That job has changed; the office will be in touch.';
+  const me = l.crew.find(c => c.person_id === personId); if (!me) return 'Thanks. You’re no longer on that job; the office will be in touch.';
   if (['y', 'yes', 'yep', 'yeah', 'ok', 'okay', 'k', 'accept', 'accepted', 'confirm', 'confirmed', 'sounds good', 'good', 'copy'].includes(word)) {
     if (me.offer?.status === 'accepted') return '';
     const a = await acceptOffer(db, bookingId, personId, 'text', me.name);
     await notifyDispatch(env, r.companyId, `${me.name} accepted ${l.booking.number ?? 'the job'} by text`, `Going out: ${goingOut(a.loadout)}`, `/jobs/${l.booking.job_id}`);
-    return confirmText(a.loadout) + (a.skipped.length ? ` Not moved, dispatch will check: ${a.skipped.join('; ')}.` : '');
+    return confirmText(a.loadout) + (a.skipped.length ? ` Not moved, the office will check: ${a.skipped.join('; ')}.` : '');
   }
-  if (['n', 'no', 'nope', 'decline', 'can\'t', 'cant', 'cannot'].includes(word)) { await requestChange(env, db, r.companyId, bookingId, personId, '', true, 'text'); return 'Got it. Dispatch has been told you can’t make it.'; }
+  if (['n', 'no', 'nope', 'decline', 'can\'t', 'cant', 'cannot'].includes(word)) { await requestChange(env, db, r.companyId, bookingId, personId, '', true, 'text'); return 'Got it. The office has been told you can’t make it.'; }
   await requestChange(env, db, r.companyId, bookingId, personId, r.body.trim(), false, 'text');
-  return 'Got it. Dispatch has your change and will text you the updated list.';
+  return 'Got it. The office has your change and will text you the updated list.';
 });
 
-/** Demo: usual kit for a few crew and load lists on the next couple of days' bookings, some already accepted. */
+/** Demo: usual kit for a few staff and load lists on the next couple of days' bookings, some already accepted. */
 /** Past sample loads, so "Suggest" has history to read (desktop-app finding, 2026-12-06: the sample only loaded the
- *  next few bookings, and suggestions read loads that already went out). Each truck type gets its usual kit on its
+ *  next few bookings, and suggestions read loads that already went out). Each vehicle type gets its usual kit on its
  *  recent past bookings, marked returned. Its own guard, so companies that already have the sample get it too. */
 export async function seedSampleLoadHistory(t: Tenant) {
   const db = t.db; const NOTE = 'Sample load history';
@@ -341,12 +340,12 @@ export async function seedSampleLoadHistory(t: Tenant) {
   if (!items.length && !tools.length) return;
   const types = [...new Set(bks.map(b => String(b.type)))].sort(); const st: D1PreparedStatement[] = [];
   const L = (bk: any, kind: string, ref: string, qty: number, from: string | null) => st.push(db.prepare('INSERT INTO loadout_items (id,booking_id,job_id,kind,ref_id,qty,from_place,status,note,added_by,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)')
-    .bind(nid('lo'), bk.id, bk.job_id, kind, ref, qty, from, 'returned', NOTE, 'Dispatch', bk.start_at, bk.start_at));
+    .bind(nid('lo'), bk.id, bk.job_id, kind, ref, qty, from, 'returned', NOTE, 'Office', bk.start_at, bk.start_at));
   bks.forEach((bk, n) => {
     const k = types.indexOf(String(bk.type));
-    // Two stock items every load of this truck type takes, a third on most of them, and the tool that fits the truck.
+    // Two stock items every load of this vehicle type takes, a third on most of them, and the tool that fits the vehicle.
     if (items.length) { const a = items[(k * 2) % items.length], b2 = items[(k * 2 + 1) % items.length], c = items[(k * 2 + 2) % items.length]; L(bk, 'item', a.id, 2, a.place_id); if (b2.id !== a.id) L(bk, 'item', b2.id, 1, b2.place_id); if (n % 3 !== 0 && c.id !== a.id && c.id !== b2.id) L(bk, 'item', c.id, 1, c.place_id); }
-    const tool = /vac/i.test(String(bk.type)) ? tools.find(x => /wand|hose/i.test(x.name)) : /pick|crew|service/i.test(String(bk.type)) ? tools.find(x => /gas monitor/i.test(x.name)) : /scale/i.test(String(bk.type)) ? tools.find(x => /weight cart/i.test(x.name)) : /van/i.test(String(bk.type)) ? tools.find(x => /calibrator|multimeter/i.test(x.name)) : tools.find(x => /pump/i.test(x.name));
+    const tool = /scale/i.test(String(bk.type)) ? tools.find(x => /weight cart/i.test(x.name)) : /van/i.test(String(bk.type)) ? tools.find(x => /calibrator|multimeter/i.test(x.name)) : tools.find(x => /pump/i.test(x.name));
     if (tool && n % 4 !== 3) L(bk, 'asset', tool.id, 1, null);
   });
   for (let i = 0; i < st.length; i += 50) await db.batch(st.slice(i, i + 50));
@@ -363,23 +362,23 @@ export async function seedSampleLoadout(t: Tenant) {
   if (!bks.length) return;
   const now = nowIso(); const st: D1PreparedStatement[] = [];
   const L = (bk: any, kind: string, ref: string, qty: number, from: string | null, note = '') => st.push(db.prepare('INSERT INTO loadout_items (id,booking_id,job_id,kind,ref_id,qty,from_place,status,note,added_by,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)')
-    .bind(nid('lo'), bk.id, bk.job_id, kind, ref, qty, from, 'planned', note, 'Dispatch', now, now));
+    .bind(nid('lo'), bk.id, bk.job_id, kind, ref, qty, from, 'planned', note, 'Office', now, now));
   bks.forEach((bk, n) => {
-    if (assets[n]) L(bk, 'asset', assets[n].id, 1, null); // each tagged item on one load only: it can't be on two trucks
+    if (assets[n]) L(bk, 'asset', assets[n].id, 1, null); // each tagged item on one load only: it can't be on two vehicles
     if (items[n % Math.max(items.length, 1)]) L(bk, 'item', items[n % items.length].id, 2, items[n % items.length].place_id);
     if (n === 0 && trailers[0]) L(bk, 'unit', trailers[0].id, 1, null);
   });
   // Usual kit: a gas monitor for the first operators.
   const ops = (await db.prepare(`SELECT DISTINCT cr.person_id FROM crew cr WHERE cr.booking_id IN (${bks.map(() => '?').join(',')}) AND cr.role='operator' LIMIT 2`).bind(...bks.map(b => b.id)).all<any>()).results;
-  const monitor = assets.find(a => (sampleKind(t.settings) === 'service' ? /multimeter/i : /gas monitor/i).test(a.name));
+  const monitor = assets.find(a => (/multimeter/i).test(a.name));
   if (monitor) for (const p of ops) st.push(db.prepare('INSERT INTO person_kit (id,person_id,kind,ref_id,qty,sample,created_at) VALUES (?,?,?,?,?,1,?)').bind(nid('kt'), p.person_id, 'asset', monitor.id, 1, now));
-  // Offers: the first booking's crew already asked; one has accepted.
+  // Offers: the first booking's staff already asked; one has accepted.
   const crew0 = (await db.prepare('SELECT person_id FROM crew WHERE booking_id=?').bind(bks[0].id).all<any>()).results;
   crew0.forEach((p, i) => st.push(db.prepare('INSERT INTO dispatch_offers (id,booking_id,person_id,status,sent_at,responded_at,via,sample,created_at) VALUES (?,?,?,?,?,?,?,1,?)')
     .bind(nid('of'), bks[0].id, p.person_id, i === 0 ? 'sent' : 'accepted', now, i === 0 ? '' : now, i === 0 ? '' : 'text', now)));
   if (st.length) await db.batch(st);
 }
-/** Demo: the signed-in crew member's next job has a list waiting for their yes. */
+/** Demo: the signed-in team member's next job has a list waiting for their yes. */
 async function seedMine(t: Tenant) {
   const db = t.db; const today = localToday(t.company.timezone);
   if (await db.prepare('SELECT 1 FROM dispatch_offers WHERE person_id=?').bind(t.personId).first()) return;
@@ -388,8 +387,8 @@ async function seedMine(t: Tenant) {
   const asset = await db.prepare(`SELECT id FROM assets WHERE kind='tool' AND status='in' ORDER BY name LIMIT 1`).first<any>();
   const item = await db.prepare(`SELECT item_id, place_id FROM stock WHERE qty >= 4 ORDER BY item_id LIMIT 1`).first<any>();
   const now = nowIso(); const st: D1PreparedStatement[] = [];
-  if (asset) st.push(db.prepare('INSERT INTO loadout_items (id,booking_id,job_id,kind,ref_id,qty,status,added_by,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,1,?,?)').bind(nid('lo'), bk.id, bk.job_id, 'asset', asset.id, 1, 'planned', 'Dispatch', now, now));
-  if (item) st.push(db.prepare('INSERT INTO loadout_items (id,booking_id,job_id,kind,ref_id,qty,from_place,status,added_by,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?)').bind(nid('lo'), bk.id, bk.job_id, 'item', item.item_id, 2, item.place_id, 'planned', 'Dispatch', now, now));
+  if (asset) st.push(db.prepare('INSERT INTO loadout_items (id,booking_id,job_id,kind,ref_id,qty,status,added_by,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,1,?,?)').bind(nid('lo'), bk.id, bk.job_id, 'asset', asset.id, 1, 'planned', 'Office', now, now));
+  if (item) st.push(db.prepare('INSERT INTO loadout_items (id,booking_id,job_id,kind,ref_id,qty,from_place,status,added_by,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?)').bind(nid('lo'), bk.id, bk.job_id, 'item', item.item_id, 2, item.place_id, 'planned', 'Office', now, now));
   st.push(db.prepare('INSERT INTO dispatch_offers (id,booking_id,person_id,status,sent_at,sample,created_at) VALUES (?,?,?,?,?,1,?)').bind(nid('of'), bk.id, t.personId, 'sent', now, now));
   await db.batch(st);
 }

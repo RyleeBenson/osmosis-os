@@ -1,4 +1,4 @@
-// Peek cards: hover any person, truck, job or customer link (desktop) or tap it (phone) to see a compact
+// Peek cards: hover any person, vehicle, job or customer link (desktop) or tap it (phone) to see a compact
 // listing: photo/map, status, contact, key facts, what's next, and the logbook by category.
 import { type CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api';
@@ -100,7 +100,7 @@ export function PeekLayer() {
         onPointerLeave={() => { overCard.current = false; if (!sheet) hideT.current = window.setTimeout(hide, 200); }}>
         {err ? <div className="peek-b small mute">{err}</div> : !card ? <div className="peek-skel"><div className="skeleton" /><div className="skeleton" style={{ width: '45%', height: 10 }} /><div className="skeleton" style={{ width: '70%', height: 16 }} /><div className="skeleton" style={{ width: '85%' }} /><div className="skeleton" style={{ width: '60%' }} /></div> : <div className="peek-body" key={card.entity + card.id}>
           <div className="peek-hero" onClick={() => open(card.link)}>
-            {/* A header only when there is a real photo or map; the title already names the person or truck. */}
+            {/* A header only when there is a real photo or map; the title already names the person or vehicle. */}
             {card.image && badImg !== card.image && <div className={`imgbox ${okImg === card.image ? 'ld' : 'wait'}`}><img src={card.image} alt="" className={okImg === card.image ? 'ld' : ''} onLoad={() => setOkImg(card.image!)} onError={() => setBadImg(card.image!)} ref={el => { if (el?.complete && el.naturalWidth && okImg !== card.image) setOkImg(card.image!); }} /></div>}
             <div className="peek-hero-t">
               <span className={`pill ${card.status.tone}`}>{card.status.label}</span>

@@ -1,11 +1,11 @@
-// The dispatch board: one day, rows = trucks (or crews), columns = hours. Jobs wait in the tray on the left;
-// place them on a truck by dragging (desktop), tapping Place then a row (phone), or asking Suggest.
+// The the office board: one day, rows = vehicles (or teams), columns = hours. Jobs wait in the tray on the left;
+// place them on a vehicle by dragging (desktop), tapping Place then a row (phone), or asking Suggest.
 import { EditedMark } from '../history';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, useSession, toastErr } from '../ui';
 import { MapDay } from './MapDay';
-import { useMeta, can, addDays, hm, hoursOf, endOf, dayLabel, shortName, typeLabel, plural, type Board as BoardData, type BoardJob, type BoardUnit, type BoardPerson, type Booking, type Conflict, type DownUnit, roleWord } from '../ops';
+import { useMeta, can, addDays, hm, hoursOf, endOf, dayLabel, shortName, typeLabel, plural, type Board as BoardData, type BoardJob, type BoardUnit, type BoardPerson, type Booking, type Conflict, type DownUnit, roleWord, vw, cap } from '../ops';
 import { JobForm } from './Jobs';
 import { OnCallStrip } from '../oncall';
 
@@ -36,7 +36,7 @@ export default function Board() {
 
   const load = () => api<BoardData>(`/api/ops/board?date=${date}`).then(d => { setB(d); setErr(''); }).catch(e => setErr(e.message));
   useEffect(() => { setB(null); load(); history.replaceState(null, '', `/board${date !== meta?.today ? `?d=${date}` : ''}`); }, [date]);
-  // Live updates: a tiny "pulse" request every 10 s. When another dispatcher (or the customer portal, or the
+  // Live updates: a tiny "pulse" request every 10 s. When another scheduler (or the customer portal, or the
   // evening job) changes anything, the board reloads, unless you're mid-edit, then it reloads when you close.
   const { user } = useSession();
   const pulse = useRef<number | null>(null);
@@ -66,7 +66,7 @@ export default function Board() {
   useEffect(() => { if (b && placing) { const j = b.jobs.find(x => x.id === placing.id); setPlacing(j && j.open > 0 ? j : null); } }, [b]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPlacing(null); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
 
-  // Jobs whose truck has gone down come first: they were covered a minute ago and someone is waiting on them.
+  // Jobs whose vehicle has gone down come first: they were covered a minute ago and someone is waiting on them.
   const stranded = (b?.jobs ?? []).filter(j => j.down?.length > 0);
   const open = [...stranded, ...(b?.jobs ?? []).filter(j => !j.down?.length && (j.open > 0 || j.missingCrew > 0))];
   const done = (b?.jobs ?? []).filter(j => !j.down?.length && j.open === 0 && j.missingCrew === 0);
@@ -76,7 +76,7 @@ export default function Board() {
   const off = (b?.people ?? []).filter(p => p.off);
 
   function startDraft(job: BoardJob | null, unit: BoardUnit, booking?: Booking) {
-    if (!canBook) { toast('Your role can view the board but not book. Ask a dispatcher.'); return; }
+    if (!canBook) { toast('Your role can view the board but not book. Ask a scheduler.'); return; }
     if (booking) { if (booking.kind === 'rental') return; setDraft({ booking_id: booking.id, job: b!.jobs.find(j => j.id === booking.job_id) ?? null, unit_id: booking.unit_id, kind: booking.kind, start_at: booking.start_at, end_at: booking.end_at, crew: booking.crew.map(c => ({ person_id: c.person_id, role: c.role })), note: booking.note }); return; }
     const start = job ? `${date}T${job.req_start}` : `${date}T07:00`;
     const ty = b!.types.find(t => t.code === unit.type);
@@ -101,10 +101,10 @@ export default function Board() {
           <button onClick={() => setDate(addDays(date, 1))} aria-label="Next day">›</button>
         </div>
         {date !== meta.today && <button className="btn ghost sm" onClick={() => setDate(meta.today)}>Today</button>}
-        <div className="seg"><button className={view === 'units' ? 'on' : ''} onClick={() => setView('units')}>Trucks</button><button className={view === 'crews' ? 'on' : ''} onClick={() => setView('crews')}>Crews</button><button className={view === 'map' ? 'on' : ''} onClick={() => setView('map')}>Map</button></div>
-        {(b?.yards.length ?? 0) > 1 && <select className="select sm" style={{ width: 'auto' }} value={yard} onChange={e => setYard(e.target.value)}><option value="">All yards</option>{b!.yards.map(y => <option key={y.id} value={y.id}>{y.name}</option>)}</select>}
+        <div className="seg"><button className={view === 'units' ? 'on' : ''} onClick={() => setView('units')}>Vehicles</button><button className={view === 'crews' ? 'on' : ''} onClick={() => setView('crews')}>Teams</button><button className={view === 'map' ? 'on' : ''} onClick={() => setView('map')}>Map</button></div>
+        {(b?.yards.length ?? 0) > 1 && <select className="select sm" style={{ width: 'auto' }} value={yard} onChange={e => setYard(e.target.value)}><option value="">All locations</option>{b!.yards.map(y => <option key={y.id} value={y.id}>{y.name}</option>)}</select>}
         <span className="sp" />
-        <Link to={`/sheets/${date}`} className="btn ghost sm noprint">Crew sheets</Link>
+        <Link to={`/sheets/${date}`} className="btn ghost sm noprint">Day sheets</Link>
         {can(meta, 'jobs.write') && <button className="btn sm" onClick={() => setNewJob(true)}>+ Job</button>}
       </div>
       {err && <div className="err">{err}</div>}
@@ -112,8 +112,8 @@ export default function Board() {
       <div className="kpis">
         <div className="kpi"><b>{b ? b.jobs.length : '–'}</b><span>jobs</span></div>
         <div className="kpi"><b>{b ? `${unitsBooked}/${unitsNeeded}` : '–'}</b><span>units booked</span></div>
-        <div className={`kpi ${open.length ? 'amber' : 'green'}`}><b>{b ? open.length : '–'}</b><span>{open.length ? 'jobs need units or crew' : 'all jobs covered'}</span></div>
-        <div className="kpi"><b>{b ? b.units.filter(u => !u.blocks.length && b.types.find(t => t.code === u.type)?.powered && !b.bookings.some(x => x.unit_id === u.id)).length : '–'}</b><span>trucks free all day</span></div>
+        <div className={`kpi ${open.length ? 'amber' : 'green'}`}><b>{b ? open.length : '–'}</b><span>{open.length ? 'jobs need units or staff' : 'all jobs covered'}</span></div>
+        <div className="kpi"><b>{b ? b.units.filter(u => !u.blocks.length && b.types.find(t => t.code === u.type)?.powered && !b.bookings.some(x => x.unit_id === u.id)).length : '–'}</b><span>vehicles free all day</span></div>
         <div className={`kpi ${down.length ? 'red' : ''}`} title={down.map(u => `${u.unit_no}: ${u.blocks.join(', ')}`).join('\n')}><b>{b ? down.length : '–'}</b><span>down: {down.slice(0, 3).map(u => u.unit_no).join(', ') || 'none'}{down.length > 3 ? '…' : ''}</span></div>
         <div className="kpi" title={off.map(p => `${p.name}: ${p.off!.reason}`).join('\n')}><b>{b ? off.length : '–'}</b><span>{off.length === 1 ? 'person off' : 'people off'}</span></div>
       </div>
@@ -128,26 +128,26 @@ export default function Board() {
       )}
       {stranded.flatMap(j => j.down.map(dn => (
         <div key={dn.booking_id} className="banner truckdown" role="alert">
-          <span><b>{j.number} needs a truck.</b> {dn.unit_no} is {dn.status === 'in_shop' ? 'in the shop' : 'out of service'}{dn.reason ? `: ${dn.reason}` : ''}. {j.customer}, {hm(dn.start_at)}–{hm(dn.end_at)}.</span>
+          <span><b>{j.number} needs a vehicle.</b> {dn.unit_no} is {dn.status === 'in_shop' ? 'in the shop' : 'out of service'}{dn.reason ? `: ${dn.reason}` : ''}. {j.customer}, {hm(dn.start_at)}–{hm(dn.end_at)}.</span>
           <span className="sp" />
-          {canBook ? <button className="btn sm" onClick={() => setReplaceFor({ job: j, down: dn })}>Find a replacement</button> : <span className="small">Dispatch has been told.</span>}
+          {canBook ? <button className="btn sm" onClick={() => setReplaceFor({ job: j, down: dn })}>Find a replacement</button> : <span className="small">The office has been told.</span>}
         </div>
       )))}
       {stale && <div className="banner note">Someone just changed the board ({stale}). It refreshes when you close this panel; saving is still checked against the latest bookings.</div>}
       {placing && (
         <div className="banner place">
-          <span><b>{placing.number}</b> · {placing.customer}: {view === 'units' ? <>tap a green truck row to book it. {placing.needs.filter(n => n.booked < n.qty).map(n => `${typeLabel(b!.types, n.type)} ${n.booked}/${n.qty}`).join(' · ')}</> : 'switch to Trucks to place it.'}</span>
+          <span><b>{placing.number}</b> · {placing.customer}: {view === 'units' ? <>tap a green vehicle row to book it. {placing.needs.filter(n => n.booked < n.qty).map(n => `${typeLabel(b!.types, n.type)} ${n.booked}/${n.qty}`).join(' · ')}</> : 'switch to Vehicles to place it.'}</span>
           <span className="sp" />
           <button className="btn ghost sm" onClick={() => setPlacing(null)}>Cancel</button>
         </div>
       )}
 
-      <div className="mtabs"><div className="seg"><button className={mtab === 'tray' ? 'on' : ''} onClick={() => setMtab('tray')}>To schedule{b ? ` · ${open.length}` : ''}</button><button className={mtab === 'timeline' ? 'on' : ''} onClick={() => setMtab('timeline')}>{view === 'units' ? 'Trucks' : view === 'crews' ? 'Crews' : 'Map'}</button></div></div>
+      <div className="mtabs"><div className="seg"><button className={mtab === 'tray' ? 'on' : ''} onClick={() => setMtab('tray')}>To schedule{b ? ` · ${open.length}` : ''}</button><button className={mtab === 'timeline' ? 'on' : ''} onClick={() => setMtab('timeline')}>{view === 'units' ? cap(vw().vehicles) : view === 'crews' ? 'People' : 'Map'}</button></div></div>
 
       <div className={`board m-${mtab}`}>
         <aside className="sheet tray">
           <div className="sheet-h"><h2>To schedule</h2><span className="tiny mute">{b ? plural(open.length, 'job') : ''}</span></div>
-          {!b ? <Skeleton rows={6} /> : open.length === 0 ? <div className="empty small">Every job on {dayLabel(date, { weekday: 'long' })} has its units and crew.{can(meta, 'jobs.write') && <><br /><button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => setNewJob(true)}>+ Add a job</button></>}</div>
+          {!b ? <Skeleton rows={6} /> : open.length === 0 ? <div className="empty small">Every job on {dayLabel(date, { weekday: 'long' })} has its units and staff.{can(meta, 'jobs.write') && <><br /><button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => setNewJob(true)}>+ Add a job</button></>}</div>
             : open.map(j => <JobCard key={j.id} j={j} types={b.types} sel={placing?.id === j.id} canBook={canBook}
               onPlace={() => { setPlacing(placing?.id === j.id ? null : j); setView('units'); setMtab('timeline'); }} onSuggest={() => setSuggestFor(j)} onReplace={dn => setReplaceFor({ job: j, down: dn })} onOpen={() => go(`/jobs/${j.id}`)} />)}
           {b && done.length > 0 && <>
@@ -191,7 +191,7 @@ function JobCard({ j, types, sel, onPlace, onSuggest, onReplace, onOpen, canBook
       </div>
       {down.map(dn => (
         <div key={dn.booking_id} className="downnote">
-          <b>Needs a truck</b>
+          <b>Needs a vehicle</b>
           <span>{dn.unit_no} is {dn.status === 'in_shop' ? 'in the shop' : 'out of service'}{dn.reason ? `: ${dn.reason}` : ''}</span>
           {canBook && !compact && <button className="btn sm" onClick={() => onReplace?.(dn)}>Find a replacement</button>}
         </div>
@@ -219,13 +219,13 @@ function Block({ bk, date, ds, de, onClick, draggable, warn, personView }: { bk:
   const done = ['complete', 'ticketed', 'invoiced'].includes(bk.job_status ?? '');
   const op = bk.crew.find(c => c.role === 'operator');
   const cls = bk.kind !== 'job' ? bk.kind : `job ${bk.needs_unit ? 'needs-unit' : ''} ${done ? 'done' : ''} ${bk.priority === 'urgent' ? 'urgent' : ''} ${!personView && !op && bk.kind === 'job' && bk.crew.length === 0 ? 'nocrew' : ''}`;
-  const title = bk.kind === 'job' ? `${bk.number} · ${bk.customer}\n${bk.title}\n${hm(bk.start_at)}–${hm(bk.end_at)}${bk.lsd ? `\n${bk.lsd}` : ''}\n${bk.crew.map(c => `${c.name} (${roleWord(c.role).toLowerCase()})`).join(', ') || 'No crew yet'}` : `${bk.kind === 'maintenance' ? 'Shop' : bk.kind === 'rental' ? 'Rented out' : 'Reserved'}: ${bk.note}\n${hm(bk.start_at)}–${hm(bk.end_at)}`;
+  const title = bk.kind === 'job' ? `${bk.number} · ${bk.customer}\n${bk.title}\n${hm(bk.start_at)}–${hm(bk.end_at)}${bk.lsd ? `\n${bk.lsd}` : ''}\n${bk.crew.map(c => `${c.name} (${roleWord(c.role).toLowerCase()})`).join(', ') || 'No staff yet'}` : `${bk.kind === 'maintenance' ? 'Shop' : bk.kind === 'rental' ? 'Rented out' : 'Reserved'}: ${bk.note}\n${hm(bk.start_at)}–${hm(bk.end_at)}`;
   return (
     <div className={`blk ${cls}`} style={{ left: `${left}%`, width: `calc(${width}% - 2px)` }} data-peek={bk.job_id ? `job:${bk.job_id}` : undefined} title={bk.job_id ? undefined : title} onClick={e => { e.stopPropagation(); onClick(); }}
       draggable={draggable} onDragStart={e => { e.dataTransfer.setData('text/booking', bk.id); e.dataTransfer.effectAllowed = 'move'; e.stopPropagation(); }}>
       {bk.kind === 'job' ? <>
         <b>{bk.number} · {bk.customer}</b>
-        <span>{bk.needs_unit && !personView ? 'Needs a truck · ' : ''}{hm(bk.start_at)}–{hm(bk.end_at)} · {bk.crew.length ? `${personView ? 'with ' : ''}${bk.crew.map(c => shortName(c.name)).join(', ')}` : personView ? 'solo' : 'no crew yet'}</span>
+        <span>{bk.needs_unit && !personView ? 'Needs a vehicle · ' : ''}{hm(bk.start_at)}–{hm(bk.end_at)} · {bk.crew.length ? `${personView ? 'with ' : ''}${bk.crew.map(c => shortName(c.name)).join(', ')}` : personView ? 'solo' : 'no staff yet'}</span>
       </> : <><b>{bk.kind === 'maintenance' ? 'Shop' : bk.kind === 'rental' ? 'Rented out' : 'Reserved'}</b><span>{bk.note}</span></>}
       {warn && <i className="warnmark" />}
     </div>
@@ -260,7 +260,7 @@ function UnitsTimeline({ b, yard, placing, tz, onRow, onBlock, onDropJob, onDrop
     const label = el.querySelector('.tl-label')?.clientWidth ?? 98;
     el.scrollLeft = Math.max(0, ((first - ds) / (de - ds)) * (el.scrollWidth - label));
   }, [b.date]);
-  useEffect(() => { // when placing a job, bring the first matching truck into view
+  useEffect(() => { // when placing a job, bring the first matching vehicle into view
     if (!placing || !ref.current) return;
     const row = ref.current.querySelector('.tl-row.fit') ?? ref.current.querySelector('.tl-row.clash');
     row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -288,7 +288,7 @@ function UnitsTimeline({ b, yard, placing, tz, onRow, onBlock, onDropJob, onDrop
                   onDrop={e => { e.preventDefault(); setOver(''); const j = e.dataTransfer.getData('text/job'); const bk = e.dataTransfer.getData('text/booking'); if (j) onDropJob(j, u); else if (bk) onDropBooking(bk, u.id); }}>
                   <div className="tl-label">
                     <div className="u"><Link to={`/fleet/${u.id}`}>{u.unit_no}</Link>{u.warns.length > 0 && !u.blocks.length && <span className="dot" style={{ background: 'var(--amber)' }} title={u.warns.join('\n')} />}{u.hours > 0 && <span className={`hrs ${u.hours > 12 ? 'hot' : ''}`} style={{ marginLeft: 'auto' }}>{+u.hours.toFixed(1)} h</span>}</div>
-                    <div className="s">{u.yard?.replace(/ yard$/, '') ?? 'No yard'} · {u.make} {u.model.split(' · ')[0]}</div>
+                    <div className="s">{u.yard?.replace(/ yard$/, '') ?? 'No location'} · {u.make} {u.model.split(' · ')[0]}</div>
                   </div>
                   <div className={`tl-track ${u.blocks.length ? 'down' : ''}`} onClick={() => { if (st === 'clash' && placing) { toast(`${u.unit_no}: ${u.blocks[0] ?? 'already booked in that window'}. Pick a green row.`); return; } if (!u.blocks.length || placing) onRow(u); }}>
                     {u.blocks.length > 0 && <div className="downlbl">{u.blocks.join(' · ')}{u.status_note ? <span className="mute" style={{ fontWeight: 400 }}>{u.status_note}</span> : null}</div>}
@@ -310,7 +310,7 @@ function UnitsTimeline({ b, yard, placing, tz, onRow, onBlock, onDropJob, onDrop
 function CrewsTimeline({ b, yard, tz, onBlock }: { b: BoardData; yard: string; tz: string; onBlock: (bk: Booking) => void }) {
   const ds = b.settings.dayStart, de = b.settings.dayEnd;
   const people = b.people.filter(p => !yard || p.yard_id === yard).filter(p => p.status === 'active' || p.bookings.length);
-  const groups = b.yards.map(y => ({ y, people: people.filter(p => p.yard_id === y.id) })).concat([{ y: { id: '', name: 'No yard' } as any, people: people.filter(p => !p.yard_id) }]).filter(g => g.people.length);
+  const groups = b.yards.map(y => ({ y, people: people.filter(p => p.yard_id === y.id) })).concat([{ y: { id: '', name: 'No location' } as any, people: people.filter(p => !p.yard_id) }]).filter(g => g.people.length);
   const now = b.date === b.today ? nowHours(tz) : null;
   const unitNo = (id: string) => b.units.find(u => u.id === id)?.unit_no ?? '';
   return (
@@ -347,7 +347,7 @@ function CrewsTimeline({ b, yard, tz, onBlock }: { b: BoardData; yard: string; t
 // ---------------- booking panel ----------------
 function ConflictList({ list, checking, empty }: { list: Conflict[] | null; checking?: boolean; empty?: ReactNode }) {
   if (!list) return <div className="cf ok" style={{ opacity: .6 }}><i>…</i>Checking…</div>;
-  if (!list.length) return <div className="cf ok"><i>✓</i>{empty ?? 'No conflicts. Unit, crew, tickets and hours all check out.'}</div>;
+  if (!list.length) return <div className="cf ok"><i>✓</i>{empty ?? 'No conflicts. Unit, staff, certificates and hours all check out.'}</div>;
   const sorted = [...list].sort((a, b) => (a.level === 'block' ? 0 : 1) - (b.level === 'block' ? 0 : 1));
   return <div className="conflicts" style={{ opacity: checking ? .6 : 1 }}>{sorted.map((c, i) => <div key={i} className={`cf ${c.level}`}><i>{c.level === 'block' ? '✕' : '!'}</i><span>{c.msg}</span></div>)}</div>;
 }
@@ -390,7 +390,7 @@ function BookingPanel({ b, draft, setDraft, onClose, onSaved }: { b: BoardData; 
     } catch (e: any) { if (e.message === 'Conflicts') toast('Blocked by a conflict: see the list.'); else toastErr(e.message); api<{ conflicts: Conflict[] }>('/api/ops/check', { method: 'POST', json: payload }).then(r => setConflicts(r.conflicts)); } finally { setBusy(false); }
   }
   async function remove() {
-    if (!draft.booking_id || !confirm('Take this unit and crew off the job?')) return;
+    if (!draft.booking_id || !confirm('Take this unit and staff off the job?')) return;
     setBusy(true);
     try { await api(`/api/ops/bookings/${draft.booking_id}`, { method: 'DELETE' }); onSaved('Booking removed.'); } catch (e: any) { toastErr(e.message); } finally { setBusy(false); }
   }
@@ -427,7 +427,7 @@ function BookingPanel({ b, draft, setDraft, onClose, onSaved }: { b: BoardData; 
             <div className="field"><label>End {draft.end_at.slice(0, 10) !== draft.start_at.slice(0, 10) ? `(${draft.end_at.slice(0, 10)})` : ''}</label><input className="input" type="time" step={900} value={hm(draft.end_at)} onChange={e => { const v = e.target.value; if (!/^\d{2}:\d{2}$/.test(v)) return; let end = draft.start_at.slice(0, 11) + v; if (end <= draft.start_at) end = addDays(draft.start_at.slice(0, 10), 1) + 'T' + v; setDraft({ ...draft, end_at: end }); }} /></div>
           </div>
           {draft.kind === 'job' && type?.powered ? (
-            <div className="field"><label>Crew · {type.label} needs Class {type.licence_class}{type.air_brake ? ' + air brake' : ''}{JSON.parse(type.tickets).length ? `, ${JSON.parse(type.tickets).join(', ')}` : ''}</label>
+            <div className="field"><label>Staff · {type.label} {type.licence_class ? `needs Class ${type.licence_class}` : 'any licence'}{type.air_brake ? ' + air brake' : ''}{JSON.parse(type.tickets).length ? `, ${JSON.parse(type.tickets).join(', ')}` : ''}</label>
               <div className="stack" style={{ gap: 8 }}>
                 {draft.crew.map((c, i) => (
                   <div key={i} className="crewrow">
@@ -442,7 +442,7 @@ function BookingPanel({ b, draft, setDraft, onClose, onSaved }: { b: BoardData; 
                     <button className="x" style={{ fontSize: 18, margin: 0 }} onClick={() => setDraft({ ...draft, crew: draft.crew.filter((_, k) => k !== i) })} aria-label="Remove">×</button>
                   </div>
                 ))}
-                <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setDraft({ ...draft, crew: [...draft.crew, { person_id: '', role: draft.crew.some(c => c.role === 'operator') ? 'swamper' : 'operator' }] })}>+ Add crew</button>
+                <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setDraft({ ...draft, crew: [...draft.crew, { person_id: '', role: draft.crew.some(c => c.role === 'operator') ? 'swamper' : 'operator' }] })}>+ Add staff</button>
               </div>
             </div>
           ) : (
@@ -480,7 +480,7 @@ function SuggestPanel({ job, b, replace, onClose, onBooked, canBook }: { job: Bo
     setBooking(o.unit.id);
     try {
       if (replace) {
-        // Moving the booking off the down truck: one save, checked against the latest bookings like any other.
+        // Moving the booking off the down vehicle: one save, checked against the latest bookings like any other.
         await api(`/api/ops/bookings/${replace.booking_id}`, { method: 'PATCH', json: { unit_id: o.unit.id, start_at: o.start_at, end_at: o.end_at, crew: o.crew.map(c => ({ person_id: c.person_id, role: c.role })) } });
         toast(`${job.number} moved from ${replace.unit_no} to ${o.unit.unit_no}${o.crew.length ? ` with ${o.crew.map(c => shortName(c.name)).join(', ')}` : ''}. ${replace.unit_no} stays ${replace.status === 'in_shop' ? 'in the shop' : 'out of service'}.`);
         onBooked(); return;
@@ -505,9 +505,9 @@ function SuggestPanel({ job, b, replace, onClose, onBooked, canBook }: { job: Bo
         </div>
         <div className="panel-b">
           {err && <div className="err">{err}</div>}
-          {replace && <div className="cf block"><i>!</i><span>{replace.unit_no} is {replace.status === 'in_shop' ? 'in the shop' : 'out of service'}{replace.reason ? `: ${replace.reason}` : ''}. Pick a truck to take this job over. The crew stays with the job where they are qualified on the new truck.</span></div>}
-          {!data && !err && <><div className="small mute">Checking every free, qualified unit and crew, and real drive times from each yard or previous job…</div><Skeleton rows={6} /></>}
-          {data?.filled && <div className="cf ok"><i>✓</i>This job has all its units. Open a booking on the board to change crew.</div>}
+          {replace && <div className="cf block"><i>!</i><span>{replace.unit_no} is {replace.status === 'in_shop' ? 'in the shop' : 'out of service'}{replace.reason ? `: ${replace.reason}` : ''}. Pick a vehicle to take this job over. The team stays with the job where they are qualified on the new vehicle.</span></div>}
+          {!data && !err && <><div className="small mute">Checking every free, qualified unit and staff, and real drive times from each location or previous job…</div><Skeleton rows={6} /></>}
+          {data?.filled && <div className="cf ok"><i>✓</i>This job has all its units. Open a booking on the board to change staff.</div>}
           {data?.slots.map((s, si) => (
             <div key={si} className="stack" style={{ gap: 8 }}>
               <div className="slot-h">{s.label}{data.slots.filter(x => x.type === s.type).length > 1 ? ` #${data.slots.slice(0, si + 1).filter(x => x.type === s.type).length}` : ''}</div>
@@ -518,16 +518,16 @@ function SuggestPanel({ job, b, replace, onClose, onBooked, canBook }: { job: Bo
                   <div key={o.unit.id} className={`opt ${oi === 0 ? 'best' : ''}`}>
                     <div className="row"><b style={{ fontSize: 15, whiteSpace: 'nowrap' }}>{o.unit.unit_no}</b><span className="small mute">{o.unit.yard}</span>{oi === 0 && <span className="pill green">Best</span>}<span className="sp" />
                       {o.drive.minutes > 0 && <span className="small"><b>{o.drive.minutes} min</b> <span className="mute">· {o.drive.km} km</span></span>}</div>
-                    <div className="small">{o.crew.length ? o.crew.map(c => `${c.name} (${roleWord(c.role).toLowerCase()})`).join(' · ') : <span className="mute">No crew needed</span>}</div>
+                    <div className="small">{o.crew.length ? o.crew.map(c => `${c.name} (${roleWord(c.role).toLowerCase()})`).join(' · ') : <span className="mute">No staff needed</span>}</div>
                     <ul>{o.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
                     {o.conflicts.length > 0 && <ConflictList list={o.conflicts} />}
-                    {canBook && <button className={`btn sm ${oi === 0 ? '' : 'ghost'}`} style={{ justifySelf: 'start' }} disabled={blocked || !!booking} onClick={() => book(o)}>{booking === o.unit.id ? (replace ? 'Moving…' : 'Booking…') : `Book ${o.unit.unit_no}${o.crew.length ? ' + crew' : ''}`}</button>}
+                    {canBook && <button className={`btn sm ${oi === 0 ? '' : 'ghost'}`} style={{ justifySelf: 'start' }} disabled={blocked || !!booking} onClick={() => book(o)}>{booking === o.unit.id ? (replace ? 'Moving…' : 'Booking…') : `Book ${o.unit.unit_no}${o.crew.length ? ' + staff' : ''}`}</button>}
                   </div>
                 );
               })}
             </div>
           ))}
-          {data && !data.filled && <div className="tiny mute">Ranked by drive time from each unit's yard or the site of its previous job that day (Azure Maps truck routing), then crew fit: licence class, air brake, required tickets valid on the day, hours already booked and home yard. Nothing is booked until you confirm.</div>}
+          {data && !data.filled && <div className="tiny mute">Ranked by drive time from each unit's location or the site of its previous job that day (Azure Maps truck routing), then staff fit: licence class, air brake, required work orders valid on the day, hours already booked and home location. Nothing is booked until you confirm.</div>}
         </div>
         {canBook && data && data.slots.length > 1 && !replace && <div className="panel-f"><span className="sp" /><button className="btn" disabled={!bestAll || !!booking} onClick={bookAll}>Book all best picks</button></div>}
       </div>

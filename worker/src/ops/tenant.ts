@@ -22,9 +22,9 @@ export interface CompanySettings {
   textAnswers?: boolean;     // false: texts from numbers on file get a receipt, not an Ask answer (Settings > Phone)
   dayEnd: number;
   warnHours: number;         // warn when a person's booked hours in a day pass this
-  maxHours: number;          // block above this (Alberta: 13 h driving / 14 h on duty)
-  expiryWarnDays: number;    // tickets expiring within this many days warn
-  autoSheets: boolean;       // push crew sheets automatically the evening before
+  maxHours: number;          // block above this (the owner sets it; the default is 14)
+  expiryWarnDays: number;    // licences and certificates expiring within this many days warn
+  autoSheets: boolean;       // send each person's day sheet automatically the evening before
   weeklySales: boolean;      // email + push the AI weekly sales report Monday morning
   presentation?: boolean;    // public demo company: fictional data, no sample labels
   teamLock?: boolean;        // market screens turned off for the whole company, refused on the server (no Market/Team switch since 2026-12-05)
@@ -43,7 +43,7 @@ export interface CompanySettings {
 
 export { INDUSTRIES } from './words';
 
-/** The company's own details for invoices, tickets and quotes. */
+/** The company's own details for invoices, work orders and quotes. */
 export interface CompanyDetails { legalName?: string; address?: string; phone?: string; email?: string; gst?: string; terms?: string; website?: string }
 export const DETAIL_FIELDS = ['legalName', 'address', 'phone', 'email', 'gst', 'terms', 'website'] as const;
 
@@ -65,7 +65,7 @@ export const AREAS: [string, string, string[]][] = [
   ['rentals', 'Rentals and the booking page', ['rentals', 'rentals.write', 'rentals.confirm']],
   ['quotes', 'Quotes', ['quotes']],
   ['crm', 'Sales pipeline and follow-ups', ['crm', 'tasks', 'tasks.all']],
-  ['safety', 'Safety: hazard assessments, incidents, journeys', ['safety.write', 'safety.review']],
+  ['safety', 'Safety: safety checks, incidents, trips and check-ins', ['safety.write', 'safety.review']],
   ['time', 'Timesheets and payroll export', ['time.write', 'time.approve', 'payroll']],
   ['finance', 'Finance', ['finance']],
   ['reports', 'Scheduled reports', ['reports', 'reports.customer', 'reports.approve']],
@@ -78,15 +78,14 @@ const offActions = (s?: Partial<CompanySettings>) => new Set(AREAS.filter(([k]) 
 /** What the company does, in the owner's words. Every AI prompt uses it instead of a generic description. */
 export interface CompanyProfile {
   about?: string;      // one or two sentences: what the company does and where
-  services?: string;   // the work and the units (vac trucks, hydrovacs, steamers…)
-  areas?: string;      // where they work, yards
+  services?: string;   // the work, and what they do it with
+  areas?: string;      // where they work and what they work from
   terms?: string;      // words they use and what they mean (e.g. "the Dawson job" = J-24202's site)
   customers?: string;  // customers' short names and nicknames; internal only, never shown to customers
   tone?: string;       // how written things should sound
 }
 export const PROFILE_FIELDS = ['about', 'services', 'areas', 'terms', 'customers', 'tone'] as const;
-const OIL_WORDS = 'oil and gas words (wells, LSDs, AFEs, rigs)';
-const GENERIC = `a company whose owner has not said yet what it does, so do not assume its trade, its equipment or where it works: go by its own records and the words it uses, and do not use ${OIL_WORDS} unless they do`;
+const GENERIC = 'a company whose owner has not said yet what it does, so do not assume its trade, its equipment or where it works: go by its own records and the words it uses';
 
 /**
  * The company, described for an AI prompt: the owner's profile when one is filled in, else the generic line.
@@ -94,18 +93,17 @@ const GENERIC = `a company whose owner has not said yet what it does, so do not 
  */
 export function companyContext(name: string, settings: Partial<CompanySettings> | undefined, forCustomer = false) {
   const p = settings?.profile ?? {};
-  // The kind of work the owner picked (Settings or the setup assistant) goes into every prompt, so a landscaper's
-  // drafts never talk about wells and an oilfield company's still can.
-  const kind = INDUSTRIES.find(([k]) => k === kindOf(settings))?.[1], oil = isOilfield(settings);
+  // The kind of work the owner picked (Settings or the setup assistant) goes into every prompt.
+  const kind = INDUSTRIES.find(([k]) => k === kindOf(settings))?.[1];
   if (!PROFILE_FIELDS.some(k => (p[k] ?? '').trim())) return kind
-    ? `${name}. Kind of work: ${kind}. The owner has not filled in the rest of the company profile yet, so do not assume its equipment or where it works${oil ? '' : `, and do not use ${OIL_WORDS} unless the person does`}.`
+    ? `${name}. Kind of work: ${kind}. The owner has not filled in the rest of the company profile yet, so do not assume its equipment or where it works.`
     : `${name}, ${GENERIC}.`;
   const lines = [
-    kind ? `Kind of work: ${kind}${oil ? '' : ' (not oil and gas: no wells, LSDs, AFEs or rigs unless the person uses those words)'}`
-      : 'Kind of work: not picked. Go by the lines below: oil and gas words only if they show this company does that work',
+    kind ? `Kind of work: ${kind}`
+      : 'Kind of work: not picked. Go by the lines below',
     p.about?.trim() && `About: ${p.about.trim()}`,
-    p.services?.trim() && `Services and units: ${p.services.trim()}`,
-    p.areas?.trim() && `Areas and yards: ${p.areas.trim()}`,
+    p.services?.trim() && `Services and equipment: ${p.services.trim()}`,
+    p.areas?.trim() && `Where they work: ${p.areas.trim()}`,
     p.terms?.trim() && `Their words: ${p.terms.trim()}`,
     !forCustomer && p.customers?.trim() && `Customers' short names: ${p.customers.trim()}`,
     p.tone?.trim() && `How to sound: ${p.tone.trim()}`,
@@ -128,9 +126,9 @@ export interface Tenant {
   free?: boolean;            // a free account (company-ai.ts): no AI of ours, and the limits in free.ts. Set for requests only
 }
 
-// What each role may do. Owner: everything. Dispatcher: operations. Office: customers, jobs, people admin.
+// What each role may do. Owner: everything. Scheduler: operations. Office: customers, jobs, people admin.
 // Field: read the board, their own sheet. Sales: read-only operations plus customers.
-// Customer: only the customer portal (their own jobs, sites, tickets, requests).
+// Customer: only the customer portal (their own jobs, sites, work orders, requests).
 const CAN: Record<string, Role[]> = {
   'portal': ['customer'],
   'crm': ['owner', 'sales', 'office'],
@@ -191,7 +189,7 @@ const CAN: Record<string, Role[]> = {
   'purchasing.approve': ['owner', 'office', 'manager'],
   // Divisions and cost centres, and the accounting codes behind the export.
   'divisions': ['owner', 'office'],
-  // Master tickets (master.ts): the supervisor checks the shift, dispatch reviews it, the office approves the rates.
+  // Master work orders (master.ts): the supervisor checks the shift, the office reviews it, the office approves the rates.
   // A supervisor sees only the projects they supervise (enforced in master.ts and projects.ts).
   'master': ['owner', 'dispatcher', 'office', 'supervisor', 'manager'],
   'master.check': ['owner', 'supervisor'],
@@ -228,7 +226,7 @@ const CAN: Record<string, Role[]> = {
 };
 /** In the public demo company, people lists show only the made-up test logins and guests, never a real person's login. */
 export const demoMembers = (t: { settings: Partial<CompanySettings> }) => (t.settings as any)?.presentation ? ` AND (u.is_test=1 OR u.id LIKE 'guest-%')` : '';
-/** Field crew and supervisors work in the field as a person: they see their own jobs, tickets, sheets and forms. */
+/** Field staff and supervisors work in the field as a person: they see their own jobs, work orders, sheets and forms. */
 export const isCrew = (role: string | null | undefined) => role === 'field' || role === 'supervisor';
 /** A manager linked to a person in a division works inside that division only. Null: every division. */
 export async function divisionScope(t: { role: string; personId: string | null; db: D1Database }): Promise<string | null> {

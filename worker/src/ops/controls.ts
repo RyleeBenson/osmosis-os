@@ -27,7 +27,7 @@ export async function portfolio(t: Tenant, opts: { division?: string; status?: s
     const overCats = m.categories.filter(c => c.over > 1000 && c.current > 0);
     if (overCats.length) flags.push(`Over budget: ${overCats.map(c => `${c.category} $${r0(c.over).toLocaleString('en-CA')}`).join(', ')}`);
     if (m.changes.pending) flags.push(`${m.changes.pending} change order${m.changes.pending === 1 ? '' : 's'} waiting`);
-    if (m.purchasing.unbilled > 0.5) flags.push(`$${r0(m.purchasing.unbilled).toLocaleString('en-CA')} billable purchases not on a master ticket`);
+    if (m.purchasing.unbilled > 0.5) flags.push(`$${r0(m.purchasing.unbilled).toLocaleString('en-CA')} billable purchases not on a master work order`);
     if (m.earned - m.billed > 25000) flags.push(`$${r0(m.earned - m.billed).toLocaleString('en-CA')} earned and not billed yet`);
     for (const f of m.purchasing.flags.filter(f => /off-rent/.test(f.text))) flags.push(`${f.po} ${f.text}`);
     out.push({
@@ -43,7 +43,7 @@ export async function portfolio(t: Tenant, opts: { division?: string; status?: s
   return {
     today, division, scoped: !!scope, divisions: scope ? divisions.filter((d: any) => d.id === scope) : divisions, projects: out,
     totals: { contract, baseline: sum('baseline'), current: sum('current'), spent: sum('spent'), committed: sum('committed'), forecast, earned: sum('earned'), billed: sum('billed'), margin_forecast: contract > 0 ? Math.round((contract - forecast) / contract * 1000) / 10 : null },
-    method: 'Per project: spent from tickets, timesheets, truck and supplier costs and purchase orders; committed is approved purchase orders not spent; forecast at completion is spent plus the larger of committed and the current budget share for the days left. Margin is contract value less forecast cost.',
+    method: 'Per project: spent from work orders, timesheets, vehicle and supplier costs and purchase orders; committed is approved purchase orders not spent; forecast at completion is spent plus the larger of committed and the current budget share for the days left. Margin is contract value less forecast cost.',
   };
 }
 

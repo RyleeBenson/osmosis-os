@@ -1,5 +1,5 @@
-// Copy a week of jobs (with their trucks and crew) to a later week. Preview first: anything the booking rules
-// block on the new dates is left off and listed, so dispatch sees it before saying yes.
+// Copy a week of jobs (with their vehicles and staff) to a later week. Preview first: anything the booking rules
+// block on the new dates is left off and listed, so the office sees it before saying yes.
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { toast, toastErr } from '../ui';
@@ -36,7 +36,7 @@ export function CopyWeek({ from, onClose, onDone }: { from: string; onClose: () 
         <select id="cw-to" className="select" value={weeks} onChange={e => setWeeks(Number(e.target.value))}>
           {Array.from({ length: 8 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n === 1 ? 'Next week' : `${n} weeks later`} ({label(addDays(from, 7 * n))} to {label(addDays(from, 7 * n + 6))})</option>)}
         </select></div>
-      <div className="tiny mute">New jobs start as requested and go to scheduled once a truck is booked. Trucks and crew are checked like any booking: a clash is left off and listed here. Project work repeats from its roster, so it is not copied.</div>
+      <div className="tiny mute">New jobs start as requested and go to scheduled once a vehicle is booked. Vehicles and staff are checked like any booking: a clash is left off and listed here. Project work repeats from its roster, so it is not copied.</div>
       {!rows ? <div className="small mute">Checking the new dates…</div> : rows.length === 0 ? <div className="empty">No jobs in this week to copy.</div> : (
         <div className="cw-list">
           {rows.map(r => (
@@ -45,7 +45,7 @@ export function CopyWeek({ from, onClose, onDone }: { from: string; onClose: () 
               <div><b className="mono">{r.number}</b> {r.title} <span className="mute">· {r.customer}</span>
                 {r.blocked.map((b, i) => <div key={i} className="warn">Left off: {b}</div>)}
                 {!r.blocked.length && r.warns.map((w, i) => <div key={i} className="tiny mute">{w}</div>)}</div>
-              <span className="small mute" style={{ whiteSpace: 'nowrap' }}>{label(r.from)} to {label(r.to)} · {r.trucks} truck{r.trucks === 1 ? '' : 's'}</span>
+              <span className="small mute" style={{ whiteSpace: 'nowrap' }}>{label(r.from)} to {label(r.to)} · {r.trucks} vehicle{r.trucks === 1 ? '' : 's'}</span>
             </label>
           ))}
         </div>

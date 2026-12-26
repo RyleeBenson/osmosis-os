@@ -3,7 +3,7 @@ import { EditedMark } from '../history';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, NameLink, toastErr } from '../ui';
-import { useMeta, can, addDays, dayLabel, typeLabel, hm, JOB_STATUS, isCrew, startType, ow } from '../ops';
+import { useMeta, can, addDays, dayLabel, typeLabel, hm, JOB_STATUS, isCrew, startType, vw, cap, oil, ow } from '../ops';
 import { KV, SampleTag } from '../entity';
 import { Comments } from './Team';
 import { JobOwnRecords } from './Custom';
@@ -39,9 +39,9 @@ export default function Jobs() {
       </div>
       <div className="filters">
         <div className="seg"><button className={range === 'week' ? 'on' : ''} onClick={() => setRange('week')}>Next 2 weeks</button><button className={range === 'past' ? 'on' : ''} onClick={() => setRange('past')}>Past 30 days</button><button className={range === 'all' ? 'on' : ''} onClick={() => setRange('all')}>All</button></div>
-        <select className="select sm" style={{ width: 'auto', maxWidth: 170 }} value={status} onChange={e => setStatus(e.target.value)}><option value="open">Open</option><option value="ticket">Ticket to check</option><option value="">All statuses</option>{Object.entries(JOB_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+        <select className="select sm" style={{ width: 'auto', maxWidth: 170 }} value={status} onChange={e => setStatus(e.target.value)}><option value="open">Open</option><option value="ticket">Work order to check</option><option value="">All statuses</option>{Object.entries(JOB_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
         <span className="sp" />
-        <input className="input sm find" type="search" aria-label="Search jobs" placeholder={ow('Search job, customer, LSD, unit…', 'Search job, customer, site, unit…')} value={q} onChange={e => setQ(e.target.value)} />
+        <input className="input sm find" type="search" aria-label="Search jobs" placeholder="Search job, customer, site, unit…" value={q} onChange={e => setQ(e.target.value)} />
       </div>
       <div className="sheet scroll-x">
         {!d ? <Skeleton rows={10} /> : rows.length === 0 ? <div className="empty">No jobs match.</div> : (
@@ -75,7 +75,7 @@ export function JobPage({ id }: { id: string }) {
   const [err, setErr] = useState('');
   const load = () => api(`/api/ops/jobs/${id}`).then(setD).catch(e => setErr(e.message));
   useEffect(() => { load(); }, [id]);
-  // A truck on its way: the arrival line keeps up without a reload.
+  // A vehicle on its way: the arrival line keeps up without a reload.
   const moving = !!d?.job?.arrival?.on_the_way;
   useEffect(() => { if (!moving) return; const iv = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60_000); return () => clearInterval(iv); }, [moving, id]);
   if (err) return <div className="empty"><h1>{err}</h1><Link to="/jobs">Back to jobs</Link></div>;
@@ -85,7 +85,7 @@ export function JobPage({ id }: { id: string }) {
   const flow = ['requested', 'scheduled', 'dispatched', 'on_site', 'complete', 'ticketed', 'invoiced'];
   const nextStatus = flow[flow.indexOf(j.status) + 1];
   async function setStatus(s: string) {
-    if (s === 'cancelled' && !confirm(`Cancel ${j.number}? Its units and crew are released.`)) return;
+    if (s === 'cancelled' && !confirm(`Cancel ${j.number}? Its units and staff are released.`)) return;
     try { await api(`/api/ops/jobs/${j.id}`, { method: 'PATCH', json: { status: s } }); toast(`${j.number} ${JOB_STATUS[s].label.toLowerCase()}.`); load(); } catch (e: any) { toastErr(e.message); }
   }
   const booked = (type: string) => new Set(d.bookings.filter((b: any) => b.type === type).map((b: any) => b.unit_id)).size; // a unit held two days is one unit
@@ -110,12 +110,12 @@ export function JobPage({ id }: { id: string }) {
       <div className="ent-grid">
         <div className="stack" style={{ gap: 14 }}>
           <div className="sheet">
-            <div className="sheet-h"><h2>Units and crew</h2><div className="row">{j.needs.map((n: any) => <span key={n.type} className={`need ${booked(n.type) >= n.qty ? 'ok' : ''}`}>{typeLabel(meta.types, n.type)} {booked(n.type)}/{n.qty}</span>)}</div></div>
-            {d.bookings.length === 0 ? <div className="empty small">Nothing booked yet. <Link to={`/board?d=${j.req_date}`}><b>Schedule it on the board</b></Link>, where Suggest picks the best free, qualified unit and crew.</div> : (
+            <div className="sheet-h"><h2>Units and staff</h2><div className="row">{j.needs.map((n: any) => <span key={n.type} className={`need ${booked(n.type) >= n.qty ? 'ok' : ''}`}>{typeLabel(meta.types, n.type)} {booked(n.type)}/{n.qty}</span>)}</div></div>
+            {d.bookings.length === 0 ? <div className="empty small">Nothing booked yet. <Link to={`/board?d=${j.req_date}`}><b>Schedule it on the board</b></Link>, where Suggest picks the best free, qualified unit and staff.</div> : (
               <table className="log"><tbody>{d.bookings.map((b: any) => (
                 <tr key={b.id}>
                   <td style={{ width: 120 }}><Link to={`/fleet/${b.unit_id}`}><b className="mono">{b.unit_no}</b></Link><div className="tiny mute">{typeLabel(meta.types, b.type)}</div></td>
-                  <td>{b.crew.length ? b.crew.map((c: any) => <div key={c.person_id}><Link to={`/people/${c.person_id}`}>{c.name}</Link> <span className="tiny mute">{c.role}{c.phone ? ` · ${c.phone}` : ''}</span></div>) : <span className="pill amber">No crew yet</span>}</td>
+                  <td>{b.crew.length ? b.crew.map((c: any) => <div key={c.person_id}><Link to={`/people/${c.person_id}`}>{c.name}</Link> <span className="tiny mute">{c.role}{c.phone ? ` · ${c.phone}` : ''}</span></div>) : <span className="pill amber">No staff yet</span>}</td>
                   <td className="small n">{b.start_at.slice(0, 10) !== j.req_date ? b.start_at.slice(5, 10) + ' ' : ''}{hm(b.start_at)}–{hm(b.end_at)}</td>
                 </tr>))}</tbody></table>
             )}
@@ -130,11 +130,11 @@ export function JobPage({ id }: { id: string }) {
           <div className="sheet">
             <div className="sheet-h"><h2>Site</h2>{j.lat != null && <Directions small lat={j.lat} lon={j.lon} />}</div>
             {j.lat != null && <Link className="place-pic" to={j.site_id ? placeTo('site', j.site_id) : placeTo('pt', `${j.lat},${j.lon}`, j.site_name || j.lsd)}><img src={`/api/sat?lat=${j.lat}&lon=${j.lon}&z=15`} alt={`Satellite view of ${j.site_name || 'the site'}, opens the site map`} style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover', display: 'block', background: 'var(--rule-2)' }} /></Link>}
-            <KV rows={[['Site', j.site_name], ['LSD', j.lsd ? (j.site_id ? <Link className="mono" to={placeTo('site', j.site_id)}>{j.lsd}</Link> : <span className="mono">{j.lsd}</span>) : null], ['Facility', j.facility_id ? <span className="mono">{j.facility_id}</span> : null], ['GPS', j.lat != null ? <span className="mono">{j.lat.toFixed(5)}, {j.lon.toFixed(5)}</span> : null], ['Access', j.access_notes || null]]} />
+            <KV rows={[['Site', j.site_name], [oil() ? 'LSD' : 'Address', j.lsd ? (j.site_id ? <Link className="mono" to={placeTo('site', j.site_id)}>{j.lsd}</Link> : <span className="mono">{j.lsd}</span>) : null], ['Facility', j.facility_id ? <span className="mono">{j.facility_id}</span> : null], ['GPS', j.lat != null ? <span className="mono">{j.lat.toFixed(5)}, {j.lon.toFixed(5)}</span> : null], ['Access', j.access_notes || null]]} />
           </div>
           <div className="sheet">
             <div className="sheet-h"><h2>Work order</h2></div>
-            <KV rows={[['Customer', <Link to={`/customers/${j.customer_id}`}>{j.customer}</Link>], ['Contact', j.contact_name ? <>{j.contact_name}{j.contact_phone && <div><a href={`tel:${j.contact_phone}`}>{j.contact_phone}</a></div>}</> : null], ['PO', j.po || null], ['Crew per unit', j.crew_size], ['Scope', j.scope ? <span className="small">{j.scope}</span> : null], ['Notes', j.notes || null]]} />
+            <KV rows={[['Customer', <Link to={`/customers/${j.customer_id}`}>{j.customer}</Link>], ['Contact', j.contact_name ? <>{j.contact_name}{j.contact_phone && <div><a href={`tel:${j.contact_phone}`}>{j.contact_phone}</a></div>}</> : null], ['PO', j.po || null], ['Staff per unit', j.crew_size], ['Scope', j.scope ? <span className="small">{j.scope}</span> : null], ['Notes', j.notes || null]]} />
           </div>
         </div>
       </div>
@@ -184,20 +184,20 @@ export function JobForm({ date, customerId, prefill, onClose, onSaved }: { date:
           <div className="field"><label>Site</label><select className="select" value={f.site_id} onChange={set('site_id')}><option value="">—</option>{detail.sites.map((s: any) => <option key={s.id} value={s.id}>{s.name} · {s.lsd}</option>)}</select></div>
           <div className="field"><label>Contact</label><select className="select" value={f.contact_id} onChange={set('contact_id')}><option value="">—</option>{detail.contacts.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
         </div>}
-        <div className="field"><label>What's the job?</label><input className="input" value={f.title} onChange={set('title')} placeholder={ow('e.g. Battery tank clean-out', 'e.g. Truck scale test at the main gate')} /></div>
-        <div className="field"><label>Scope</label><textarea className="input" style={{ minHeight: 70 }} value={f.scope} onChange={set('scope')} placeholder="What the crew needs to know" /></div>
+        <div className="field"><label>What's the job?</label><input className="input" value={f.title} onChange={set('title')} placeholder="Say it the way you would to a coworker" /></div>
+        <div className="field"><label>Scope</label><textarea className="input" style={{ minHeight: 70 }} value={f.scope} onChange={set('scope')} placeholder="What whoever does it needs to know" /></div>
         <div className="two day-row">
           <div className="field"><label>Day</label><input className="input" type="date" value={f.req_date} onChange={set('req_date')} /></div>
           <div className="two"><div className="field"><label>Start</label><input className="input" type="time" value={f.req_start} onChange={set('req_start')} /></div><div className="field"><label>Hours</label><input className="input" type="number" min={0.5} step={0.5} value={f.hours} onChange={set('hours')} /></div></div>
         </div>
-        <div className="field"><label>Units needed</label>
+        <div className="field"><label>{`${cap(vw().vehicles)} needed`}</label>
           <UnitsNeeded needs={f.needs} onChange={needs => setF({ ...f, needs })} />
         </div>
         <div className="two">
-          <div className="field"><label>Crew per truck</label><input className="input" type="number" min={1} max={6} value={f.crew_size} onChange={set('crew_size')} /></div>
+          <div className="field"><label>People per vehicle</label><input className="input" type="number" min={1} max={6} value={f.crew_size} onChange={set('crew_size')} /></div>
           <div className="field"><label>Priority</label><select className="select" value={f.priority} onChange={set('priority')}><option value="normal">Normal</option><option value="urgent">Urgent</option></select></div>
         </div>
-        <div className="field"><label>{ow('PO / AFE', 'PO')}</label><input className="input" value={f.po} onChange={set('po')} /></div>
+        <div className="field"><label>PO</label><input className="input" value={f.po} onChange={set('po')} /></div>
       </div>
       <div className="panel-f"><span className="sp" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={busy}>{busy ? <><span className="spinner light" style={{ marginRight: 6 }} />Saving</> : 'Create job'}</button></div>
     </div></div>

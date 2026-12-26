@@ -3,12 +3,12 @@
 // access is still decided by roles and "Areas you use", and a screen off the menu still opens from a link.
 import { MENU_FIXED, SCREENS, menuHides, shortMenu, type MenuPrefs } from '../../worker/src/ops/screens';
 export { MENU_FIXED, menuHides, shortMenu, type MenuPrefs };
-import { say, vw } from './ops';
+import { onTheRoad, say, vw } from './ops';
 /** The side menu's groups, for the owner's order inside each one. */
 export const MENU_GROUPS: [string, [string, string][]][] = [
   ['Every day', [['/home', 'Home'], ['/board', 'Board'], ['/jobs', 'Jobs'], ['/fleet', 'Fleet'], ['/people', 'People'], ['/customers', 'Customers'], ['/calendar', 'Calendar'], ['/team', 'Team'], ['/files', 'Files'], ['/alerts', 'Alerts'], ['/pages', 'Pages'], ['/sitemap', 'Site map']]],
-  ['Field and yard', [['/capture', 'Capture'], ['/records', 'Records'], ['/safety', 'Safety'], ['/roads', 'Roads and LSDs'], ['/scan', 'Scan parts'], ['/stock', 'Equipment and stock'], ['/calculators', 'Calculators'], ['/agents', 'Team agents'], ['/rentals', 'Rentals']]],
-  ['Office', [['/tickets', 'Field tickets'], ['/sheets', 'Crew sheets'], ['/timesheets', 'Timesheets'], ['/renewals', 'Renewals'], ['/live', 'Live location'], ['/calls', 'Calls and voicemail'], ['/inbox', 'Inbox'], ['/invoices', 'Invoices'], ['/finance', 'Finance'], ['/spend', 'Spend'], ['/scheduled', 'Scheduled reports']]],
+  ['On the job', [['/capture', 'Capture'], ['/records', 'Records'], ['/safety', 'Safety'], ['/roads', 'Roads and addresses'], ['/scan', 'Scan parts'], ['/stock', 'Equipment and stock'], ['/calculators', 'Calculators'], ['/agents', 'Team agents'], ['/rentals', 'Rentals']]],
+  ['Office', [['/tickets', 'Work orders'], ['/sheets', 'Day sheets'], ['/timesheets', 'Timesheets'], ['/renewals', 'Renewals'], ['/live', 'Live location'], ['/calls', 'Calls and voicemail'], ['/inbox', 'Inbox'], ['/invoices', 'Invoices'], ['/finance', 'Finance'], ['/spend', 'Spend'], ['/scheduled', 'Scheduled reports']]],
   ['Sales', [['/tasks', 'Follow-ups'], ['/quotes', 'Quotes'], ['/ads', 'Ad drafts'], ['/sales/pipeline', 'Pipeline'], ['/sales', 'Market']]],
   ['Bottom of the menu', [['/dash', 'Dashboard'], ['/connections', 'Connections']]],
 ];
@@ -20,6 +20,12 @@ export function arrange<T>(m: MenuPrefs, items: T[], to: (x: T) => string): T[] 
   const uses = !!m?.order?.length;
   return items.filter(x => !menuHides(m, to(x))).map((x, i) => [x, i] as [T, number]).sort((a, b) => uses ? (menuRank(m, to(a[0])) - menuRank(m, to(b[0])) || a[1] - b[1]) : a[1] - b[1]).map(x => x[0]);
 }
+
+/** Whether vehicles are part of this company's day. */
+export const rides = (settings: any) => !settings?.hub || onTheRoad() && !menuHides(settings.menu, '/fleet');
+/** Live location is for work people drive to, or for an owner who put its screen on the menu. */
+export const placesPeople = (settings: any) => rides(settings) || !menuHides(settings?.menu, '/live');
+export const rulesName = (settings: any) => 'Scheduling rules';
 
 /** The Add page's sections for this person: what their role may open, and for an owner also what a switched-off area holds. */
 export function addable(meta: { permissions: string[]; settings: any }, admin: boolean) {

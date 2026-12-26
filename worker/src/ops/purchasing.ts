@@ -5,8 +5,8 @@
 //   Lines     a rental is charged per day from on-rent to returned (or to today while it is still out); everything else
 //             is charged on what was received or used. Planned cost is the PO total.
 //   Recovery  a billable line is billed at its bill rate, or at cost plus markup. Billable rentals go onto the project's
-//             day-shift master ticket while on rent; other billable lines on the day they were received.
-//   Flags     rentals past their off-rent date and not returned; billable costs that are on no approved master ticket.
+//             day-shift master work order while on rent; other billable lines on the day they were received.
+//   Flags     rentals past their off-rent date and not returned; billable costs that are on no approved master work order.
 // Money: committed (approved or issued, not yet spent) and actual cost feed project controls (projects.ts money()).
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
@@ -63,7 +63,7 @@ export function poLineMath(l: any, today: string) {
 }
 
 /** Purchasing money for one project, by budget category: committed (approved or issued and not yet spent) and actual.
- *  Plus the billable amount that is on no approved master ticket yet. */
+ *  Plus the billable amount that is on no approved master work order yet. */
 export async function poMoney(db: D1Database, projectId: string, today: string) {
   const rows = (await db.prepare(`SELECT l.*, po.status po_status, po.number po_number FROM po_lines l JOIN purchase_orders po ON po.id=l.po_id WHERE po.project_id=? AND po.status IN ('approved','issued','closed')`).bind(projectId).all<any>()).results;
   const billed = await billedDays(db, projectId);
@@ -73,17 +73,17 @@ export async function poMoney(db: D1Database, projectId: string, today: string) 
     actual[cat] += m.actual;
     if (l.po_status !== 'closed') committed[cat] += Math.max(0, m.planned - m.actual);
     for (const f of m.flags) flags.push({ po: l.po_number, text: `${l.label}: ${f}` });
-    if (l.billable) { recoverable += m.billable_amount; const u = unbilledOf(l, m, billed.get(l.id) ?? 0, today); unbilled += u.amount; if (u.amount > 0.5) flags.push({ po: l.po_number, text: `${l.label}: ${cad(u.amount)} billable not on an approved master ticket` }); }
+    if (l.billable) { recoverable += m.billable_amount; const u = unbilledOf(l, m, billed.get(l.id) ?? 0, today); unbilled += u.amount; if (u.amount > 0.5) flags.push({ po: l.po_number, text: `${l.label}: ${cad(u.amount)} billable not on an approved master work order` }); }
   }
   return { committed: { rentals: r2(committed.rentals), other: r2(committed.other) }, actual: { rentals: r2(actual.rentals), other: r2(actual.other) }, recoverable: r2(recoverable), unbilled: r2(unbilled), flags };
 }
-/** How many units of each PO line are on approved master tickets of the project. */
+/** How many units of each PO line are on approved master work orders of the project. */
 async function billedDays(db: D1Database, projectId: string) {
   const r = (await db.prepare(`SELECT ml.ref_id, SUM(ml.qty) q FROM master_ticket_lines ml JOIN master_tickets m ON m.id=ml.master_id WHERE m.project_id=? AND m.status='approved' AND ml.source LIKE '%"po"%' GROUP BY ml.ref_id`).bind(projectId).all<any>()).results;
   return new Map(r.map((x: any) => [x.ref_id as string, Number(x.q) || 0]));
 }
 function unbilledOf(l: any, m: ReturnType<typeof poLineMath>, billedQty: number, today: string) {
-  // Units used up to yesterday (today's master ticket is still being worked on) less what approved tickets carry.
+  // Units used up to yesterday (today's master work order is still being worked on) less what approved work orders carry.
   let usedToDate = m.used;
   if (m.rental && !l.returned_date && l.start_date <= today) usedToDate = Math.max(0, m.used - l.qty);
   if (!m.rental && l.received_date === today) usedToDate = Math.max(0, m.used - (l.received_qty || 0));
@@ -91,8 +91,8 @@ function unbilledOf(l: any, m: ReturnType<typeof poLineMath>, billedQty: number,
   return { qty, amount: r2(qty * (m.bill_rate ?? 0)) };
 }
 
-/** Billable purchase lines for one project's master ticket: rentals on rent that day (day shift), other lines received
- *  that day. Returned in master.ts Line shape (without id), so the master ticket carries them like any other line. */
+/** Billable purchase lines for one project's master work order: rentals on rent that day (day shift), other lines received
+ *  that day. Returned in master.ts Line shape (without id), so the master work order carries them like any other line. */
 export async function poMasterLines(db: D1Database, projectId: string, day: string, shift: 'day' | 'night') {
   const rows = (await db.prepare(`SELECT l.*, po.number po_number, po.id po_id2, po.status po_status, s.name supplier FROM po_lines l JOIN purchase_orders po ON po.id=l.po_id LEFT JOIN suppliers s ON s.id=po.supplier_id
     WHERE po.project_id=? AND po.status IN ('approved','issued','closed') AND l.billable=1`).bind(projectId).all<any>()).results;
@@ -204,7 +204,7 @@ purchasing.get('/flags', async c => {
     }
   }
   const drafts = (await t.db.prepare(`SELECT po.number, po.total, po.needed_by, p.number project FROM purchase_orders po LEFT JOIN projects p ON p.id=po.project_id WHERE po.status='draft' ${scope ? 'AND po.division_id=?' : ''} ORDER BY po.needed_by`).bind(...(scope ? [scope] : [])).all<any>()).results;
-  return c.json({ today, not_returned, unbilled, unbilled_total: r2(unbilled.reduce((n, x) => n + x.amount, 0)), drafts, method: 'Rentals are charged per day until returned. Billable means used up to yesterday and not on an approved master ticket.' });
+  return c.json({ today, not_returned, unbilled, unbilled_total: r2(unbilled.reduce((n, x) => n + x.amount, 0)), drafts, method: 'Rentals are charged per day until returned. Billable means used up to yesterday and not on an approved master work order.' });
 });
 
 purchasing.get('/:id', async c => {

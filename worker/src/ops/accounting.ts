@@ -30,9 +30,9 @@ const ACCT = /^[A-Za-z0-9._-]{1,24}$/;
 const c2 = (n: number) => Math.round(n * 100) / 100;
 const nowIso = () => new Date().toISOString();
 
-/** Ticket line kinds and master ticket sections, each mapped to a revenue account. */
+/** Work order line kinds and master work order sections, each mapped to a revenue account. */
 export const REVENUE_KEYS = ['equipment', 'labour', 'standby', 'mileage', 'material', 'fee', 'rentals', 'other', 'deposit'] as const;
-export const REVENUE_LABEL: Record<string, string> = { equipment: 'Equipment and trucks', labour: 'Labour (people billed by the hour)', standby: 'Standby', mileage: 'Mileage and travel', material: 'Materials', fee: 'Fees', rentals: 'Rentals billed on', deposit: 'Customer deposits (a liability account, not revenue)', other: 'Anything else' };
+export const REVENUE_LABEL: Record<string, string> = { equipment: 'Equipment and vehicles', labour: 'Labour (people billed by the hour)', standby: 'Standby', mileage: 'Mileage and travel', material: 'Materials', fee: 'Fees', rentals: 'Rentals billed on', deposit: 'Customer deposits (a liability account, not revenue)', other: 'Anything else' };
 export interface IntacctSettings {
   dateFormat: 'MM/DD/YYYY' | 'YYYY-MM-DD' | 'DD/MM/YYYY';
   repeatHeader: boolean;        // AR: invoice fields on every line (some templates) or only on the first line of each invoice
@@ -68,7 +68,7 @@ async function arData(t: Tenant, from: string, to: string, mode: Mode | boolean)
   const push = (id: string, l: any) => lines.set(id, [...(lines.get(id) ?? []), l]);
   for (let i = 0; i < ids.length; i += 200) {
     const part = ids.slice(i, i + 200); const q = part.map(() => '?').join(',');
-    // Field tickets billed on their own (not rolled up on a master ticket), with the project their job is on, if any.
+    // Work orders billed on their own (not rolled up on a master work order), with the project their job is on, if any.
     const tl = (await t.db.prepare(`SELECT ft.invoice_id, ft.number ticket, l.kind, l.label, l.amount, p.number project, p.division_id FROM field_tickets ft JOIN ticket_lines l ON l.ticket_id=ft.id LEFT JOIN jobs j ON j.id=ft.job_id LEFT JOIN projects p ON p.id=j.project_id
       WHERE ft.invoice_id IN (${q}) AND NOT EXISTS (SELECT 1 FROM master_tickets mx WHERE mx.invoice_id=ft.invoice_id) AND l.amount<>0 ORDER BY ft.work_date, ft.number, l.sort`).bind(...part).all<any>()).results;
     for (const l of tl) push(l.invoice_id, { key: REVENUE_KEYS.includes(l.kind) ? l.kind : 'other', label: `${l.ticket} ${l.label}`, amount: Number(l.amount) || 0, project: l.project ?? '', division: l.division_id ?? '' });
@@ -107,7 +107,7 @@ async function arData(t: Tenant, from: string, to: string, mode: Mode | boolean)
     }
     row.problems = [...new Set(row.problems)];
     const own = row.problems.filter(x => /^No lines|^Lines add up/.test(x));
-    if (own.length) exceptions.push({ what: `${i.number}: ${own.join('; ')}`, fix: 'Fix the invoice or its tickets, or void it.', link: `/invoices/${i.id}` });
+    if (own.length) exceptions.push({ what: `${i.number}: ${own.join('; ')}`, fix: 'Fix the invoice or its work orders, or void it.', link: `/invoices/${i.id}` });
   }
   for (const key of new Set(ready.flatMap(r => (lines.get(r.id) ?? []).map(l => l.key)))) if (!ACCT.test(s.revenue[key] ?? '')) exc(`rev-${key}`, { what: `No revenue account for ${REVENUE_LABEL[key].toLowerCase()}`, fix: 'Set it under Accounts on this page.' });
   if (ready.some(r => inv.find(i => i.id === r.id)?.gst) && !ACCT.test(s.gst)) exc('gst', { what: 'No GST account', fix: 'Set the GST collected account under Accounts on this page.' });
@@ -152,14 +152,14 @@ async function glData(t: Tenant, from: string, to: string, mode: Mode | boolean)
     const est = p.estimate_id ? await t.db.prepare('SELECT burden_pct FROM estimates WHERE id=?').bind(p.estimate_id).first<any>() : null;
     burdens.set(p.id, Number(est?.burden_pct ?? (t.settings as any).labourBurden ?? 0) || 0);
   }
-  // Overtime premium per paid hour, per person per week (Alberta: the greater of daily and weekly overtime), the same
+  // Overtime premium per paid hour, per person per week (the greater of daily and weekly overtime, by the company's own rule), the same
   // way Finance prices labour, so the journal and the project's spent-to-date agree.
   const prem = new Map<string, number>();
   { const byPW = new Map<string, any[]>();
     for (const sh of sheets) { const w = Math.floor(daysBetween(per0, sh.work_date) / 7); const k = `${sh.person_id}|${w}`; byPW.set(k, [...(byPW.get(k) ?? []), sh]); }
     for (const [k, list] of byPW) { const [pid, w] = k.split('|'); const r = rates.get(pid); if (r?.pay_type !== 'hourly' || !r.rate) continue;
       const c = payCalc(pay, list, addDays(per0, Number(w) * 7)).get(pid); const tot = list.reduce((n, x) => n + (Number(x.hours) || 0), 0);
-      if (c && tot > 0) prem.set(k, ((c.ot + c.holiday) * r.rate * (pay.otRate - 1)) / tot); } }
+      if (c && tot > 0) prem.set(k, ((c.ot + c.holiday) * r.rate * (pay.otRate - 1) + c.double * r.rate) / tot); } }
   const exceptions: Exc[] = []; const once = new Set<string>(); const exc = (k: string, e: Exc) => { if (!once.has(k)) { once.add(k); exceptions.push(e); } };
   for (const [k, label] of [['labourCost', 'labour cost'], ['wagesAccrual', 'accrued wages']] as const) if (!ACCT.test(s[k])) exc(k, { what: `No ${label} account`, fix: 'Set it under Accounts on this page.' });
   if (!/^[A-Za-z0-9]{1,4}$/.test(s.journal)) exc('journal', { what: 'No journal symbol', fix: 'Set the GL journal symbol (up to 4 letters, as in Intacct) under Accounts.' });

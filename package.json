@@ -19,6 +19,7 @@
     "@modelcontextprotocol/server": "2.6.0",
     "@pushforge/builder": "^2.0.5",
     "hono": "^4.13.23",
+    "libphonenumber-js": "^1.13.19",
     "pg": "^8.23.1",
     "ws": "^8.23.1"
   },

@@ -1,6 +1,6 @@
 // Film mode: a display-only switch for recording the public demo. Open any page with ?film=1 (for example
 // /try?film=1) and, for the rest of that browser tab's session, the demo hides the areas an ad can't show yet
-// (company email, connections, calls, live location, sales, market, roads and LSDs, and the site map). ?film=0 turns it off.
+// (company email, connections, calls, live location, sales, market, roads and addresses, and the site map). ?film=0 turns it off.
 // It only works in a presentation (demo) company, changes no data and has no effect on a real company.
 import type { Meta } from './ops';
 

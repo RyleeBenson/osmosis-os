@@ -1,5 +1,5 @@
 // One way to show a location anywhere in Ops (Location map standard, R2 deploy 3): the place opens the site map at that
-// spot with its panel, and directions open Apple Maps or Google Maps starting at the nearest yard (desktop-app ask).
+// spot with its panel, and directions open Apple Maps or Google Maps starting at the nearest location (desktop-app ask).
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from './api';
 import { Link } from './ui';
@@ -10,7 +10,7 @@ let yards: Promise<Yard[]> | null = null;
 const loadYards = () => (yards ??= api('/api/ops/roads/yards').then(r => r.yards as Yard[]).catch(() => { yards = null; return []; }));
 const near = (list: Yard[], p: Pt) => list.slice().sort((a, b) => Math.hypot(a.lat - p.lat, (a.lon - p.lon) * 0.6) - Math.hypot(b.lat - p.lat, (b.lon - p.lon) * 0.6))[0] ?? null;
 
-/** The nearest yard with a location, or null while loading or when no yard has one. */
+/** The nearest location with a location, or null while loading or when no location has one. */
 export function useNearestYard(p: Partial<Pt> | null | undefined) {
   const [y, setY] = useState<Yard | null>(null);
   useEffect(() => { if (p?.lat == null || p?.lon == null) return; let on = true; loadYards().then(l => on && setY(near(l, p as Pt))); return () => { on = false; }; }, [p?.lat, p?.lon]);
@@ -29,7 +29,7 @@ export function PlaceLink({ kind, id, label, className, children }: { kind: Plac
   return <Link className={className} to={placeTo(kind, id, label)}>{children}</Link>;
 }
 
-/** Apple Maps and Google Maps buttons, from the nearest yard. */
+/** Apple Maps and Google Maps buttons, from the nearest location. */
 export function Directions({ lat, lon, small, from }: Pt & { small?: boolean; from?: Pt | null }) {
   const y = useNearestYard(from ? null : { lat, lon });
   const o = from ?? y; const cls = small ? 'btn ghost sm' : 'btn sm';

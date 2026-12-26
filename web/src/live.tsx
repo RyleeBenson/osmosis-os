@@ -31,10 +31,10 @@ export function LiveBeacon() {
       lastSent.current = Date.now();
       api('/api/ops/live/point', { method: 'POST', json: { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, speed: p.coords.speed, heading: p.coords.heading } })
         .then(r => { if (r.stop) { stopped = true; setOn(false); if (r.reason) toast(r.reason); liveChanged(); } else dispatchEvent(new CustomEvent('live-sent')); })
-        .catch(() => { /* offline on a lease road: the next fix tries again */ });
+        .catch(() => { /* offline on the road: the next fix tries again */ });
     };
     const id = navigator.geolocation.watchPosition(send, () => {}, { enableHighAccuracy: true, maximumAge: 30_000, timeout: 30_000 });
-    // watchPosition only fires on movement; a truck parked on site still checks in once a minute.
+    // watchPosition only fires on movement; a vehicle parked on site still checks in once a minute.
     const iv = setInterval(() => navigator.geolocation.getCurrentPosition(send, () => {}, { maximumAge: 30_000, timeout: 20_000 }), every.current * 1000);
     return () => { stopped = true; navigator.geolocation.clearWatch(id); clearInterval(iv); };
   }, [on]);
@@ -75,13 +75,13 @@ export function LiveShare({ shift }: { shift: string }) {
     <div style={box} className="live-share">
       {d.on ? (
         <div className="row wrap" style={{ gap: 10, justifyContent: 'space-between' }}>
-          <div className="small"><span className="live-dot" aria-hidden="true" /> <b>Sharing your location</b> with the owner and dispatch until End day.{d.last ? ` Last sent ${d.last.local}.` : ' Waiting for the first fix.'}
+          <div className="small"><span className="live-dot" aria-hidden="true" /> <b>Sharing your location</b> with the owner and schedulers until End day.{d.last ? ` Last sent ${d.last.local}.` : ' Waiting for the first fix.'}
             <div className="tiny mute">Only while {PRODUCT} is open on your screen.</div></div>
           <button className="btn ghost sm" disabled={busy} onClick={() => set(false)}>Turn off</button>
         </div>
       ) : (
         <div className="row wrap" style={{ gap: 10, justifyContent: 'space-between' }}>
-          <div className="small">Live location is <b>off</b>.<div className="tiny mute">Turn it on so dispatch can see where you are during this shift.</div></div>
+          <div className="small">Live location is <b>off</b>.<div className="tiny mute">Turn it on so the office can see where you are during this shift.</div></div>
           <button className="btn sm" disabled={busy} onClick={() => setAsk(true)}>Share my location</button>
         </div>
       )}

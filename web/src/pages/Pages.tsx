@@ -61,7 +61,7 @@ export default function Pages() {
   if (!meta || !d) return <Skeleton rows={6} />;
   const look = !!meta.viewing;
   return <>
-    <div className="head"><div><div className="eyebrow">{meta.company.name}</div><h1 style={{ marginTop: 6 }}>Pages</h1><p>Pages for customers, haulers and suppliers. They need no sign-in, and what they send lands in your own lists here.</p></div>
+    <div className="head"><div><div className="eyebrow">{meta.company.name}</div><h1 style={{ marginTop: 6 }}>Pages</h1><p>{'Pages for customers and suppliers.'} They need no sign-in, and what they send lands in your own lists here.</p></div>
       {!look && !making && d.pages.length > 0 && <button className="btn" onClick={() => setMaking(true)}>New page</button>}</div>
     {!look && (making || !d.pages.length) && <div className="sheet"><div className="sheet-h"><h2>New page</h2>{making && <button className="x" aria-label="Close" onClick={() => setMaking(false)}>×</button>}</div><div className="sheet-b"><Drafter onSaved={id => go(`/pages/${id}`)} /></div></div>}
     {d.pages.length > 0 && <div className="sheet"><div className="yo-list">{d.pages.map((p: any) => <Link key={p.id} to={`/pages/${p.id}`} className="yo-row">

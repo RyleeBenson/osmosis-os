@@ -1,4 +1,4 @@
-// Dashboards a person builds (docs/TIERS-PLAN.md). Inside a company: the company's own trucks and people, plus market
+// Dashboards a person builds (docs/history/TIERS-PLAN.md). Inside a company: the company's own vehicles and people, plus market
 // widgets (activity, operators, headlines, write-ups, share prices) the plan and role allow; outside a company, market only. Each widget reads an API that already
 // checks plan, mode and role on the server; the builder only offers widgets the server says you can add.
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,8 +19,8 @@ export function useEscape(onClose: () => void) {
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [onClose]);
 }
 
-// Plain labels (Rylee's review, finding 1b: "what does yard and only this state even mean?").
-const SETTING_LABEL: Record<string, string> = { days: 'How far back', area: 'Only this area (town, field or LSD)', q: 'Only headlines about', symbols: 'Share prices to show (ticker symbols, comma separated)', yard: 'Which yard', status: 'Show only' };
+// Plain labels (Rylee's review, finding 1b: "what does location and only this state even mean?").
+const SETTING_LABEL: Record<string, string> = { days: 'How far back', area: 'Only this area (town, field or address)', q: 'Only headlines about', symbols: 'Share prices to show (ticker symbols, comma separated)', yard: 'Which location', status: 'Show only' };
 const STATUS_CHOICES: Record<string, [string, string][]> = {
   fleet: [['', 'Everything'], ['on a job', 'On a job'], ['booked later', 'Booked later today'], ['free', 'Free'], ['in the shop', 'In the shop']],
   people: [['', 'Everyone'], ['on shift', 'On shift now'], ['booked today', 'Booked today'], ['check-in overdue', 'Check-in overdue'], ['not booked', 'Not booked'], ['off', 'Off today']],
@@ -61,7 +61,7 @@ export default function Dashboards({ inExplore = false }: { inExplore?: boolean 
   return (
     <div className={`dash ${edit ? 'editing' : ''}`}>
       <div className="head">
-        <div><h1>Dashboard</h1><p>{d.mode === 'team' ? 'Your trucks, people and work, plus market activity if you use it. Pick what you see; everyone still sees only what their role allows.' : 'Facilities, activity, headlines and write-ups in one place.'}</p></div>
+        <div><h1>Dashboard</h1><p>{d.mode === 'team' ? 'Your vehicles, people and work, plus market activity if you use it. Pick what you see; everyone still sees only what their role allows.' : 'Facilities, activity, headlines and write-ups in one place.'}</p></div>
         <div className="row wrap">
           {all.length > 1 && <select className="input" aria-label="Pick a dashboard" value={cur} onChange={e => setCur(e.target.value)}>{all.map(x => <option key={x.id} value={x.id}>{x.name}{x.readOnly ? ' (published to you)' : ''}</option>)}</select>}
           {!edit && d.canBuild && d.mode === 'team' && <><AddViewButton onSaved={addView} /><BuildToolButton /></>}
@@ -72,7 +72,7 @@ export default function Dashboards({ inExplore = false }: { inExplore?: boolean 
       </div>
       {!edit && <DashHistory cur={cur} bump={JSON.stringify(d.dashboards.map(x => [x.id, x.name, x.widgets.length]))} onRestored={id => { load(); if (id) setCur(id); }} />}
       {shown && d.canShare && !shown.readOnly && (
-        <div className="row small mute dash-share">Published to: <select className="input sm" aria-label="Publish to a role" value={shown.shared_role ?? ''} onChange={e => share(shown, e.target.value || null)}><option value="">Only me</option><option value="dispatcher">Dispatchers</option><option value="office">Office</option><option value="sales">Sales</option><option value="field">Field crews</option></select></div>
+        <div className="row small mute dash-share">Published to: <select className="input sm" aria-label="Publish to a role" value={shown.shared_role ?? ''} onChange={e => share(shown, e.target.value || null)}><option value="">Only me</option><option value="dispatcher">Schedulers</option><option value="office">Office</option><option value="sales">Sales</option><option value="field">Staff</option></select></div>
       )}
       {!shown && !edit && d.suggested.length > 0 && <p className="small mute">{d.canBuild ? 'A suggested layout. Edit it to add, remove or move widgets, then save it.' : 'A suggested layout. In the demo nothing is saved.'}</p>}
       {!preview ? <div className="sheet"><div className="empty">No dashboard has been published to your role yet. An owner can publish one.</div></div> : (
@@ -90,8 +90,8 @@ export default function Dashboards({ inExplore = false }: { inExplore?: boolean 
 const KIND_LINE: Record<string, string> = {
   market_totals: 'Facilities, licences, spuds and rigs in numbers', operators: 'Which operators are busiest, by area', activity: 'New wells in the last 7 days',
   news: 'Oil and gas headlines', writeups: 'Short AI write-ups of an area or operator, with sources', stocks: 'Share prices you pick',
-  fleet_map: 'Where every truck is on the map', fleet: 'Every truck, what it is doing and its job', people: 'Everyone, on shift or off, and where they are booked',
-  journeys: 'Crews on a journey and their next check-in', board: "Today's jobs in start order", approvals: 'Field tickets waiting on the customer',
+  fleet_map: 'Where every vehicle is on the map', fleet: 'Every vehicle, what it is doing and its job', people: 'Everyone, on shift or off, and where they are booked',
+  journeys: 'Teams on a trip and their next check-in', board: "Today's jobs in start order", approvals: 'Work orders waiting on the customer',
   safety: 'Hazard assessments and open safety reports', revenue: 'Revenue, money owed and past due', own_view: 'A view your company made',
 };
 const SIZES: [Widget['size'], string][] = [['s', 'Third'], ['m', 'Half'], ['l', 'Full']];
@@ -101,21 +101,21 @@ const sameDash = (a: Dash, b: Dash) => JSON.stringify([a.name, a.widgets]) === J
 function settingWords(type: string, k: string, v: string | undefined) {
   if (k === 'status') return (STATUS_CHOICES[type] ?? []).find(([x]) => x === (v ?? ''))?.[1] ?? v ?? '';
   if (k === 'days') return DAYS_CHOICES.find(([x]) => x === (v ?? ''))?.[1] ?? `Last ${v} days`;
-  if (k === 'yard') return v || 'All yards';
+  if (k === 'yard') return v || 'All locations';
   if (k === 'area') return v || 'Anywhere';
   if (k === 'q') return v || 'anything';
   if (k === 'symbols') return v || 'the usual list';
   return v ?? '';
 }
-const CHIP_LEAD: Record<string, (type: string) => string> = { yard: t => t === 'people' ? 'People at' : 'Trucks at', status: () => 'Showing', area: () => 'Area', days: () => '', q: () => 'Headlines about', symbols: () => 'Prices for' };
+const CHIP_LEAD: Record<string, (type: string) => string> = { yard: t => t === 'people' ? 'People at' : 'Vehicles at', status: () => 'Showing', area: () => 'Area', days: () => '', q: () => 'Headlines about', symbols: () => 'Prices for' };
 
 function Chip({ w, k, onChange }: { w: Widget; k: string; onChange: (v: string) => void }) {
   const { meta } = useMeta();
   const v = w.settings[k] ?? '';
   const lead = CHIP_LEAD[k]?.(w.type) ?? (SETTING_LABEL[k] ?? k);
-  const opts: [string, string][] | null = k === 'yard' ? [['', 'All yards'], ...(meta?.yards ?? []).map(y => [y.name, y.name] as [string, string])]
+  const opts: [string, string][] | null = k === 'yard' ? [['', 'All locations'], ...(meta?.yards ?? []).map(y => [y.name, y.name] as [string, string])]
     : k === 'status' ? STATUS_CHOICES[w.type] ?? null : k === 'days' ? DAYS_CHOICES : null;
-  if (k === 'yard' && (meta?.yards?.length ?? 0) < 2) return null;   // one yard: nothing to choose
+  if (k === 'yard' && (meta?.yards?.length ?? 0) < 2) return null;   // one location: nothing to choose
   const label = `${lead} ${settingWords(w.type, k, v)}`.trim();
   return (
     <label className={`dchip ${v ? 'set' : ''}`} title={SETTING_LABEL[k]}>
@@ -273,12 +273,12 @@ function Builder({ dash, catalog: given, suggested, onCancel, onSave, onRemove, 
 }
 
 // ---------- widgets ----------
-// Every person, truck, job and customer a widget names opens its page (Rylee's review, finding 1a).
+// Every person, vehicle, job and customer a widget names opens its page (Rylee's review, finding 1a).
 const JobLink = ({ j }: { j: { id?: string; number?: string } }) => j?.number ? (j.id ? <Link to={`/jobs/${j.id}`}>{j.number}</Link> : <>{j.number}</>) : null;
 const CustLink = ({ id, name }: { id?: string; name?: string }) => name ? (id ? <Link to={`/customers/${id}`}>{name}</Link> : <>{name}</>) : null;
 const Crew = ({ list }: { list: { id?: string; name: string }[] }) => list.length ? <>{list.map((c, i) => <span key={c.id ?? i}>{i ? ', ' : ''}{c.id ? <Link to={`/people/${c.id}`}>{c.name}</Link> : c.name}</span>)}</> : <span className="faint">None</span>;
 function WidgetCard({ w, hl }: { w: Widget; hl?: boolean }) {
-  // The header says what the widget is filtered to, in words ("Drayton Valley yard · On a job").
+  // The header says what the widget is filtered to, in words ("Main shop · On a job").
   const filt = Object.entries(w.settings).filter(([k, v]) => v && k !== 'view').map(([k, v]) => settingWords(w.type, k, v)).join(' · ');
   return (
     <section className={`sheet dash-w ${w.size} ${hl ? 'hl' : ''}`} aria-label={w.title} data-wid={w.id}>
@@ -386,14 +386,14 @@ function FleetMap({ yard }: { yard?: string }) {
     return () => map.remove();
   }, [trucks]);
   if (err) return <Msg>{err}</Msg>; if (!data) return <Msg>Loading</Msg>;
-  if (!trucks.length) return <Msg>No truck positions yet. Connect GPS, or positions come in as crews clock in.</Msg>;
+  if (!trucks.length) return <Msg>No vehicle positions yet. Connect GPS, or positions come in as teams clock in.</Msg>;
   return <div><div ref={el} className="dash-map" role="img" aria-label={`Map of ${trucks.length} trucks`} /><div className="row wrap tiny mute" style={{ padding: '8px 12px' }}>{Object.entries(data.counts.trucks).map(([k, v]) => <span key={k}><span className={`truck-dot inline ${k.replace(/\W+/g, '-')}`} /> {k} {v as number}</span>)}</div></div>;
 }
 function FleetW({ yard, status }: { yard?: string; status?: string }) {
   const { data, err } = useTeam(); if (err) return <Msg>{err}</Msg>; if (!data) return <Msg>Loading</Msg>;
   const rows = data.trucks.filter((t: any) => match(t.yard, yard) && match(t.state, status));
-  if (!rows.length) return <Msg>No trucks match.</Msg>;
-  return <div className="scroll-x"><table className="log"><thead><tr><th>Truck</th><th>Now</th><th>Job</th><th>Crew</th></tr></thead><tbody>{rows.map((t: any) => <tr key={t.id}><td><Link to={`/fleet/${t.id}`}><b>{t.unit_no}</b></Link><div className="tiny mute">{t.type} · {t.yard ?? ''}</div></td><td><span className={`pill ${STATE_PILL[t.state] ?? ''}`}>{t.state}</span></td><td className="small">{t.job ? <><JobLink j={t.job} /> <CustLink id={t.job.customer_id} name={t.job.customer} /><div className="tiny mute">{t.job.lsd ?? ''} {t.job.start?.slice(11, 16)}–{t.job.end?.slice(11, 16)}</div></> : <span className="faint">None</span>}</td><td className="small"><Crew list={t.crew} /></td></tr>)}</tbody></table></div>;
+  if (!rows.length) return <Msg>No vehicles match.</Msg>;
+  return <div className="scroll-x"><table className="log"><thead><tr><th>Vehicle</th><th>Now</th><th>Job</th><th>Staff</th></tr></thead><tbody>{rows.map((t: any) => <tr key={t.id}><td><Link to={`/fleet/${t.id}`}><b>{t.unit_no}</b></Link><div className="tiny mute">{t.type} · {t.yard ?? ''}</div></td><td><span className={`pill ${STATE_PILL[t.state] ?? ''}`}>{t.state}</span></td><td className="small">{t.job ? <><JobLink j={t.job} /> <CustLink id={t.job.customer_id} name={t.job.customer} /><div className="tiny mute">{t.job.lsd ?? ''} {t.job.start?.slice(11, 16)}–{t.job.end?.slice(11, 16)}</div></> : <span className="faint">None</span>}</td><td className="small"><Crew list={t.crew} /></td></tr>)}</tbody></table></div>;
 }
 function PeopleW({ yard, status }: { yard?: string; status?: string }) {
   const { data, err } = useTeam(); if (err) return <Msg>{err}</Msg>; if (!data) return <Msg>Loading</Msg>;
@@ -405,18 +405,18 @@ function PeopleW({ yard, status }: { yard?: string; status?: string }) {
 function JourneysW() {
   const { data, err } = useTeam(); if (err) return <Msg>{err}</Msg>; if (!data) return <Msg>Loading</Msg>;
   const rows = data.people.filter((p: any) => p.journey).sort((a: any, b: any) => Number(b.journey.overdue) - Number(a.journey.overdue));
-  if (!rows.length) return <Msg>No one is out on a journey right now.</Msg>;
+  if (!rows.length) return <Msg>No one is out on a trip right now.</Msg>;
   return <ul className="dash-list">{rows.map((p: any) => <li key={p.id}><b><Link to={`/people/${p.id}`}>{p.name}</Link> {p.journey.overdue && <span className="pill red">check-in overdue</span>}</b><span className="small mute">{p.journey.status.replace(/_/g, ' ')} · {p.journey.to}{p.journey.next_due_at ? ` · next check-in ${when(p.journey.next_due_at)}` : ''}</span></li>)}</ul>;
 }
 function BoardW() {
   const { data, err } = useTeam(); if (err) return <Msg>{err}</Msg>; if (!data) return <Msg>Loading</Msg>;
   const jobs = data.trucks.filter((t: any) => t.job).sort((a: any, b: any) => String(a.job.start).localeCompare(String(b.job.start)));
   if (!jobs.length) return <Msg>Nothing booked today.</Msg>;
-  return <ul className="dash-list">{jobs.map((t: any) => <li key={t.id}><b>{t.job.start?.slice(11, 16)} {t.job.number ? <><JobLink j={t.job} /> · <CustLink id={t.job.customer_id} name={t.job.customer} /></> : (t.job.title || 'Booked, no job')}</b><span className="small mute"><Link to={`/fleet/${t.id}`}>{t.unit_no}</Link>{t.job.number && t.job.title ? ` · ${t.job.title}` : ''} · {t.crew.length ? <Crew list={t.crew} /> : 'no crew yet'}</span></li>)}</ul>;
+  return <ul className="dash-list">{jobs.map((t: any) => <li key={t.id}><b>{t.job.start?.slice(11, 16)} {t.job.number ? <><JobLink j={t.job} /> · <CustLink id={t.job.customer_id} name={t.job.customer} /></> : (t.job.title || 'Booked, no job')}</b><span className="small mute"><Link to={`/fleet/${t.id}`}>{t.unit_no}</Link>{t.job.number && t.job.title ? ` · ${t.job.title}` : ''} · {t.crew.length ? <Crew list={t.crew} /> : 'no staff yet'}</span></li>)}</ul>;
 }
 function ApprovalsW() {
   const { data, err } = useData<any>('/api/ops/tickets?status=submitted'); if (err) return <Msg>{err}</Msg>; if (!data) return <Msg>Loading</Msg>;
-  if (!data.tickets.length) return <Msg>No tickets waiting.</Msg>;
+  if (!data.tickets.length) return <Msg>No work orders waiting.</Msg>;
   return <ul className="dash-list">{data.tickets.slice(0, 8).map((t: any) => <li key={t.id}><Link to={`/tickets/${t.id}`}><b>{t.number}</b></Link><span className="small mute">{t.customer} · {t.unit_no ?? ''} · {t.work_date} · ${fmtInt(Math.round(t.total))}</span></li>)}{data.tickets.length > 8 && <li className="small mute">and {data.tickets.length - 8} more</li>}</ul>;
 }
 function SafetyW() {

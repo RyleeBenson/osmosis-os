@@ -6,11 +6,10 @@
 // database holds one run per record (or per value, e.g. one bid per load), and a run that stopped part way carries on from
 // the step that failed. What a record says is only ever a value, never an instruction.
 import { members } from './space';
-import { permissions } from './tenant';
+import { permissions, need, type Tenant } from './tenant';
 import { Hono } from 'hono';
 import type { Env, User } from '../env';
 import { isInternal, INTERNAL_HEADER } from '../internal';
-import { need, type Tenant } from './tenant';
 import { keepVersion } from './versions';
 import { localToday } from './sample';
 import type { Field } from './viewspec';

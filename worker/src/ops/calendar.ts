@@ -1,4 +1,4 @@
-// Calendar: one view of jobs, shop days, time off and expiries; moving a job moves its trucks with it;
+// Calendar: one view of jobs, shop days, time off and expiries; moving a job moves its vehicles with it;
 // and subscription links so anyone's schedule shows up in Google, Apple or Outlook calendar and stays in sync.
 import { Hono, type Context } from 'hono';
 import type { Env, User } from '../env';
@@ -42,12 +42,12 @@ export async function calendarEvents(db: D1Database, from: string, to: string, w
   const off = (await db.prepare(`SELECT t.*, p.name FROM time_off t JOIN people p ON p.id=t.person_id WHERE t.start_date <= ? AND t.end_date >= ? ${isCrew(who.role) ? 'AND t.person_id=?' : ''}`).bind(to, from, ...(isCrew(who.role) ? [who.personId ?? '~'] : [])).all<any>()).results;
   for (const o of off) out.push({ id: `off:${o.id}`, kind: 'off', date: o.start_date, end_date: o.end_date, title: `${o.name} off`, sub: o.reason, tone: 'grey', link: internal ? `/people/${o.person_id}` : undefined });
   if (!internal && !isCrew(who.role)) return out;
-  // Expiries: tickets (certs), CVIP, registration, service due. Field see their own certs only.
+  // Expiries: work orders (certs), inspection, registration, service due. Field see their own certs only.
   const certs = (await db.prepare(`SELECT c.name, c.expires, c.person_id, p.name person FROM certifications c JOIN people p ON p.id=c.person_id WHERE c.expires BETWEEN ? AND ? ${isCrew(who.role) ? 'AND c.person_id=?' : ''}`).bind(from, to, ...(isCrew(who.role) ? [who.personId ?? '~'] : [])).all<any>()).results;
   for (const c of certs) out.push({ id: `cert:${c.person_id}:${c.name}`, kind: 'expiry', date: c.expires, title: `${c.person}: ${c.name} expires`, tone: 'amber', link: internal ? `/people/${c.person_id}` : undefined });
   if (internal) {
     const u = (await db.prepare(`SELECT id, unit_no, cvip_expiry, reg_expiry, service_due_date FROM units WHERE status<>'retired'`).all<any>()).results;
-    for (const x of u) for (const [k, label] of [['cvip_expiry', 'CVIP'], ['reg_expiry', 'registration'], ['service_due_date', 'service due']] as const) if (x[k] && x[k] >= from && x[k] <= to) out.push({ id: `${k}:${x.id}`, kind: 'expiry', date: x[k], title: `${x.unit_no} ${label}`, tone: 'amber', link: `/fleet/${x.id}` });
+    for (const x of u) for (const [k, label] of [['cvip_expiry', 'inspection'], ['reg_expiry', 'registration'], ['service_due_date', 'service due']] as const) if (x[k] && x[k] >= from && x[k] <= to) out.push({ id: `${k}:${x.id}`, kind: 'expiry', date: x[k], title: `${x.unit_no} ${label}`, tone: 'amber', link: `/fleet/${x.id}` });
   }
   if (['owner', 'office'].includes(who.role)) {
     const inv = (await db.prepare(`SELECT i.id, i.number, i.total, i.due_date, c.name customer FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.status='sent' AND i.due_date BETWEEN ? AND ?`).bind(from, to).all<any>().catch(() => ({ results: [] as any[] }))).results;
@@ -65,7 +65,7 @@ calendar.get('/', async c => {
   return c.json({ from, to, today, events: await calendarEvents(t.db, from, to, t) });
 });
 
-/** Move a job to another day; its trucks and crew move with it, checked against the same rules as the board. */
+/** Move a job to another day; its vehicles and staff move with it, checked against the same rules as the board. */
 calendar.post('/move', async c => {
   const t = need(c, 'book'); const db = t.db;
   const { job_id, date, force } = await c.req.json<{ job_id: string; date: string; force?: boolean }>();
@@ -83,13 +83,13 @@ calendar.post('/move', async c => {
   const blocks = issues.filter(x => x.level === 'block');
   if (blocks.length && !force) return c.json({ error: 'Conflicts', conflicts: issues, canUnbook: true }, 409);
   const st: D1PreparedStatement[] = [db.prepare('UPDATE jobs SET req_date=?, updated_at=? WHERE id=?').bind(date, nowIso(), j.id)];
-  // force = move the job and take off any truck that can't go on the new day, so dispatch rebooks it.
+  // force = move the job and take off any vehicle that can't go on the new day, so the office rebooks it.
   for (const b of bks) {
     if (force && blocked.has(b.id)) st.push(db.prepare('DELETE FROM crew WHERE booking_id=?').bind(b.id), db.prepare('DELETE FROM bookings WHERE id=?').bind(b.id));
     else st.push(db.prepare('UPDATE bookings SET start_at=?, end_at=? WHERE id=?').bind(shift(b.start_at, days), shift(b.end_at, days), b.id));
   }
   await db.batch(st);
-  await logEvent(db, { kind: 'status', actor: t.actor, title: `${j.number} moved from ${j.req_date} to ${date}`, body: bks.length ? `${bks.length} booking${bks.length > 1 ? 's' : ''} moved with it${force && blocks.length ? `; trucks with conflicts were taken off: ${blocks.map(x => x.msg).join(' ')}` : ''}` : '', links: [['job', j.id], ['customer', j.customer_id]] });
+  await logEvent(db, { kind: 'status', actor: t.actor, title: `${j.number} moved from ${j.req_date} to ${date}`, body: bks.length ? `${bks.length} booking${bks.length > 1 ? 's' : ''} moved with it${force && blocks.length ? `; vehicles with conflicts were taken off: ${blocks.map(x => x.msg).join(' ')}` : ''}` : '', links: [['job', j.id], ['customer', j.customer_id]] });
   return c.json({ ok: true, warnings: issues.filter(x => x.level === 'warn') });
 });
 
@@ -106,7 +106,7 @@ calendar.post('/feeds', async c => {
   let ref = '', label = '';
   if (kind === 'me') { if (t.role === 'customer') { ref = t.customerId ?? ''; label = 'Our jobs'; } else if (t.personId) { ref = t.personId; label = 'My work'; } else if (INTERNAL.includes(t.role)) { label = 'All jobs'; } else throw new Error('Your sign-in isn’t linked to an employee record yet.'); }
   else if (kind === 'company') { if (!INTERNAL.includes(t.role)) throw Object.assign(new Error('Only office roles can subscribe to every job.'), { status: 403 }); label = 'All jobs'; }
-  else if (kind === 'unit') { if (!INTERNAL.includes(t.role)) throw Object.assign(new Error('Not for your role.'), { status: 403 }); const x = await db.prepare('SELECT id, unit_no FROM units WHERE id=?').bind(ref_id).first<any>(); if (!x) throw new Error('Truck not found'); ref = x.id; label = `Truck ${x.unit_no}`; }
+  else if (kind === 'unit') { if (!INTERNAL.includes(t.role)) throw Object.assign(new Error('Not for your role.'), { status: 403 }); const x = await db.prepare('SELECT id, unit_no FROM units WHERE id=?').bind(ref_id).first<any>(); if (!x) throw new Error('Vehicle not found'); ref = x.id; label = `Vehicle ${x.unit_no}`; }
   else if (kind === 'person') { if (!INTERNAL.includes(t.role)) throw Object.assign(new Error('Not for your role.'), { status: 403 }); const x = await db.prepare('SELECT id, name FROM people WHERE id=?').bind(ref_id).first<any>(); if (!x) throw new Error('Person not found'); ref = x.id; label = x.name; }
   else throw new Error('Unknown feed');
   const realKind = kind === 'me' ? (t.role === 'customer' ? 'customer' : t.personId ? 'person' : 'company') : kind;
@@ -132,7 +132,7 @@ icsFeed.get('/:file', async c => {
     const rows = (await db.prepare(`SELECT b.*, j.number, j.title, c.name customer, s.lsd FROM bookings b LEFT JOIN jobs j ON j.id=b.job_id LEFT JOIN customers c ON c.id=j.customer_id LEFT JOIN sites s ON s.id=j.site_id WHERE b.unit_id=? AND b.start_at >= ? AND b.start_at <= ?`).bind(feed.ref_id, from + 'T00:00', to + 'T23:59').all<any>()).results;
     events = rows.map(b => ({ id: `bk:${b.id}`, kind: b.kind === 'maintenance' ? 'shop' : 'job', date: b.start_at.slice(0, 10), end_date: b.end_at.slice(0, 10), start: b.start_at.slice(11), end: b.end_at.slice(11), title: b.kind === 'maintenance' ? `Shop: ${b.note || 'maintenance'}` : `${b.number} ${b.customer}`, sub: [b.title, b.lsd].filter(Boolean).join(' · ') } as CalEvent));
   } else if (feed.kind === 'person') {
-    // A person's own bookings with their real times, plus their time off and ticket expiries.
+    // A person's own bookings with their real times, plus their time off and work order expiries.
     const rows = (await db.prepare(`SELECT b.*, j.number, j.title, c.name customer, s.lsd, s.name site_name, s.lat, s.lon, u.unit_no, cr.role FROM crew cr JOIN bookings b ON b.id=cr.booking_id JOIN units u ON u.id=b.unit_id LEFT JOIN jobs j ON j.id=b.job_id LEFT JOIN customers c ON c.id=j.customer_id LEFT JOIN sites s ON s.id=j.site_id WHERE cr.person_id=? AND b.start_at >= ? AND b.start_at <= ?`).bind(feed.ref_id, from + 'T00:00', to + 'T23:59').all<any>()).results;
     events = rows.map(b => ({ id: `bk:${b.id}`, kind: 'job', date: b.start_at.slice(0, 10), end_date: b.end_at.slice(0, 10), start: b.start_at.slice(11), end: b.end_at.slice(11), title: `${b.unit_no} · ${b.number ?? ''} ${b.customer ?? ''}`.trim(), sub: [b.title, b.lsd && `${b.lsd} ${b.site_name ?? ''}`, b.lat != null && `https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lon}`, `You: ${b.role}`].filter(Boolean).join('\n') } as CalEvent));
     const other = await calendarEvents(db, from, to, { role: 'field', personId: feed.ref_id, customerId: null });

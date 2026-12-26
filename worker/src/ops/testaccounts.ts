@@ -1,4 +1,4 @@
-// Test accounts: one real sign-in per role (dispatcher, office, field, sales, customer), created by an owner,
+// Test accounts: one real sign-in per role (scheduler, office, field, sales, customer), created by an owner,
 // so every perspective can be tried end to end with the server's real role checks (not just "view as").
 // They use reserved .invalid addresses (never emailed) and sign in with an owner-issued link.
 import { Hono } from 'hono';
@@ -11,7 +11,7 @@ type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const tests = new Hono<Ctx>();
 
 const SET = [
-  { key: 'dispatcher', name: 'Dana (test dispatcher)', role: 'dispatcher' },
+  { key: 'dispatcher', name: 'Dana (test scheduler)', role: 'dispatcher' },
   { key: 'office', name: 'Olivia (test office)', role: 'office' },
   { key: 'field', name: 'Field test login', role: 'field' },
   { key: 'sales', name: 'Sam (test sales)', role: 'sales' },

@@ -1,6 +1,6 @@
-// Field tickets → customer approval → invoices. The crew fills the ticket in on the phone (with or without
+// Work orders → customer approval → invoices. The team fills the work order in on the phone (with or without
 // signal), the customer signs on the screen or approves from an emailed link or the portal, the office reviews
-// what the checks flagged, then rolls approved tickets into invoices and exports them to accounting.
+// what the checks flagged, then rolls approved work orders into invoices and exports them to accounting.
 import { EditedMark } from '../history';
 import { RecordFiles } from '../attach';
 import { placeTo } from '../place';
@@ -23,7 +23,7 @@ const OUT = 'ft-outbox';
 type Outgoing = { client_id: string; booking_id: string | null; ticket: any; lines: any[]; photos: string[]; signature: { name: string; data: string } | null; saved_at: string; label: string; co?: string };
 export const outbox = (): Record<string, Outgoing> => { try { return JSON.parse(localStorage.getItem(OUT) || '{}'); } catch { return {}; } };
 const setOutbox = (o: Record<string, Outgoing>) => { localStorage.setItem(OUT, JSON.stringify(o)); window.dispatchEvent(new Event('ft-outbox')); };
-/** Keep a pre-filled draft for each of today's stops, so a ticket can be written with no signal. */
+/** Keep a pre-filled draft for each of today's stops, so a work order can be written with no signal. */
 export function cacheDrafts(bookingIds: string[]) {
   if (!navigator.onLine) return;
   for (const b of bookingIds) api(`/api/ops/tickets/draft/${b}`).then(d => localStorage.setItem(`ft-draft:${b}`, JSON.stringify(d))).catch(() => {});
@@ -36,7 +36,7 @@ export async function syncOutbox() {
   try {
     for (const id of ids) {
       try { const r = await api('/api/ops/tickets/sync', { method: 'POST', json: { ...o[id], co: undefined } }); const cur = outbox(); delete cur[id]; setOutbox(cur); n++; if (r.skipped) toast(`${r.number}: ${r.skipped}`); }
-      catch (e: any) { if (e.data?.lostCompany) break; if (e.status && e.status < 500) { const cur = outbox(); delete cur[id]; setOutbox(cur); toast(`Couldn’t upload a ticket: ${e.message}`); } }
+      catch (e: any) { if (e.data?.lostCompany) break; if (e.status && e.status < 500) { const cur = outbox(); delete cur[id]; setOutbox(cur); toast(`Couldn’t upload a work order: ${e.message}`); } }
     }
   } finally { syncing = false; }
   if (n) toast(`${n} ticket${n > 1 ? 's' : ''} written offline ${n > 1 ? 'are' : 'is'} now uploaded.`);
@@ -47,17 +47,17 @@ export function OutboxBar() {
   const [on, setOn] = useState(navigator.onLine);
   useEffect(() => { const f = () => { setN(waitingHere(outbox()).length); setOn(navigator.onLine); }; window.addEventListener('ft-outbox', f); window.addEventListener('online', f); window.addEventListener('offline', f); return () => { window.removeEventListener('ft-outbox', f); window.removeEventListener('online', f); window.removeEventListener('offline', f); }; }, []);
   if (on && !n) return null;
-  return <div className={`banner ${on ? 'note' : 'offline'}`}><span>{on ? `Uploading ${n} ticket${n > 1 ? 's' : ''} written offline…` : `No signal. You can still fill in and sign tickets${n ? `; ${n} waiting to upload` : ''}. They upload when you’re back in range.`}</span></div>;
+  return <div className={`banner ${on ? 'note' : 'offline'}`}><span>{on ? `Uploading ${n} ticket${n > 1 ? 's' : ''} written offline…` : `No signal. You can still fill in and sign work orders${n ? `; ${n} waiting to upload` : ''}. They upload when you’re back in range.`}</span></div>;
 }
 
-/** Start (or open) the ticket for one booking. Online: on the server. Offline: from the cached draft. */
+/** Start (or open) the work order for one booking. Online: on the server. Offline: from the cached draft. */
 export async function openTicket(bookingId: string, go: (to: string) => void) {
   if (navigator.onLine) {
     try { const r = await api('/api/ops/tickets/from-booking', { method: 'POST', json: { booking_id: bookingId } }); go(`/tickets/${r.id}`); return; }
     catch (e: any) { if (e.status) { toastErr(e.message); return; } }
   }
   if (localStorage.getItem(`ft-draft:${bookingId}`)) go(`/tickets/new/${bookingId}`);
-  else toast('No signal, and this ticket wasn’t saved to the phone yet. Open My day once with signal.');
+  else toast('No signal, and this work order wasn’t saved to the phone yet. Open My day once with signal.');
 }
 
 // ---------------- signature ----------------
@@ -102,7 +102,7 @@ function Lines({ lines, setLines, prices, editable, hours }: { lines: any[]; set
   return (
     <div className="tlines">
       <div className="tl-head"><span>Item</span><span className="n">Qty</span><span className="n">Rate</span><span className="n">Amount</span><span /></div>
-      {lines.length === 0 && <div className="empty small" style={{ padding: 18 }}>No lines yet. Add the truck, labour and anything used.</div>}
+      {lines.length === 0 && <div className="empty small" style={{ padding: 18 }}>No lines yet. Add the vehicle, labour and anything used.</div>}
       {lines.map((l, i) => {
         const changed = l.book_rate != null && Math.abs(Number(l.rate) - l.book_rate) > 0.009;
         return (
@@ -123,7 +123,7 @@ function Lines({ lines, setLines, prices, editable, hours }: { lines: any[]; set
 }
 
 // ---------------- the office list ----------------
-const TABS: [string, string, string[]][] = [['review', 'Needs review', ['signed', 'submitted', 'disputed']], ['draft', 'With the crew', ['draft']], ['submitted', 'Waiting on customer', ['submitted']], ['signed', 'Customer approved', ['signed']], ['disputed', 'Disputed', ['disputed']], ['approved', 'Ready to invoice', ['approved']], ['invoiced', 'Invoiced', ['invoiced']], ['all', 'All', []]];
+const TABS: [string, string, string[]][] = [['review', 'Needs review', ['signed', 'submitted', 'disputed']], ['draft', 'With the team', ['draft']], ['submitted', 'Waiting on customer', ['submitted']], ['signed', 'Customer approved', ['signed']], ['disputed', 'Disputed', ['disputed']], ['approved', 'Ready to invoice', ['approved']], ['invoiced', 'Invoiced', ['invoiced']], ['all', 'All', []]];
 
 export default function Tickets() {
   const { meta } = useMeta();
@@ -154,34 +154,34 @@ export default function Tickets() {
     <>
       <OutboxBar />
       <div className="head">
-        <div><h1>{field ? 'My tickets' : say('Field tickets')}</h1>{!field && <p>Filled in on the phone from the board, approved by the customer, checked here, then invoiced.</p>}</div>
+        <div><h1>{field ? 'My work orders' : say('Work orders')}</h1>{!field && <p>Filled in on the phone from the board, approved by the customer, checked here, then invoiced.</p>}</div>
         <div className="row">{can(meta, 'billing') && <a className="btn ghost sm" href={`/api/ops/tickets/export.csv${tab !== 'all' && want.length === 1 ? `?status=${want[0]}` : ''}`}>Export CSV</a>}{can(meta, 'billing') && <Link to="/invoices" className="btn sm">Invoices</Link>}</div>
       </div>
       {!field && d && (
         <div className="grid g4" style={{ marginBottom: 14 }}>
           <button className="sheet stat tap" onClick={() => setTab('review')}><div className="eyebrow">Needs review</div><div className="v">{count(['signed', 'submitted', 'disputed'])}</div><div className="d">{$(v(['signed', 'submitted', 'disputed']))}</div></button>
           <button className="sheet stat tap" onClick={() => setTab('approved')}><div className="eyebrow">Ready to invoice</div><div className="v">{count(['approved'])}</div><div className="d">{$(v(['approved']))}</div></button>
-          <button className="sheet stat tap" onClick={() => setTab('draft')}><div className="eyebrow">{vw().oil ? 'With the crew' : 'With the team'}</div><div className="v">{count(['draft'])}</div><div className="d">{$(v(['draft']))} not sent yet</div></button>
-          <div className={`sheet stat ${un?.rows.length ? 'leak' : ''}`}><div className="eyebrow">{vw().oil ? 'Not ticketed' : `No ${vw().workOrder}`}</div><div className="v">{un ? un.rows.length : '–'}</div><div className="d">{un ? `about ${$(un.total)} of finished work` : 'checking…'}</div></div>
+          <button className="sheet stat tap" onClick={() => setTab('draft')}><div className="eyebrow">With the team</div><div className="v">{count(['draft'])}</div><div className="d">{$(v(['draft']))} not sent yet</div></button>
+          <div className={`sheet stat ${un?.rows.length ? 'leak' : ''}`}><div className="eyebrow">{`No ${vw().workOrder}`}</div><div className="v">{un ? un.rows.length : '–'}</div><div className="d">{un ? `about ${$(un.total)} of finished work` : 'checking…'}</div></div>
         </div>
       )}
       {!field && un?.rows.length > 0 && (tab === 'review' || tab === 'all') && (
         <div className="sheet" style={{ marginBottom: 14 }}>
-          <div className="sheet-h"><div><h2>Finished work with no {vw().oil ? 'ticket' : vw().workOrder}</h2><div className="tiny mute">{vw().oil ? 'Trucks that were on site but nobody wrote a ticket. Start one and the crew or office can finish it.' : `${cap(vw().vehicles)} that were on a job but nobody wrote a ${vw().workOrder}. Start one and the tech or office can finish it.`}</div></div></div>
+          <div className="sheet-h"><div><h2>Finished work with no {vw().workOrder}</h2><div className="tiny mute">{`${cap(vw().vehicles)} that were on a job but nobody wrote a ${vw().workOrder}. Start one and the tech or office can finish it.`}</div></div></div>
           <table className="log dense cards"><thead><tr><th>Job</th><th>Customer</th><th>{cap(vw().vehicle)}</th><th>Day</th><th className="n">Est.</th><th /></tr></thead>
-            <tbody>{un.rows.slice(0, 8).map((r: any) => <tr key={r.booking_id}><td><NameLink to={`/jobs/${r.job_id}`}><b className="mono">{r.number}</b></NameLink><div className="tiny mute">{r.title}</div></td><td><NameLink to={`/customers/${r.customer_id}`}>{r.customer}</NameLink></td><td className="mono">{r.unit_no}</td><td className="small">{dayLabel(r.start_at.slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' })} · {r.hours} h</td><td className="n">{$(r.est)}</td><td className="n"><button className="btn ghost sm" disabled={busy === r.booking_id} onClick={() => start(r.booking_id)}>{busy === r.booking_id ? '…' : vw().oil ? 'Start ticket' : `Start ${vw().workOrder}`}</button></td></tr>)}</tbody></table>
+            <tbody>{un.rows.slice(0, 8).map((r: any) => <tr key={r.booking_id}><td><NameLink to={`/jobs/${r.job_id}`}><b className="mono">{r.number}</b></NameLink><div className="tiny mute">{r.title}</div></td><td><NameLink to={`/customers/${r.customer_id}`}>{r.customer}</NameLink></td><td className="mono">{r.unit_no}</td><td className="small">{dayLabel(r.start_at.slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' })} · {r.hours} h</td><td className="n">{$(r.est)}</td><td className="n"><button className="btn ghost sm" disabled={busy === r.booking_id} onClick={() => start(r.booking_id)}>{busy === r.booking_id ? '…' : `Start ${vw().workOrder}`}</button></td></tr>)}</tbody></table>
         </div>
       )}
       <div className="filters">
         <div className="seg">{TABS.filter(x => !field || ['all', 'draft', 'submitted', 'signed', 'disputed'].includes(x[0])).map(([k, label, st]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}{d && <span className="cnt">{count(st)}</span>}</button>)}</div>
         <span className="sp" />
-        <input className="input sm find" type="search" aria-label="Search tickets" placeholder="Search ticket, customer, job, PO…" value={q} onChange={e => setQ(e.target.value)} />
+        <input className="input sm find" type="search" aria-label="Search work orders" placeholder="Search work order, customer, job, PO…" value={q} onChange={e => setQ(e.target.value)} />
       </div>
       {sel.size > 0 && <div className="banner place"><span><b>{sel.size}</b> selected · {$(rows.filter((t: any) => sel.has(t.id)).reduce((s: number, t: any) => s + t.total, 0))}</span><span className="sp" /><button className="btn ghost sm" onClick={() => setSel(new Set())}>Clear</button><button className="btn sm light" disabled={!!busy} onClick={batch}>{busyLabel(busy === 'batch', `Approve ${sel.size} for invoicing`, 'Approving')}</button></div>}
       <div className="sheet scroll-x">
-        {!d ? <Skeleton rows={10} /> : rows.length === 0 ? <div className="empty">{field ? 'No tickets yet. Start one from a job on My day.' : tab === 'review' ? 'Nothing waiting on you. Every ticket is either with the crew, the customer, or invoiced.' : 'No tickets here.'}</div> : (
+        {!d ? <Skeleton rows={10} /> : rows.length === 0 ? <div className="empty">{field ? 'No work orders yet. Start one from a job on My day.' : tab === 'review' ? 'Nothing waiting on you. Every work order is either with the team, the customer, or invoiced.' : 'No work orders here.'}</div> : (
           <table className="log cards">
-            <thead><tr>{!field && <th className="ck" style={{ width: 28 }}><input type="checkbox" aria-label="Select all" checked={approvable.length > 0 && approvable.every((t: any) => sel.has(t.id))} onChange={e => setSel(e.target.checked ? new Set(approvable.map((t: any) => t.id)) : new Set())} /></th>}<th>{vw().oil ? 'Ticket' : cap(vw().workOrder)}</th><th>Customer · job</th><th>{cap(vw().vehicle)}</th><th>Day</th><th className="n">Total</th><th>Status</th></tr></thead>
+            <thead><tr>{!field && <th className="ck" style={{ width: 28 }}><input type="checkbox" aria-label="Select all" checked={approvable.length > 0 && approvable.every((t: any) => sel.has(t.id))} onChange={e => setSel(e.target.checked ? new Set(approvable.map((t: any) => t.id)) : new Set())} /></th>}<th>{cap(vw().workOrder)}</th><th>Customer · job</th><th>{cap(vw().vehicle)}</th><th>Day</th><th className="n">Total</th><th>Status</th></tr></thead>
             <tbody>{rows.map((t: any) => (
               <tr key={t.id} className="click" onClick={() => go(`/tickets/${t.id}`)}>
                 {!field && <td className="ck" onClick={e => e.stopPropagation()}>{['signed', 'submitted'].includes(t.status) && <input type="checkbox" aria-label={`Select ${t.number}`} checked={sel.has(t.id)} onChange={e => { const s = new Set(sel); e.target.checked ? s.add(t.id) : s.delete(t.id); setSel(s); }} />}</td>}
@@ -200,7 +200,7 @@ export default function Tickets() {
   );
 }
 
-// ---------------- one ticket ----------------
+// ---------------- one work order ----------------
 export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking?: string }) {
   const { meta } = useMeta();
   const { go } = useRoute();
@@ -217,14 +217,14 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
   const load = () => {
     if (offline) {
       const pending = outbox()[clientId.current]; const draft = JSON.parse(localStorage.getItem(`ft-draft:${offlineBooking}`) || 'null');
-      if (!draft) { setErr('This ticket wasn’t saved to the phone. Open My day once with signal.'); return; }
-      const base = { ...draft, number: 'New ticket', status: pending?.signature ? 'signed' : 'draft', status_label: pending?.signature ? 'Signed, waiting to upload' : 'Not uploaded yet', job_number: draft.number, history: [], checks: [], photos: [], can: { edit: !pending?.signature, approve: false, bill: false } };
+      if (!draft) { setErr('This work order wasn’t saved to the phone. Open My day once with signal.'); return; }
+      const base = { ...draft, number: 'New work order', status: pending?.signature ? 'signed' : 'draft', status_label: pending?.signature ? 'Signed, waiting to upload' : 'Not uploaded yet', job_number: draft.number, history: [], checks: [], photos: [], can: { edit: !pending?.signature, approve: false, bill: false } };
       setD(base); setF({ ...draft, ...(pending?.ticket ?? {}) }); setLines(pending?.lines ?? draft.lines); setPhotos(pending?.photos ?? []); return;
     }
     api(`/api/ops/tickets/${id}`).then(x => { setD(x); setF({ po: x.po, afe: x.afe, cost_code: x.cost_code, description: x.description, start_at: x.start_at, end_at: x.end_at, km: x.km }); setLines(x.lines); }).catch(e => setErr(e.message));
   };
   useEffect(() => { setD(null); load(); }, [id, offlineBooking]);
-  if (err) return <div className="empty"><h1>{err}</h1><p><Link to="/tickets">All tickets</Link></p></div>;
+  if (err) return <div className="empty"><h1>{err}</h1><p><Link to="/tickets">All work orders</Link></p></div>;
   if (!d || !f || !meta) return <Skeleton rows={10} />;
   const editable = !!d.can?.edit;
   const hours = f.start_at && f.end_at ? Math.max(0, (Date.parse(f.end_at + ':00Z') - Date.parse(f.start_at + ':00Z')) / 3600_000) : 0;
@@ -238,7 +238,7 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
   async function save(quiet = false) {
     if (offline) { saveOffline(); if (!quiet) toast('Saved on this phone. It uploads when you have signal.'); return true; }
     setBusy('save');
-    try { const r = await api(`/api/ops/tickets/${d.id}`, { method: 'PUT', json: { ...f, km: +f.km || 0, lines: lines.map(l => ({ ...l, qty: +l.qty || 0, rate: +l.rate || 0 })) } }); if (!quiet) toast(r.changed ? 'Saved. The change is in the ticket’s history.' : 'No changes.'); load(); return true; }
+    try { const r = await api(`/api/ops/tickets/${d.id}`, { method: 'PUT', json: { ...f, km: +f.km || 0, lines: lines.map(l => ({ ...l, qty: +l.qty || 0, rate: +l.rate || 0 })) } }); if (!quiet) toast(r.changed ? 'Saved. The change is in the work order’s history.' : 'No changes.'); load(); return true; }
     catch (e: any) { toastErr(e.message); return false; } finally { setBusy(''); }
   }
   async function act(path: string, json: any = {}, msg = '') {
@@ -256,7 +256,7 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
   return (
     <>
       <OutboxBar />
-      <div className="crumbs noprint"><Link to="/tickets">{isCrew(meta.role) ? 'My tickets' : say('Field tickets')}</Link> / {d.number}</div>
+      <div className="crumbs noprint"><Link to="/tickets">{isCrew(meta.role) ? 'My work orders' : say('Work orders')}</Link> / {d.number}</div>
       <div className="head ticket-head">
         <div>
           <div className="row" style={{ gap: 10 }}><h1 className="mono">{d.number}</h1><span className={`pill ${offline ? 'amber' : TONE[S]}`}>{d.status_label}</span>{d.id && <EditedMark tbl="field_tickets" id={d.id} bump={d.updated_at} current={d} />}</div>
@@ -269,7 +269,7 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
         </div>
       </div>
 
-      {S === 'disputed' && d.dispute_reason && <div className="cf block" style={{ marginBottom: 12 }}><i>!</i><div><b>Customer disputed this ticket:</b> {d.dispute_reason}<div className="tiny">Fix what they flagged, save, and send it again.</div></div></div>}
+      {S === 'disputed' && d.dispute_reason && <div className="cf block" style={{ marginBottom: 12 }}><i>!</i><div><b>Customer disputed this work order:</b> {d.dispute_reason}<div className="tiny">Fix what they flagged, save, and send it again.</div></div></div>}
       {office && d.checks?.length > 0 && !['invoiced', 'void'].includes(S) && <div className="stack noprint" style={{ gap: 6, marginBottom: 12 }}>{d.checks.map((c: any, i: number) => <div key={i} className={`cf ${c.level}`}><i>!</i>{c.msg}</div>)}</div>}
       {office && d.checks?.length === 0 && ['signed', 'submitted'].includes(S) && <div className="cf ok noprint" style={{ marginBottom: 12 }}><i>✓</i>Hours match the board, rates match the price book, nothing missing.</div>}
 
@@ -283,7 +283,7 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
               <div className="field"><label>Hours</label><div className="tk-hrs">{hours ? `${Math.round(hours * 100) / 100} h` : '—'}</div></div>
               <div className="field"><label>Round trip km</label>{editable ? <input className="input" inputMode="numeric" value={f.km} onChange={e => setF({ ...f, km: e.target.value })} /> : <div>{f.km}</div>}</div>
               <div className="field"><label>PO</label>{editable ? <input className="input" value={f.po} onChange={e => setF({ ...f, po: e.target.value })} placeholder={d.requires_po ? 'Required by this customer' : ''} /> : <div>{f.po || '—'}</div>}</div>
-              <div className="field"><label>{ow('AFE', 'Cost code')}</label>{editable ? <input className="input" value={f.afe} onChange={e => setF({ ...f, afe: e.target.value })} /> : <div>{f.afe || '—'}</div>}</div>
+              <div className="field"><label>{ow('AFE', 'Reference')}</label>{editable ? <input className="input" value={f.afe} onChange={e => setF({ ...f, afe: e.target.value })} /> : <div>{f.afe || '—'}</div>}</div>
               <div className="field"><label>Cost code</label>{editable ? <input className="input" value={f.cost_code} onChange={e => setF({ ...f, cost_code: e.target.value })} /> : <div>{f.cost_code || '—'}</div>}</div>
               <div className="field wide"><label>Work done</label>{editable ? <textarea className="input" rows={3} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} placeholder="What was done, volumes hauled, anything unusual" /> : <div className="small" style={{ whiteSpace: 'pre-wrap' }}>{f.description || '—'}</div>}</div>
             </div>
@@ -314,10 +314,10 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
             <div className="sheet noprint">
               <div className="sheet-h"><h2>Office</h2></div>
               <div className="sheet-b row" style={{ flexWrap: 'wrap' }}>
-                {['signed', 'submitted', 'draft', 'disputed'].includes(S) && <button className="btn" disabled={!!busy || dirty || d.checks.some((c: any) => c.level === 'block')} onClick={() => { if (S !== 'signed' && !confirm('The customer hasn’t approved this ticket. Approve it for invoicing anyway?')) return; act('approve', {}, `${d.number} is ready to invoice.`); }}>{busyLabel(busy === 'approve', 'Approve for invoicing', 'Approving')}</button>}
-                {S !== 'disputed' && <button className="btn ghost" disabled={!!busy} onClick={() => { const reason = prompt('What’s wrong with it? The crew sees this.'); if (reason) act('dispute', { reason }, 'Marked disputed.'); }}>Flag a problem</button>}
+                {['signed', 'submitted', 'draft', 'disputed'].includes(S) && <button className="btn" disabled={!!busy || dirty || d.checks.some((c: any) => c.level === 'block')} onClick={() => { if (S !== 'signed' && !confirm('The customer hasn’t approved this work order. Approve it for invoicing anyway?')) return; act('approve', {}, `${d.number} is ready to invoice.`); }}>{busyLabel(busy === 'approve', 'Approve for invoicing', 'Approving')}</button>}
+                {S !== 'disputed' && <button className="btn ghost" disabled={!!busy} onClick={() => { const reason = prompt('What’s wrong with it? The team sees this.'); if (reason) act('dispute', { reason }, 'Marked disputed.'); }}>Flag a problem</button>}
                 {['approved', 'signed', 'disputed'].includes(S) && <button className="btn ghost" disabled={!!busy} onClick={() => act('reopen', {}, 'Back to draft.')}>Reopen</button>}
-                <button className="btn ghost danger-t" disabled={!!busy} onClick={() => { const reason = prompt('Void this ticket? Say why (kept in the history).'); if (reason !== null) act('void', { reason }, 'Voided.'); }}>Void</button>
+                <button className="btn ghost danger-t" disabled={!!busy} onClick={() => { const reason = prompt('Void this work order? Say why (kept in the history).'); if (reason !== null) act('void', { reason }, 'Voided.'); }}>Void</button>
                 {dirty && <div className="tiny mute" style={{ width: '100%' }}>Save your changes first.</div>}
               </div>
             </div>
@@ -326,11 +326,11 @@ export function TicketPage({ id, offlineBooking }: { id?: string; offlineBooking
             <div className="sheet-h"><h2>Photos</h2>{editable && <label className="btn ghost sm noprint">{busy === 'photo' ? 'Adding…' : 'Add photo'}<input type="file" accept="image/*" capture="environment" hidden onChange={e => { const fl = e.target.files?.[0]; if (fl) addPhoto(fl); e.target.value = ''; }} /></label>}</div>
             <div className="sheet-b">
               {(offline ? photos.length : d.photos.length) === 0 ? <div className="small mute">Site before and after, tank levels, disposal receipts.</div> : (
-                <div className="tphotos">{offline ? photos.map((p, i) => <img key={i} src={p} alt="" />) : d.photos.map((p: any) => <a key={p.id} href={`/api/ops/tickets/${d.id}/photos/${p.id}`} target="_blank" rel="noreferrer"><img src={`/api/ops/tickets/${d.id}/photos/${p.id}`} alt={p.caption || 'Ticket photo'} loading="lazy" /></a>)}</div>
+                <div className="tphotos">{offline ? photos.map((p, i) => <img key={i} src={p} alt="" />) : d.photos.map((p: any) => <a key={p.id} href={`/api/ops/tickets/${d.id}/photos/${p.id}`} target="_blank" rel="noreferrer"><img src={`/api/ops/tickets/${d.id}/photos/${p.id}`} alt={p.caption || 'Work order photo'} loading="lazy" /></a>)}</div>
               )}
             </div>
           </div>
-          {d.crew?.length > 0 && <div className="sheet"><div className="sheet-h"><h2>Crew</h2></div><div className="sheet-b small">{d.crew.map((c: any) => <div key={c.person_id}><NameLink to={`/people/${c.person_id}`}><span>{c.name}</span></NameLink> <span className="mute">· {c.role}</span></div>)}</div></div>}
+          {d.crew?.length > 0 && <div className="sheet"><div className="sheet-h"><h2>Staff</h2></div><div className="sheet-b small">{d.crew.map((c: any) => <div key={c.person_id}><NameLink to={`/people/${c.person_id}`}><span>{c.name}</span></NameLink> <span className="mute">· {c.role}</span></div>)}</div></div>}
           {!offline && <Comments entity="ticket" id={d.id} />}
           {!offline && <div className="sheet noprint">
             <div className="sheet-h"><h2>History</h2><span className="tiny mute">Every change, who made it</span></div>
@@ -355,7 +355,7 @@ function SignPanel({ number, total, lines, onClose, onSign }: { number: string; 
     <>
       <div className="panel-back" onClick={onClose} />
       <div className="panel sign-panel" role="dialog" aria-label="Customer signature">
-        <div className="panel-h"><div><div className="eyebrow">Hand the phone to the customer</div><h2>Approve ticket {number}</h2></div><button className="x" onClick={onClose}>×</button></div>
+        <div className="panel-h"><div><div className="eyebrow">Hand the phone to the customer</div><h2>Approve work order {number}</h2></div><button className="x" onClick={onClose}>×</button></div>
         <div className="panel-b">
           <div className="sign-sum">{lines.map((l, i) => <div key={i}><span>{l.label}</span><span className="mute">{l.qty} {l.uom}</span><b>{$((+l.qty || 0) * (+l.rate || 0))}</b></div>)}<div className="grand"><span>Total with GST</span><span /><b>{$(total)}</b></div></div>
           <div className="field"><label>Your name</label><input className="input" autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="First and last name" /></div>
@@ -381,7 +381,7 @@ function SendPanel({ d, onClose, onSent }: { d: any; onClose: () => void; onSent
       <div className="panel" role="dialog" aria-label="Send for approval">
         <div className="panel-h"><div><div className="eyebrow">Send for approval</div><h2>{d.number} · {$(d.total)}</h2><div className="tiny mute">The customer gets a link to review, approve or dispute it. No sign-in needed. It also shows in their portal.</div></div><button className="x" onClick={onClose}>×</button></div>
         <div className="panel-b">
-          <div className="field"><label>Customer email (leave blank for portal only)</label><input className="input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="foreman@operator.ca" /></div>
+          <div className="field"><label>Customer email (leave blank for portal only)</label><input className="input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@customer.com" /></div>
           {link && <div className="field"><label>Approval link</label><div className="row"><input className="input" readOnly value={link} onFocus={e => e.target.select()} /><button className="btn ghost sm" onClick={() => { navigator.clipboard.writeText(link); toast('Copied.'); }}>Copy</button></div></div>}
         </div>
         <div className="panel-f"><span className="sp" /><button className="btn ghost" onClick={link ? onSent : onClose}>{link ? 'Done' : 'Cancel'}</button>{!link && <button className="btn" disabled={busy} onClick={go}>{busyLabel(busy, email ? 'Send' : 'Send to portal', 'Sending')}</button>}</div>
@@ -413,7 +413,7 @@ export function Invoices() {
   const readyTotal = d.ready.reduce((s: number, r: any) => s + r.total, 0) + masters.reduce((s, m) => s + m.total, 0);
   async function createMasters() {
     setBusy(true);
-    try { const r = await api('/api/ops/invoices/masters', { method: 'POST', json: { master_ids: [...msel] } }); toast(`${r.invoices.length} invoice${r.invoices.length > 1 ? 's' : ''} created: ${r.invoices.map((i: any) => i.number).join(', ')}${r.held?.length ? `. ${r.held.length} master ticket${r.held.length > 1 ? 's' : ''} held back: field tickets to fix first.` : ''}`); load(); }
+    try { const r = await api('/api/ops/invoices/masters', { method: 'POST', json: { master_ids: [...msel] } }); toast(`${r.invoices.length} invoice${r.invoices.length > 1 ? 's' : ''} created: ${r.invoices.map((i: any) => i.number).join(', ')}${r.held?.length ? `. ${r.held.length} master work order${r.held.length > 1 ? 's' : ''} held back: work orders to fix first.` : ''}`); load(); }
     catch (e: any) { toastErr(e.message); } finally { setBusy(false); }
   }
   async function create() {
@@ -423,27 +423,27 @@ export function Invoices() {
   }
   return (
     <>
-      <div className="head"><div><h1>Invoices</h1><p>Approved tickets roll up into one invoice per customer per {ow('PO or AFE', 'PO')}. Export to QuickBooks, Sage or any accounting system as CSV.</p></div><div className="row"><Link to="/prices" className="btn ghost sm">Price book</Link><a className="btn ghost sm" href="/api/ops/invoices/export.csv">Export all CSV</a><Link to="/accounting" className="btn ghost sm">Sage Intacct</Link></div></div>
+      <div className="head"><div><h1>Invoices</h1><p>Approved work orders roll up into one invoice per customer per {'PO'}. Export to QuickBooks, Sage or any accounting system as CSV.</p></div><div className="row"><Link to="/prices" className="btn ghost sm">Price book</Link><a className="btn ghost sm" href="/api/ops/invoices/export.csv">Export all CSV</a><Link to="/accounting" className="btn ghost sm">Sage Intacct</Link></div></div>
       <div className="grid g4" style={{ marginBottom: 14 }}>
-        <div className="sheet stat"><div className="eyebrow">Ready to invoice</div><div className="v">{$(readyTotal)}</div><div className="d">{d.ready.length} approved ticket{d.ready.length === 1 ? '' : 's'}{masters.length > 0 && `, ${masters.length} master ticket${masters.length === 1 ? '' : 's'}`}</div></div>
+        <div className="sheet stat"><div className="eyebrow">Ready to invoice</div><div className="v">{$(readyTotal)}</div><div className="d">{d.ready.length} approved work order{d.ready.length === 1 ? '' : 's'}{masters.length > 0 && `, ${masters.length} master work order${masters.length === 1 ? '' : 's'}`}</div></div>
         <div className="sheet stat"><div className="eyebrow">Draft</div><div className="v">{$(sum('draft'))}</div><div className="d">not sent yet</div></div>
         <div className="sheet stat"><div className="eyebrow">Outstanding</div><div className="v">{$(sum('sent'))}</div><div className="d">{d.invoices.filter((i: any) => i.overdue).length} overdue</div></div>
         <div className="sheet stat"><div className="eyebrow">Paid</div><div className="v">{$(sum('paid'))}</div><div className="d">all time</div></div>
       </div>
       {masters.length > 0 && (
         <div className="sheet" style={{ marginBottom: 14 }}>
-          <div className="sheet-h inv-mh"><div><h2>Approved master tickets</h2><div className="tiny mute">One invoice per project. The field tickets each one rolled up go on it too, so nothing is billed twice. {mpicked.length} selected → {nmInv} invoice{nmInv === 1 ? '' : 's'}</div></div><button className="btn sm" disabled={busy || !mpicked.length} onClick={createMasters}>{busyLabel(busy, `Create ${nmInv || ''} invoice${nmInv === 1 ? '' : 's'}`, 'Creating')}</button></div>
+          <div className="sheet-h inv-mh"><div><h2>Approved master work orders</h2><div className="tiny mute">One invoice per project. The work orders each one rolled up go on it too, so nothing is billed twice. {mpicked.length} selected → {nmInv} invoice{nmInv === 1 ? '' : 's'}</div></div><button className="btn sm" disabled={busy || !mpicked.length} onClick={createMasters}>{busyLabel(busy, `Create ${nmInv || ''} invoice${nmInv === 1 ? '' : 's'}`, 'Creating')}</button></div>
           <table className="log dense cards"><tbody>{[...mgroups.entries()].map(([k, ms]) => [
-            <tr key={k}><td colSpan={5} className="grp"><label className="row" style={{ gap: 8, display: 'inline-flex' }}><input type="checkbox" aria-label={`Include every master ticket on ${ms[0].project}`} checked={ms.some(m => !m.held) && ms.filter(m => !m.held).every(m => msel.has(m.id))} disabled={ms.every(m => m.held)} onChange={e => { const s = new Set(msel); for (const m of ms) e.target.checked && !m.held ? s.add(m.id) : s.delete(m.id); setMsel(s); }} /><b>{ms[0].customer}</b></label><span className="mute"> · <Link to={`/projects/${ms[0].project_id}`}>{ms[0].project} {ms[0].project_name}</Link>{ms[0].po && ` · ${ms[0].po}`} · {ms.length} shift{ms.length === 1 ? '' : 's'} · {$(ms.reduce((s, m) => s + m.total, 0))}</span></td></tr>,
+            <tr key={k}><td colSpan={5} className="grp"><label className="row" style={{ gap: 8, display: 'inline-flex' }}><input type="checkbox" aria-label={`Include every master work order on ${ms[0].project}`} checked={ms.some(m => !m.held) && ms.filter(m => !m.held).every(m => msel.has(m.id))} disabled={ms.every(m => m.held)} onChange={e => { const s = new Set(msel); for (const m of ms) e.target.checked && !m.held ? s.add(m.id) : s.delete(m.id); setMsel(s); }} /><b>{ms[0].customer}</b></label><span className="mute"> · <Link to={`/projects/${ms[0].project_id}`}>{ms[0].project} {ms[0].project_name}</Link>{ms[0].po && ` · ${ms[0].po}`} · {ms.length} shift{ms.length === 1 ? '' : 's'} · {$(ms.reduce((s, m) => s + m.total, 0))}</span></td></tr>,
             ...ms.map(m => <tr key={m.id}><td style={{ width: 28 }}><input type="checkbox" aria-label={`Include ${m.number}`} checked={msel.has(m.id)} disabled={!!m.held} onChange={e => { const s = new Set(msel); e.target.checked ? s.add(m.id) : s.delete(m.id); setMsel(s); }} /></td><td><Link to={`/projects/${m.project}/master/${m.work_date}/${m.shift}`}><b className="mono">{m.number}</b></Link></td><td className="small" style={{ minWidth: 0, whiteSpace: 'normal' }}>{m.shift === 'night' ? 'Night' : 'Day'} shift{m.approved_by && <span className="mute"> · approved by {m.approved_by}</span>}{m.held && <div className="tiny" style={{ color: 'var(--amber)' }}>Held: {m.held}</div>}</td><td className="small">{dayLabel(m.work_date, { month: 'short', day: 'numeric' })}</td><td className="n">{$(m.total)}</td></tr>),
           ])}</tbody></table>
         </div>
       )}
       {d.ready.length > 0 && (
         <div className="sheet" style={{ marginBottom: 14 }}>
-          <div className="sheet-h"><div><h2>Ready to invoice</h2><div className="tiny mute">{picked.length} ticket{picked.length === 1 ? '' : 's'} selected → {nInv} invoice{nInv === 1 ? '' : 's'}</div></div><button className="btn sm" disabled={busy || !picked.length} onClick={create}>{busyLabel(busy, `Create ${nInv || ''} invoice${nInv === 1 ? '' : 's'}`, 'Creating')}</button></div>
+          <div className="sheet-h"><div><h2>Ready to invoice</h2><div className="tiny mute">{picked.length} work order{picked.length === 1 ? '' : 's'} selected → {nInv} invoice{nInv === 1 ? '' : 's'}</div></div><button className="btn sm" disabled={busy || !picked.length} onClick={create}>{busyLabel(busy, `Create ${nInv || ''} invoice${nInv === 1 ? '' : 's'}`, 'Creating')}</button></div>
           <table className="log dense cards"><tbody>{[...groups.entries()].map(([k, rs]) => [
-            <tr key={k}><td colSpan={5} className="grp"><b>{rs[0].customer}</b>{rs[0].po && <span className="mute"> · {rs[0].po}</span>}{rs[0].afe && <span className="mute"> · AFE {rs[0].afe}</span>}<span className="mute"> · {$(rs.reduce((s, r) => s + r.total, 0))}</span></td></tr>,
+            <tr key={k}><td colSpan={5} className="grp"><b>{rs[0].customer}</b>{rs[0].po && <span className="mute"> · {rs[0].po}</span>}{rs[0].afe && <span className="mute"> · reference {rs[0].afe}</span>}<span className="mute"> · {$(rs.reduce((s, r) => s + r.total, 0))}</span></td></tr>,
             ...rs.map(r => <tr key={r.id}><td style={{ width: 28 }}><input type="checkbox" aria-label={`Include ${r.number}`} checked={sel.has(r.id)} onChange={e => { const s = new Set(sel); e.target.checked ? s.add(r.id) : s.delete(r.id); setSel(s); }} /></td><td><Link to={`/tickets/${r.id}`}><b className="mono">{r.number}</b></Link></td><td className="small">{r.job_number && <span className="mono">{r.job_number}</span>} {r.unit_no && <span className="mono mute">· {r.unit_no}</span>}</td><td className="small">{dayLabel(r.work_date, { month: 'short', day: 'numeric' })}</td><td className="n">{$(r.total)}</td></tr>),
           ])}</tbody></table>
         </div>
@@ -454,10 +454,10 @@ export function Invoices() {
           <select className="select sm" value={ist} onChange={e => setIst(e.target.value)} aria-label="Status" style={{ width: 'auto' }}><option value="">Any status</option><option value="overdue">Overdue</option><option value="sent">Sent</option><option value="draft">Draft</option><option value="paid">Paid</option><option value="void">Void</option></select>
           <select className="select sm" value={isort} onChange={e => setIsort(e.target.value)} aria-label="Sort by" style={{ width: 'auto' }}><option value="new">Newest first</option><option value="old">Oldest first</option><option value="due">Due soonest</option><option value="big">Largest first</option><option value="cust">Customer name</option></select>
         </div>}
-        {d.invoices.length === 0 ? <div className="empty">No invoices yet. Approve tickets, then create invoices above.</div> : (
+        {d.invoices.length === 0 ? <div className="empty">No invoices yet. Approve work orders, then create invoices above.</div> : (
           <table className="log cards">
-            <thead><tr><th>Invoice</th><th>Customer</th><th>Issued</th><th>Due</th><th className="n">Tickets</th><th className="n">Total</th><th>Status</th></tr></thead>
-            <tbody>{d.invoices.filter((i: any) => (!iq.trim() || `${i.number} ${i.customer} ${i.po ?? ''} ${i.afe ?? ''}`.toLowerCase().includes(iq.trim().toLowerCase())) && (!ist || (ist === 'overdue' ? i.overdue : i.status === ist && !(ist === 'sent' && i.overdue)))).sort((a: any, b: any) => isort === 'old' ? String(a.issue_date).localeCompare(b.issue_date) : isort === 'due' ? String(a.due_date).localeCompare(b.due_date) : isort === 'big' ? b.total - a.total : isort === 'cust' ? String(a.customer).localeCompare(b.customer) : String(b.issue_date).localeCompare(a.issue_date)).map((i: any) => <tr key={i.id} className="click" onClick={() => go(`/invoices/${i.id}`)}><td><b className="mono">{i.number}</b>{i.po && <div className="tiny mute">{i.po}</div>}</td><td><NameLink to={`/customers/${i.customer_id}`}>{i.customer}</NameLink></td><td className="small">{i.issue_date}</td><td className="small">{i.due_date}</td><td className="n">{i.nmasters ? <span title={`${i.nmasters} master ticket${i.nmasters === 1 ? '' : 's'}, ${i.ntickets} field tickets`}>{i.nmasters} M</span> : i.ntickets}</td><td className="n">{$(i.total)}</td><td><span className={`pill ${i.status === 'paid' ? 'green' : i.overdue ? 'red' : i.status === 'sent' ? 'blue' : ''}`}>{i.overdue ? 'Overdue' : i.status[0].toUpperCase() + i.status.slice(1)}</span>{i.exported_at && <div className="tiny mute">Exported</div>}</td></tr>)}</tbody>
+            <thead><tr><th>Invoice</th><th>Customer</th><th>Issued</th><th>Due</th><th className="n">Work orders</th><th className="n">Total</th><th>Status</th></tr></thead>
+            <tbody>{d.invoices.filter((i: any) => (!iq.trim() || `${i.number} ${i.customer} ${i.po ?? ''} ${i.afe ?? ''}`.toLowerCase().includes(iq.trim().toLowerCase())) && (!ist || (ist === 'overdue' ? i.overdue : i.status === ist && !(ist === 'sent' && i.overdue)))).sort((a: any, b: any) => isort === 'old' ? String(a.issue_date).localeCompare(b.issue_date) : isort === 'due' ? String(a.due_date).localeCompare(b.due_date) : isort === 'big' ? b.total - a.total : isort === 'cust' ? String(a.customer).localeCompare(b.customer) : String(b.issue_date).localeCompare(a.issue_date)).map((i: any) => <tr key={i.id} className="click" onClick={() => go(`/invoices/${i.id}`)}><td><b className="mono">{i.number}</b>{i.po && <div className="tiny mute">{i.po}</div>}</td><td><NameLink to={`/customers/${i.customer_id}`}>{i.customer}</NameLink></td><td className="small">{i.issue_date}</td><td className="small">{i.due_date}</td><td className="n">{i.nmasters ? <span title={`${i.nmasters} master work order${i.nmasters === 1 ? '' : 's'}, ${i.ntickets} work orders`}>{i.nmasters} M</span> : i.ntickets}</td><td className="n">{$(i.total)}</td><td><span className={`pill ${i.status === 'paid' ? 'green' : i.overdue ? 'red' : i.status === 'sent' ? 'blue' : ''}`}>{i.overdue ? 'Overdue' : i.status[0].toUpperCase() + i.status.slice(1)}</span>{i.exported_at && <div className="tiny mute">Exported</div>}</td></tr>)}</tbody>
           </table>
         )}
       </div>
@@ -473,7 +473,7 @@ export function InvoicePage({ id }: { id: string }) {
   const { pay, reload: reloadPay } = useInvoicePay(id, `${d?.status}|${d?.updated_at}`);
   if (!d || !meta) return <Skeleton rows={10} />;
   async function set(status: string) {
-    if (status === 'void' && !confirm(`Void ${d.number}? ${d.own_line ? 'No deposit will be taken off the final invoice.' : `Its ${d.masters?.length ? 'master tickets' : 'tickets'} go back to Ready to invoice.`}`)) return;
+    if (status === 'void' && !confirm(`Void ${d.number}? ${d.own_line ? 'No deposit will be taken off the final invoice.' : `Its ${d.masters?.length ? 'master work orders' : 'tickets'} go back to Ready to invoice.`}`)) return;
     setBusy(status); try { await api(`/api/ops/invoices/${d.id}/status`, { method: 'POST', json: { status } }); toast(`Marked ${status}.`); load(); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); }
   }
   async function saveEdit() { try { const r = await api(`/api/ops/invoices/${d.id}`, { method: 'PATCH', json: ed }); toast(r.changed ? `Saved. The ${d.status === 'draft' ? 'earlier' : 'sent'} version is kept.` : 'Nothing changed.'); setEd(null); load(); } catch (e: any) { toastErr(e.message); } }
@@ -495,22 +495,22 @@ export function InvoicePage({ id }: { id: string }) {
           <label className="small stack">Issued<input className="input sm" type="date" value={ed.issue_date} onChange={e => setEd({ ...ed, issue_date: e.target.value })} /></label>
           <label className="small stack">Due<input className="input sm" type="date" value={ed.due_date} onChange={e => setEd({ ...ed, due_date: e.target.value })} /></label>
           <label className="small stack">PO<input className="input sm" value={ed.po} onChange={e => setEd({ ...ed, po: e.target.value })} /></label>
-          <label className="small stack">{ow('AFE', 'Cost code')}<input className="input sm" value={ed.afe} onChange={e => setEd({ ...ed, afe: e.target.value })} /></label>
+          <label className="small stack">{ow('AFE', 'Reference')}<input className="input sm" value={ed.afe} onChange={e => setEd({ ...ed, afe: e.target.value })} /></label>
         </div>
         <label className="small stack">Notes<textarea className="input" rows={2} value={ed.notes} onChange={e => setEd({ ...ed, notes: e.target.value })} /></label>
-        <p className="tiny mute" style={{ margin: 0 }}>{d.own_line ? 'The amount comes from the signed quote. To change it, void this one and draft another from the quote.' : <>The lines come from its {d.masters?.length ? 'approved master tickets' : 'tickets'}. To change a line, void the invoice, fix the {d.masters?.length ? 'master ticket' : 'ticket'} and invoice it again.</>}</p>
+        <p className="tiny mute" style={{ margin: 0 }}>{d.own_line ? 'The amount comes from the signed quote. To change it, void this one and draft another from the quote.' : <>The lines come from its {d.masters?.length ? 'approved master work orders' : 'tickets'}. To change a line, void the invoice, fix the {d.masters?.length ? 'master work order' : 'ticket'} and invoice it again.</>}</p>
         <div className="row" style={{ gap: 8 }}><button className="btn sm" onClick={saveEdit}>Save</button><button className="btn ghost sm" onClick={() => setEd(null)}>Cancel</button></div>
       </div></div>}
       <InvoicePayments inv={d} pay={pay} reload={reloadPay} />
-      <div className="sheet noprint" style={{ marginBottom: 12 }}><div className="sheet-b"><RecordFiles owner="invoice" id={d.id} note="office only: the PO, the signed ticket, remittance" /></div></div>
+      <div className="sheet noprint" style={{ marginBottom: 12 }}><div className="sheet-b"><RecordFiles owner="invoice" id={d.id} note="office only: the PO, the signed work order, remittance" /></div></div>
       <div className="sheet invoice">
         <div className="inv-top"><div>{meta.settings.hasLogo && <img src="/api/ops/setup/logo" alt="" />}<b>{meta.settings.details?.legalName || d.company}</b>{meta.settings.details?.address && <div className="small mute" style={{ whiteSpace: 'pre-line' }}>{meta.settings.details.address}</div>}{(meta.settings.details?.phone || meta.settings.details?.email) && <div className="small mute">{[meta.settings.details?.phone, meta.settings.details?.email].filter(Boolean).join(' · ')}</div>}{meta.settings.details?.gst && <div className="small mute">GST {meta.settings.details.gst}</div>}</div><div className="inv-no"><div className="eyebrow">Invoice</div><h1 className="mono">{d.number}</h1></div></div>
-        <div className="inv-meta"><div><div className="eyebrow">Bill to</div><b>{d.customer}</b>{d.billing_email && <div className="small mute">{d.billing_email}</div>}</div><dl className="facts"><dt>Issued</dt><dd>{d.issue_date}</dd><dt>Due</dt><dd>{d.due_date}{d.kind === 'deposit' ? ' · on receipt' : ` · Net ${d.terms_days}`}</dd>{d.po && <><dt>PO</dt><dd>{d.po}</dd></>}{d.afe && <><dt>AFE</dt><dd>{d.afe}</dd></>}</dl></div>
-        <table className="log inv-lines"><thead><tr><th>Ticket · item</th><th className="n">Qty</th><th className="n">Rate</th><th className="n">Amount</th></tr></thead>
+        <div className="inv-meta"><div><div className="eyebrow">Bill to</div><b>{d.customer}</b>{d.billing_email && <div className="small mute">{d.billing_email}</div>}</div><dl className="facts"><dt>Issued</dt><dd>{d.issue_date}</dd><dt>Due</dt><dd>{d.due_date}{d.kind === 'deposit' ? ' · on receipt' : ` · Net ${d.terms_days}`}</dd>{d.po && <><dt>PO</dt><dd>{d.po}</dd></>}{d.afe && <><dt>reference</dt><dd>{d.afe}</dd></>}</dl></div>
+        <table className="log inv-lines"><thead><tr><th>Work order · item</th><th className="n">Qty</th><th className="n">Rate</th><th className="n">Amount</th></tr></thead>
           <tbody>{d.own_line && <tr><td>{d.own_line.label}</td><td className="n">1</td><td className="n">{$(d.own_line.amount)}</td><td className="n">{$(d.own_line.amount)}</td></tr>}{(d.masters ?? []).map((m: any) => [
             <tr key={m.id}><td colSpan={4} className="grp"><Link to={`/projects/${m.project}/master/${m.work_date}/${m.shift}`}><b className="mono">{m.number}</b></Link> · {m.work_date} · {m.shift === 'night' ? 'night' : 'day'} shift · {m.project}<span className="mute"> · checked by {m.checked_by}, reviewed by {m.reviewed_by}, approved by {m.approved_by}</span></td></tr>,
-            ...m.lines.map((l: any) => <tr key={l.id}><td>{l.label}{l.detail && <div className="tiny mute">{l.detail}</div>}</td><td className="n" style={{ whiteSpace: 'nowrap' }}>{l.qty} {l.uom}</td><td className="n">{l.rate == null ? <span className="tiny mute">on ticket</span> : $(l.rate)}</td><td className="n">{$(l.amount)}</td></tr>),
-            m.tickets.length > 0 && <tr key={`${m.id}-t`}><td colSpan={4} className="tiny mute">Field tickets on this master ticket: {m.tickets.map((x: any, i: number) => <span key={x.id}>{i > 0 && ', '}<Link to={`/tickets/${x.id}`} className="mono">{x.number}</Link></span>)}</td></tr>,
+            ...m.lines.map((l: any) => <tr key={l.id}><td>{l.label}{l.detail && <div className="tiny mute">{l.detail}</div>}</td><td className="n" style={{ whiteSpace: 'nowrap' }}>{l.qty} {l.uom}</td><td className="n">{l.rate == null ? <span className="tiny mute">on work order</span> : $(l.rate)}</td><td className="n">{$(l.amount)}</td></tr>),
+            m.tickets.length > 0 && <tr key={`${m.id}-t`}><td colSpan={4} className="tiny mute">Work orders on this master work order: {m.tickets.map((x: any, i: number) => <span key={x.id}>{i > 0 && ', '}<Link to={`/tickets/${x.id}`} className="mono">{x.number}</Link></span>)}</td></tr>,
           ])}{d.tickets.map((tk: any) => [
             <tr key={tk.id}><td colSpan={4} className="grp"><Link to={`/tickets/${tk.id}`}><b className="mono">{tk.number}</b></Link> · {tk.work_date}{tk.unit_no && <> · {tk.unit_no}</>}{tk.job_number && <> · {tk.job_number}</>}{tk.lsd && <> · <span className="mono">{tk.lsd}</span></>}{tk.signed_name && <span className="mute"> · approved by {tk.signed_name}</span>}</td></tr>,
             ...tk.lines.map((l: any) => <tr key={l.id}><td>{l.label}</td><td className="n">{l.qty} {l.uom}</td><td className="n">{$(l.rate)}</td><td className="n">{$(l.amount)}</td></tr>),
@@ -542,24 +542,24 @@ export function PriceBook() {
   const rows = d.items.filter((i: any) => cust ? true : !i.customer_id);
   const special = (code: string) => d.items.find((i: any) => i.customer_id && i.code === code);
   async function save() {
-    try { const { dated, rate_from, base_rate, ...body } = edit; await api('/api/ops/prices', { method: 'POST', json: { ...body, rate: base_rate ?? edit.rate } }); toast('Saved. New tickets use this rate.'); setEdit(null); load(); } catch (e: any) { toastErr(e.message); }
+    try { const { dated, rate_from, base_rate, ...body } = edit; await api('/api/ops/prices', { method: 'POST', json: { ...body, rate: base_rate ?? edit.rate } }); toast('Saved. New work orders use this rate.'); setEdit(null); load(); } catch (e: any) { toastErr(e.message); }
   }
   async function addDated() {
-    try { await api(`/api/ops/prices/${edit.id}/rates`, { method: 'POST', json: nr }); toast(`From ${nr.effective_from}, new tickets start at $${nr.rate}. Earlier tickets keep their rate.`); setNr(null); load(); } catch (e: any) { toastErr(e.message); }
+    try { await api(`/api/ops/prices/${edit.id}/rates`, { method: 'POST', json: nr }); toast(`From ${nr.effective_from}, new work orders start at $${nr.rate}. Earlier work orders keep their rate.`); setNr(null); load(); } catch (e: any) { toastErr(e.message); }
   }
   async function takeBack(rid: string) {
     try { await api(`/api/ops/prices/${edit.id}/rates/${rid}`, { method: 'DELETE' }); toast('Rate change taken back.'); load(); } catch (e: any) { toastErr(e.message); }
   }
   async function standard() {
-    try { const r = await api('/api/ops/prices/standard', { method: 'POST' }); toast(`${r.added} standard items added. Change each rate to yours before the first ticket.`); load(); } catch (e: any) { toastErr(e.message); }
+    try { const r = await api('/api/ops/prices/standard', { method: 'POST' }); toast(`${r.added} standard items added. Change each rate to yours before the first work order.`); load(); } catch (e: any) { toastErr(e.message); }
   }
   return (
     <>
-      <div className="head"><div><h1>Price book</h1><p>Standard rates, with customer rates that override them (MSA pricing). Tickets fill in from here; any line typed over gets flagged for the office.</p></div>{billing && <button className="btn" onClick={() => setEdit({ customer_id: cust, code: '', label: '', kind: 'equipment', uom: 'hr', rate: 0, unit_type: '' })}>+ Add {cust ? 'customer rate' : 'item'}</button>}</div>
+      <div className="head"><div><h1>Price book</h1><p>Standard rates, with customer rates that override them (service agreement pricing). Work orders fill in from here; any line typed over gets flagged for the office.</p></div>{billing && <button className="btn" onClick={() => setEdit({ customer_id: cust, code: '', label: '', kind: 'equipment', uom: 'hr', rate: 0, unit_type: '' })}>+ Add {cust ? 'customer rate' : 'item'}</button>}</div>
       <div className="filters"><select className="select sm" style={{ width: 'auto', minWidth: 220 }} value={cust} onChange={e => setCust(e.target.value)}><option value="">Standard rates</option>{d.customers.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>{cust && <span className="small mute">Showing what this customer pays. Their own rates are marked.</span>}</div>
       {!cust && rows.length === 0 && <div className="sheet" style={{ marginBottom: 14 }}><div className="sheet-b stack small">
         <b>Your price book is empty.</b>
-        <span className="mute">Field tickets fill in their lines from here: one rate per unit type, plus labour, mileage, fees and materials. Add your own items with the button above{oilfield ? <>, or start from a standard list of oilfield items (vac truck, hydrovac, pressure truck, mileage, H2S monitor, disposal and more) and change every rate to yours</> : null}.</span>
+        <span className="mute">Work orders fill in their lines from here: one rate per unit type, plus labour, mileage, fees and materials. Add your own items with the button above{oilfield ? <>, or start from the standard list for your trade and change every rate to yours</> : null}.</span>
         {billing && oilfield && <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={standard}>Start from the standard list</button>}
       </div></div>}
       <div className="sheet scroll-x">
@@ -576,13 +576,13 @@ export function PriceBook() {
         <div className="panel" role="dialog" aria-label="Price item">
           <div className="panel-h"><div><div className="eyebrow">{edit.customer_id ? `Rate for ${d.customers.find((c: any) => c.id === edit.customer_id)?.name}` : 'Standard rate'}</div><h2 className="row wrap">{edit.id ? 'Edit item' : 'New item'}{edit.id && <EditedMark tbl="price_items" id={edit.id} bump={`${edit.code}|${edit.label}|${edit.rate}`} onRestore={() => { setEdit(null); load(); }} />}</h2></div><button className="x" onClick={() => setEdit(null)}>×</button></div>
           <div className="panel-b">
-            <div className="grid g2"><div className="field"><label>Code</label><input className="input" value={edit.code} disabled={!!edit.customer_id && !edit.id && !!edit.code} onChange={e => setEdit({ ...edit, code: e.target.value.toUpperCase() })} placeholder="VAC" /></div><div className="field"><label>Type</label><select className="select" value={edit.kind} onChange={e => setEdit({ ...edit, kind: e.target.value })}>{d.kinds.map((k: string) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></div></div>
-            <div className="field"><label>Name on the ticket</label><input className="input" value={edit.label} onChange={e => setEdit({ ...edit, label: e.target.value })} /></div>
+            <div className="grid g2"><div className="field"><label>Code</label><input className="input" value={edit.code} disabled={!!edit.customer_id && !edit.id && !!edit.code} onChange={e => setEdit({ ...edit, code: e.target.value.toUpperCase() })} placeholder="Short code" /></div><div className="field"><label>Type</label><select className="select" value={edit.kind} onChange={e => setEdit({ ...edit, kind: e.target.value })}>{d.kinds.map((k: string) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></div></div>
+            <div className="field"><label>Name</label><input className="input" value={edit.label} onChange={e => setEdit({ ...edit, label: e.target.value })} /></div>
             <div className="grid g2"><div className="field"><label>{edit.id && edit.dated?.length ? 'Rate before any dated change ($)' : 'Rate ($)'}</label><input className="input" inputMode="decimal" value={edit.id ? edit.base_rate ?? edit.rate : edit.rate} disabled={!!edit.rate_from} onChange={e => setEdit({ ...edit, rate: e.target.value, base_rate: e.target.value })} />{edit.rate_from && <div className="tiny mute">Changed on {edit.rate_from}. Add a dated rate below instead.</div>}</div><div className="field"><label>Per</label><select className="select" value={edit.uom} onChange={e => setEdit({ ...edit, uom: e.target.value })}>{d.uoms.map((u: string) => <option key={u}>{u}</option>)}</select></div></div>
             {edit.id && billing && <div className="field" role="group" aria-label="Rate changes">
               <label>Rate changes by date</label>
-              <div className="tiny mute" style={{ marginBottom: 6 }}>New tickets dated on or after the date start at the new rate. Tickets before it keep the old one, so an MSA renewal or a January increase never rewrites last month.</div>
-              {(edit.dated ?? []).length === 0 ? <div className="small mute">No dated changes. Every ticket uses {$(Number(edit.base_rate ?? edit.rate))}/{edit.uom}.</div> : <table className="log dense"><tbody>
+              <div className="tiny mute" style={{ marginBottom: 6 }}>New work orders dated on or after the date start at the new rate. Work orders before it keep the old one, so an MSA renewal or a January increase never rewrites last month.</div>
+              {(edit.dated ?? []).length === 0 ? <div className="small mute">No dated changes. Every work order uses {$(Number(edit.base_rate ?? edit.rate))}/{edit.uom}.</div> : <table className="log dense"><tbody>
                 <tr><td className="small mute">Before {edit.dated[0].effective_from}</td><td className="n">{$(Number(edit.base_rate ?? edit.rate))}</td><td /></tr>
                 {edit.dated.map((x: any) => <tr key={x.id}><td className="small">From {x.effective_from}{x.note && <div className="tiny mute" style={{ whiteSpace: 'normal' }}>{x.note}</div>}<div className="tiny mute">{x.created_by}</div></td><td className="n">{$(x.rate)}</td><td className="n">{x.past ? <span className="tiny mute">In force</span> : <button className="btn ghost sm" onClick={() => takeBack(x.id)}>Take back</button>}</td></tr>)}
               </tbody></table>}
@@ -618,21 +618,21 @@ export function ApprovePage({ token }: { token: string }) {
   const tk = d.ticket;
   return (
     <div className="approve-wrap">
-      <div className="row" style={{ marginBottom: 16 }}><img src="/logo.svg" alt="" style={{ width: 28, height: 28, borderRadius: 6 }} /><b>{d.company}</b><span className="sp" /><span className="tiny mute">Field ticket approval</span></div>
+      <div className="row" style={{ marginBottom: 16 }}><img src="/logo.svg" alt="" style={{ width: 28, height: 28, borderRadius: 6 }} /><b>{d.company}</b><span className="sp" /><span className="tiny mute">Work order approval</span></div>
       <div className="sheet">
         <div className="sheet-h"><div><h1 className="mono" style={{ fontSize: 22 }}>{tk.number}</h1><div className="small mute">{tk.customer} · {dayLabel(tk.work_date)}{tk.unit_no && ` · unit ${tk.unit_no}`}{tk.job_number && ` · job ${tk.job_number}`}</div></div><span className={`pill ${TONE[tk.status]}`}>{tk.status === 'submitted' ? 'Needs your approval' : tk.status_label}</span></div>
         <div className="sheet-b stack" style={{ gap: 10 }}>
-          <dl className="facts">{tk.site && <><dt>Site</dt><dd className="mono">{tk.site}</dd></>}{tk.start_at && <><dt>On site</dt><dd>{hm(tk.start_at)}–{hm(tk.end_at)}</dd></>}{tk.po && <><dt>PO</dt><dd>{tk.po}</dd></>}{tk.afe && <><dt>AFE</dt><dd>{tk.afe}</dd></>}{tk.crew.length > 0 && <><dt>Crew</dt><dd>{tk.crew.map((c: any) => c.name).join(', ')}</dd></>}</dl>
+          <dl className="facts">{tk.site && <><dt>Site</dt><dd className="mono">{tk.site}</dd></>}{tk.start_at && <><dt>On site</dt><dd>{hm(tk.start_at)}–{hm(tk.end_at)}</dd></>}{tk.po && <><dt>PO</dt><dd>{tk.po}</dd></>}{tk.afe && <><dt>reference</dt><dd>{tk.afe}</dd></>}{tk.crew.length > 0 && <><dt>Staff</dt><dd>{tk.crew.map((c: any) => c.name).join(', ')}</dd></>}</dl>
           {tk.description && <div className="small" style={{ whiteSpace: 'pre-wrap' }}>{tk.description}</div>}
         </div>
         <div className="sign-sum" style={{ margin: '0 16px 16px' }}>{tk.lines.map((l: any, i: number) => <div key={i}><span>{l.label}</span><span className="mute">{l.qty} {l.uom} × {$(l.rate)}</span><b>{$(l.amount)}</b></div>)}<div><span>GST 5%</span><span /><b>{$(tk.gst)}</b></div><div className="grand"><span>Total</span><span /><b>{$(tk.total)}</b></div></div>
         {tk.photos.length > 0 && <div className="tphotos" style={{ padding: '0 16px 16px' }}>{tk.photos.map((p: string) => <a key={p} href={`${base}/photos/${p}`} target="_blank" rel="noreferrer"><img src={`${base}/photos/${p}`} alt="" loading="lazy" /></a>)}</div>}
       </div>
       {done ? <div className={`cf ${done === 'approve' ? 'ok' : 'warn'}`} style={{ marginTop: 14 }}><i>✓</i>{done === 'approve' ? `Approved. Thanks, ${name.split(' ')[0]}. ${d.company} has been told.` : `Sent back to ${d.company} with your note. They’ll fix it and send it again.`}</div>
-        : tk.status !== 'submitted' ? <div className="cf ok" style={{ marginTop: 14 }}><i>✓</i>This ticket is {tk.status_label.toLowerCase()}{tk.signed_name ? ` (${tk.signed_name})` : ''}. Nothing to do.</div>
+        : tk.status !== 'submitted' ? <div className="cf ok" style={{ marginTop: 14 }}><i>✓</i>This work order is {tk.status_label.toLowerCase()}{tk.signed_name ? ` (${tk.signed_name})` : ''}. Nothing to do.</div>
         : <div className="sheet" style={{ marginTop: 14 }}><div className="sheet-b stack" style={{ gap: 12 }}>
           <div className="field"><label>Your name</label><input className="input" autoComplete="name" value={name} onChange={e => setName(e.target.value)} /></div>
-          {mode === 'dispute' ? <div className="field"><label>What needs fixing?</label><textarea className="input" rows={3} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. crew left site at 3:30, not 5:00" /></div> : <><SignaturePad onChange={setSig} /><div className="tiny mute">Signing is optional. Typing your name and approving is enough.</div></>}
+          {mode === 'dispute' ? <div className="field"><label>What needs fixing?</label><textarea className="input" rows={3} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. staff left site at 3:30, not 5:00" /></div> : <><SignaturePad onChange={setSig} /><div className="tiny mute">Signing is optional. Typing your name and approving is enough.</div></>}
           <div className="row" style={{ flexWrap: 'wrap' }}>
             {mode === 'dispute' ? <><button className="btn ghost" onClick={() => setMode('')}>Back</button><span className="sp" /><button className="btn danger" disabled={busy || !name.trim() || !reason.trim()} onClick={() => submit('dispute')}>{busyLabel(busy, 'Send back with note', 'Sending')}</button></>
               : <><button className="btn ghost" onClick={() => setMode('dispute')}>Something’s wrong</button><span className="sp" /><button className="btn" disabled={busy || !name.trim()} onClick={() => submit('approve')}>{busyLabel(busy, `Approve ${$(tk.total)}`, 'Approving')}</button></>}
@@ -657,8 +657,8 @@ export function PortalTickets() {
   return (
     <>
       <div className="sheet">
-        <div className="sheet-h"><div><h2>Field tickets</h2><div className="tiny mute">{waiting.length ? `${waiting.length} waiting for your approval` : 'Nothing waiting on you'}</div></div>{sel.size > 0 && <button className="btn sm" disabled={busy} onClick={batch}>{busyLabel(busy, `Approve ${sel.size}`, 'Approving')}</button>}</div>
-        {d.tickets.length === 0 ? <div className="empty small">Tickets show here once the crew sends them.</div> : (
+        <div className="sheet-h"><div><h2>Work orders</h2><div className="tiny mute">{waiting.length ? `${waiting.length} waiting for your approval` : 'Nothing waiting on you'}</div></div>{sel.size > 0 && <button className="btn sm" disabled={busy} onClick={batch}>{busyLabel(busy, `Approve ${sel.size}`, 'Approving')}</button>}</div>
+        {d.tickets.length === 0 ? <div className="empty small">Work orders show here once the team sends them.</div> : (
           <table className="log dense"><tbody>{d.tickets.slice(0, 40).map((t: any) => (
             <tr key={t.id} className="click" onClick={() => setOpen(t.id)}>
               <td style={{ width: 28 }} onClick={e => e.stopPropagation()}>{t.status === 'submitted' && <input type="checkbox" aria-label={`Select ${t.number}`} checked={sel.has(t.id)} onChange={e => { const s = new Set(sel); e.target.checked ? s.add(t.id) : s.delete(t.id); setSel(s); }} />}</td>
@@ -682,13 +682,13 @@ function PortalTicket({ id, onClose, onDone }: { id: string; onClose: () => void
   return (
     <>
       <div className="panel-back" onClick={onClose} />
-      <div className="panel" role="dialog" aria-label="Field ticket">
-        <div className="panel-h"><div><div className="eyebrow">Field ticket from {meta?.company.name}</div><h2 className="mono">{tk?.number ?? '…'}</h2>{tk && <div className="tiny mute">{dayLabel(tk.work_date)}{tk.unit_no && ` · ${tk.unit_no}`}{tk.site && ` · ${tk.site}`}</div>}</div><button className="x" onClick={onClose}>×</button></div>
+      <div className="panel" role="dialog" aria-label="Work order">
+        <div className="panel-h"><div><div className="eyebrow">Work order from {meta?.company.name}</div><h2 className="mono">{tk?.number ?? '…'}</h2>{tk && <div className="tiny mute">{dayLabel(tk.work_date)}{tk.unit_no && ` · ${tk.unit_no}`}{tk.site && ` · ${tk.site}`}</div>}</div><button className="x" onClick={onClose}>×</button></div>
         <div className="panel-b">{!tk ? <Skeleton rows={6} /> : <>
           {tk.description && <div className="small">{tk.description}</div>}
           <div className="sign-sum">{tk.lines.map((l: any, i: number) => <div key={i}><span>{l.label}</span><span className="mute">{l.qty} {l.uom}</span><b>{$(l.amount)}</b></div>)}<div><span>GST</span><span /><b>{$(tk.gst)}</b></div><div className="grand"><span>Total</span><span /><b>{$(tk.total)}</b></div></div>
           {tk.photos.length > 0 && <div className="tphotos">{tk.photos.map((p: string) => <img key={p} src={`/api/ops/portal/tickets/${tk.id}/photos/${p}`} alt="" loading="lazy" />)}</div>}
-          <Comments entity="ticket" id={tk.id} title="Questions about this ticket" />
+          <Comments entity="ticket" id={tk.id} title="Questions about this work order" />
           {tk.status === 'submitted' ? <>
             <div className="field"><label>Your name</label><input className="input" value={name} onChange={e => setName(e.target.value)} /></div>
             {mode === 'dispute' ? <div className="field"><label>What needs fixing?</label><textarea className="input" rows={3} value={reason} onChange={e => setReason(e.target.value)} /></div> : <SignaturePad onChange={setSig} />}

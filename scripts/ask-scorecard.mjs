@@ -1,9 +1,9 @@
-// Ask scorecard: real owner questions against the local Northbound data, graded against right answers that are
+// Ask scorecard: real owner questions against the local sample data, graded against right answers that are
 // worked out from the app's own API at run time (so the key stays right as the demo dates roll forward).
 // Each run asks the live model once per question, so it spends a little AI money. Keep runs few.
 //   BASE=http://localhost:8795 DATABASE_URL=postgres://srops@127.0.0.1:54330/solutions node scripts/ask-scorecard.mjs [label] [--only id,id]
 // Local only: it mints test-user sessions straight into the database and refuses any non-local database.
-// Writes demo/out/ask-scorecard-<label>.json (every answer). Record the result in docs/ASK-SCORECARD.md by hand.
+// Writes demo/out/ask-scorecard-<label>.json (every answer). Record the result in docs/history/ASK-SCORECARD.md by hand.
 import fs from 'node:fs';
 import pg from 'pg';
 import { createHash, randomBytes } from 'node:crypto';

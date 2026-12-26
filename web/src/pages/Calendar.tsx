@@ -1,5 +1,5 @@
-// Calendar: jobs, shop days, time off, ticket/CVIP expiries and invoices due, by month or week.
-// Drag a job to another day and its trucks and crew move with it (checked like any booking).
+// Calendar: jobs, shop days, time off, certificate and inspection expiries and invoices due, by month or week.
+// Drag a job to another day and its vehicles and staff move with it (checked like any booking).
 // Type "Kyle off Thursday" or paste a request to add it. Subscribe to keep it on your phone's calendar.
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -36,7 +36,7 @@ export default function Calendar() {
   async function move(e: any, day: string, force = false) {
     try { const r = await api('/api/ops/calendar/move', { method: 'POST', json: { job_id: e.job_id, date: day, force } }); toast(`${e.title.split(' ')[0]} moved to ${dayLabel(day, { weekday: 'short', month: 'short', day: 'numeric' })}${r.warnings?.length ? ` · ${r.warnings.length} warning${r.warnings.length > 1 ? 's' : ''}` : ''}.`); load(); }
     catch (er: any) {
-      if (er.status === 409) { const msg = er.data.conflicts.filter((c: any) => c.level === 'block').map((c: any) => `• ${c.msg}`).join('\n'); if (confirm(`Some trucks or crew can’t go on ${day}:\n${msg}\n\nMove the job anyway and take those trucks off so you can rebook them?`)) move(e, day, true); }
+      if (er.status === 409) { const msg = er.data.conflicts.filter((c: any) => c.level === 'block').map((c: any) => `• ${c.msg}`).join('\n'); if (confirm(`Some vehicles or staff can’t go on ${day}:\n${msg}\n\nMove the job anyway and take those vehicles off so you can rebook them?`)) move(e, day, true); }
       else toastErr(er.message);
     }
   }
@@ -54,7 +54,7 @@ export default function Calendar() {
         <button className="btn ghost sm" onClick={() => setFeeds(true)}>Add to phone calendar</button>
         {meta.role !== 'customer' && meta.role !== 'sales' && <button className="btn sm" onClick={() => setQuick(true)}>+ Add</button>}
       </div>
-      <div className="filters cal-legend">{Object.entries(KIND_LABEL).filter(([k]) => k !== 'invoice' || can(meta, 'billing')).map(([k, l]) => <label key={k} className={`chip ev-${k} ${show[k] ? 'on' : ''}`}><input type="checkbox" checked={show[k]} onChange={e => setShow({ ...show, [k]: e.target.checked })} />{l}</label>)}{can(meta, 'book') && <span className="tiny mute">Drag a job to move it and its trucks.</span>}</div>
+      <div className="filters cal-legend">{Object.entries(KIND_LABEL).filter(([k]) => k !== 'invoice' || can(meta, 'billing')).map(([k, l]) => <label key={k} className={`chip ev-${k} ${show[k] ? 'on' : ''}`}><input type="checkbox" checked={show[k]} onChange={e => setShow({ ...show, [k]: e.target.checked })} />{l}</label>)}{can(meta, 'book') && <span className="tiny mute">Drag a job to move it and its vehicles.</span>}</div>
       <div className={`cal ${view === 'two' ? 'week two' : view}`}>
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(w => <div key={w} className="cal-wd">{w}</div>)}
         {Array.from({ length: days }, (_, i) => addDays(first, i)).map(day => {
@@ -78,7 +78,7 @@ export default function Calendar() {
       {quick && <>
         <div className="panel-back" onClick={() => { setQuick(false); setAdding(null); }} />
         <div className="panel" role="dialog" aria-label="Add to the calendar">
-          <div className="panel-h"><div><div className="eyebrow">Add to the calendar</div><h2>Type it the way you’d say it</h2><div className="tiny mute">“Kyle off next Thursday and Friday” · “V-104 in the shop Monday 8am for brakes” · paste a customer’s text asking for a truck</div></div><button className="x" onClick={() => { setQuick(false); setAdding(null); }}>×</button></div>
+          <div className="panel-h"><div><div className="eyebrow">Add to the calendar</div><h2>Type it the way you’d say it</h2><div className="tiny mute">“Kyle off next Thursday and Friday” · “V-104 in the shop Monday 8am for brakes” · paste a customer’s text asking for a vehicle</div></div><button className="x" onClick={() => { setQuick(false); setAdding(null); }}>×</button></div>
           <div className="panel-b">{adding ? <Review r={adding} onDone={res => { setAdding(null); if (res) { setQuick(false); load(); } }} /> : <CaptureBox compact hint="calendar" placeholder="Kyle off next Thursday and Friday" onRead={setAdding} />}</div>
         </div>
       </>}
@@ -101,7 +101,7 @@ export function Feeds({ onClose, kind, refId, label, onMade }: { onClose: () => 
         <div className="panel-h"><div><div className="eyebrow">Calendar subscription</div><h2>{f ? f.label : label ?? 'Add to your phone’s calendar'}</h2><div className="tiny mute">Shows in Google, Apple or Outlook calendar and updates by itself when the board changes (most apps refresh every 30 minutes to a few hours).</div></div><button className="x" onClick={onClose}>×</button></div>
         <div className="panel-b">
           {!f ? <div className="stack" style={{ gap: 8 }}>
-            <button className="btn" disabled={busy} onClick={() => make('me')}>{meta?.role === 'customer' ? 'Our jobs with you' : meta?.personId ? 'My work (my trucks, sites, times)' : 'All jobs'}</button>
+            <button className="btn" disabled={busy} onClick={() => make('me')}>{meta?.role === 'customer' ? 'Our jobs with you' : meta?.personId ? 'My work (my vehicles, sites, times)' : 'All jobs'}</button>
             {office && meta?.personId && <button className="btn ghost" disabled={busy} onClick={() => make('company')}>Every job (whole company)</button>}
           </div> : <div className="stack" style={{ gap: 10 }}>
             <a className="btn" href={f.webcal}>Open in Apple / Outlook calendar</a>

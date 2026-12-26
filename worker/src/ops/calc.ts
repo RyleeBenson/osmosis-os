@@ -13,7 +13,6 @@ import { holdBuild } from './seats';
 import { isGuest } from '../guest';
 import { paced } from '../limits';
 import { checkSpec, runCalc, type CalcSpec } from './calcEval';
-import { sampleKind } from './sample-service';
 import { localToday } from './sample';
 import { PRODUCT } from '../brand.ts';
 
@@ -37,16 +36,6 @@ export function autoCheck(raw: unknown): CalcSpec {
 
 /** Two sample calculators for the demo company, already checked, so the screen is never empty. Plain arithmetic only. */
 const SAMPLES: { id: string; title: string; description: string; spec: CalcSpec }[] = [
-  { id: 'tank', title: 'Tank volume from a strap', description: 'Fluid in an upright round tank from its diameter and the fluid height, and how many truck loads that is.',
-    spec: { inputs: [{ key: 'diameter', label: 'Tank diameter', unit: 'm', kind: 'number', default: 3.66, min: 0.5, max: 30 }, { key: 'height', label: 'Fluid height', unit: 'm', kind: 'number', default: 2.4, min: 0, max: 20 }, { key: 'truck', label: 'Truck tank size', unit: 'm³', kind: 'choice', default: 13, options: [{ label: 'Vac truck, 13 m³', value: 13 }, { label: 'Tri-axle, 16 m³', value: 16 }, { label: 'Semi vac, 30 m³', value: 30 }] }],
-      outputs: [{ key: 'volume', label: 'Fluid volume', unit: 'm³', formula: 'pi * (diameter / 2) ^ 2 * height', decimals: 1 }, { label: 'Fluid volume', unit: 'bbl', formula: 'volume * 6.2898', decimals: 0 }, { label: 'Truck loads, rounded up', unit: '', formula: 'ceil(volume / truck)', decimals: 0 }],
-      notes: 'For an upright round tank with a flat bottom. 1 m³ is 6.2898 barrels. Loads are rounded up to whole loads.' } },
-  { id: 'tally', title: 'Pipe tally', description: 'Total length of a string from the joint count and the average joint length, and how far short or over it is.',
-    spec: { inputs: [{ key: 'joints', label: 'Joints', unit: 'jts', kind: 'number', default: 120, min: 0, max: 2000 }, { key: 'avg', label: 'Average joint length', unit: 'm', kind: 'number', default: 9.6, min: 1, max: 15 }, { key: 'target', label: 'Depth needed', unit: 'm', kind: 'number', default: 1150, min: 0, max: 10000 }],
-      outputs: [{ key: 'total', label: 'String length', unit: 'm', formula: 'joints * avg', decimals: 1 }, { label: 'Over (or short if negative)', unit: 'm', formula: 'total - target', decimals: 1 }, { label: 'Joints needed for the depth', unit: 'jts', formula: 'ceil(target / avg)', decimals: 0 }],
-      notes: 'Uses the average joint length. Tally each joint when the exact length matters.' } },
-];
-const SVC_SAMPLES: typeof SAMPLES = [
   { id: 'tolerance', title: 'Scale reading within tolerance', description: 'How far a scale reads off a test weight, as a percent, and whether it passes the tolerance you give.',
     spec: { inputs: [{ key: 'test', label: 'Test weight on the scale', unit: 'kg', kind: 'number', default: 10000, min: 1, max: 100000 }, { key: 'shown', label: 'Scale shows', unit: 'kg', kind: 'number', default: 10020, min: 0, max: 100000 }, { key: 'tol', label: 'Tolerance', unit: '%', kind: 'choice', default: 0.1, options: [{ label: '0.1% (trade)', value: 0.1 }, { label: '0.25%', value: 0.25 }, { label: '0.5% (process)', value: 0.5 }] }],
       outputs: [{ key: 'off', label: 'Off by', unit: 'kg', formula: 'shown - test', decimals: 1 }, { key: 'pct', label: 'Off by', unit: '%', formula: 'abs(off) / test * 100', decimals: 3 }, { label: 'Room left before it fails', unit: '%', formula: 'tol - pct', decimals: 3 }],
@@ -59,7 +48,7 @@ const SVC_SAMPLES: typeof SAMPLES = [
 async function seedSampleCalculators(env: Env, t: Tenant) {
   if (await env.DB.prepare('SELECT 1 FROM calculators WHERE company_id=? AND sample=1 LIMIT 1').bind(t.company.id).first()) return;
   const now = nowIso();
-  await env.DB.batch((sampleKind(t.settings) === 'service' ? SVC_SAMPLES : SAMPLES).map(s => env.DB.prepare(`INSERT OR IGNORE INTO calculators (id,company_id,title,description,request,spec,status,review_note,requested_by,requested_by_id,reviewed_by,reviewed_at,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,'approved','','Sample','','Service Road',?,1,?,?)`)
+  await env.DB.batch((SAMPLES).map(s => env.DB.prepare(`INSERT OR IGNORE INTO calculators (id,company_id,title,description,request,spec,status,review_note,requested_by,requested_by_id,reviewed_by,reviewed_at,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,'approved','','Sample','','Service Road',?,1,?,?)`)
     .bind(`calc-${t.company.id}-${s.id}`.slice(0, 60), t.company.id, s.title, s.description, 'Sample calculator', JSON.stringify(checkSpec(s.spec)), now, now, now)));
 }
 

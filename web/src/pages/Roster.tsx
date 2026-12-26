@@ -1,24 +1,24 @@
 // Roster (large-project companies). The company roster shows everyone across every project and the board for the
 // weeks ahead, by day and shift, with the flags a planner must clear before the day comes: double-booked, rostered
-// over time off, long runs, past Alberta's 24-day rest rule, nights straight into days. The same grid sits on each
+// over time off, long runs, past the rest rule where the company works, nights straight into days. The same grid sits on each
 // project page with what each shift needs against who is working it, and "Fill from the bench" finds people who are
-// free. Server: worker/src/ops/roster.ts (engine, company roster) and projects.ts (project roster, free list, crew).
+// free. Server: worker/src/ops/roster.ts (engine, company roster) and projects.ts (project roster, free list, staff).
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { toastErr, Skeleton, Link, useRoute } from '../ui';
 import { useMeta, roleWord } from '../ops';
 
-export const FLAG_LABEL: Record<string, string> = { double: 'Double-booked', off: 'Over time off', rest: 'Past the rest rule', run: 'Near the rest rule', flip: 'Nights into days' };
-export const flagText = (f: string, warnRun: number) => ({
+export const FLAG_LABEL: Record<string, string> = { double: 'Double-booked', off: 'Over time off', rest: 'Past the rest rule', run: 'Long run of days', flip: 'Nights into days' };
+export const flagText = (f: string, warnRun: number, rest = 0) => ({
   double: 'Double-booked: on two projects or jobs, or on both shifts, this day.',
   off: 'Rostered on a day they booked off.',
-  rest: 'Past Alberta\'s rest rule: after 24 work days in a row, 4 days off in a row are due.',
+  rest: `Past the rest rule where you work: after ${rest} work days in a row, 4 days off in a row are due.`,
   run: `More than ${warnRun} work days in a row.`,
   flip: 'Night shift the day before and day shift today, with no day off between.',
 } as Record<string, string>)[f] ?? f;
 const STATE_WORD: Record<string, string> = { '': 'working', R: 'rest day (rotation)', M: 'travelling in (mob)', X: 'travelling out (demob)' };
-const POS_ORDER = ['Supervisor', 'Operator', 'Swamper', 'Labourer'];
+const POS_ORDER = ['Supervisor', 'Operator', 'Helper', 'Swamper', 'Labourer'];
 const wk = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'narrow', timeZone: 'UTC' });
 const dnum = (d: string) => Number(d.slice(8, 10));
 const mon = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { month: 'short', timeZone: 'UTC' });
@@ -87,24 +87,24 @@ function CellPanel({ r, p, i, onClose }: { r: any; p: any; i: number; onClose: (
       {toks.map((t, j) => { const k = r.keys[t.k]; return <div key={j} className="row small" style={{ gap: 8 }}>
         <b>{k?.project ? <Link to={`/projects/${k.label}`}>{k.label}</Link> : k?.label}</b><span>{t.shift === 'N' ? 'Night shift' : 'Day shift'}</span><span className="mute">{STATE_WORD[t.st]}</span></div>; })}
       {off && toks.length > 0 && <div className="small">Booked off this day.</div>}
-      {fl.map(f => <div key={f} className="ro-flag small"><b>{FLAG_LABEL[f]}</b> {flagText(f, r.warnRun)}</div>)}
+      {fl.map(f => <div key={f} className="ro-flag small"><b>{FLAG_LABEL[f]}</b> {flagText(f, r.warnRun, r.restRule)}</div>)}
       <Link to={`/people/${p.id}`} className="small">Open {p.name.split(' ')[0]}'s page</Link>
     </div>
   </div></div>, document.body);
 }
 
-export function RosterLegend({ warnRun }: { warnRun: number }) {
+export function RosterLegend({ warnRun, rest }: { warnRun: number; rest: number }) {
   return <div className="ro-legend tiny">
     <span><i className="ro-c c-day">D</i>Day shift</span><span><i className="ro-c c-night">N</i>Night shift</span><span><i className="ro-c c-rest" />Rest day</span>
     <span><i className="ro-c c-mob">M</i>Travel in</span><span><i className="ro-c c-mob">X</i>Travel out</span><span><i className="ro-c c-off">O</i>Booked off</span>
-    <span><i className="ro-c c-day bad">2</i>Flag to clear</span><span className="mute">Amber: more than {warnRun} days in a row. Red: double-booked, over time off, or past Alberta's rest rule (4 days off after 24 work days).</span>
+    <span><i className="ro-c c-day bad">2</i>Flag to clear</span><span className="mute">Amber: more than {warnRun} days in a row. Red: double-booked{rest ? `, over time off, or past the rest rule where you work (4 days off after ${rest} work days)` : ' or over time off'}.</span>
   </div>;
 }
 
 export function FlagChips({ r, on, set }: { r: any; on: boolean; set: (v: boolean) => void }) {
   const items = ['double', 'rest', 'off', 'flip', 'run'].filter(f => r.people_flagged[f]);
   return <div className="row wrap" style={{ gap: 6 }}>
-    {items.length === 0 ? <span className="pill green">No flags in these weeks</span> : items.map(f => <span key={f} className={`pill ${['double', 'rest', 'off'].includes(f) ? 'red' : 'amber'}`} title={flagText(f, r.warnRun)}>{FLAG_LABEL[f]}: {r.people_flagged[f]} {r.people_flagged[f] === 1 ? 'person' : 'people'}</span>)}
+    {items.length === 0 ? <span className="pill green">No flags in these weeks</span> : items.map(f => <span key={f} className={`pill ${['double', 'rest', 'off'].includes(f) ? 'red' : 'amber'}`} title={flagText(f, r.warnRun, r.restRule)}>{FLAG_LABEL[f]}: {r.people_flagged[f]} {r.people_flagged[f] === 1 ? 'person' : 'people'}</span>)}
     {items.length > 0 && <button className="btn ghost sm" aria-pressed={on} onClick={() => set(!on)}>{on ? 'Show everyone' : 'Only people with flags'}</button>}
   </div>;
 }
@@ -159,9 +159,9 @@ export default function Roster() {
           {busy && <span className="tiny mute">Loading…</span>}
         </div>
         <FlagChips r={r} on={flagged} set={setFlagged} />
-        <RosterLegend warnRun={r.warnRun} />
+        <RosterLegend warnRun={r.warnRun} rest={r.restRule} />
       </div>
-      {r.people.length === 0 ? <div className="empty small">{flagged ? 'No one has a flag in these weeks.' : 'No one is rostered in these weeks.'} {r.projects.length === 0 && 'Set up a project and assign people to it, or book crews on the board.'}</div> : <RosterGrid r={r} />}
+      {r.people.length === 0 ? <div className="empty small">{flagged ? 'No one has a flag in these weeks.' : 'No one is rostered in these weeks.'} {r.projects.length === 0 && 'Set up a project and assign people to it, or book teams on the board.'}</div> : <RosterGrid r={r} />}
       <div className="sheet-b tiny mute">Shows {r.people.length} of {r.total} people from {shortDay(r.from)} to {shortDay(r.to)}. Projects: {r.projects.map((p: any) => <span key={p.id}><a href={`/projects/${p.number}`} onClick={e => { e.preventDefault(); go(`/projects/${p.number}`); }}>{p.number}</a> {p.name} ({shortDay(p.start_date)} to {shortDay(p.end_date)}{p.status === 'planned' ? ', planned' : ''}) · </span>)}</div>
     </div>
   </>;
@@ -206,7 +206,7 @@ export function ProjectRoster({ p, write, typeName, bump, onFill }: { p: any; wr
       </div>
     </div>}
     {view.people.length === 0 ? <div className="empty small">{flagged ? 'No one on this project has a flag in these weeks.' : 'No one is rostered on this project in these weeks.'}</div> : <RosterGrid r={view} project={p.id} />}
-    <div className="sheet-b"><RosterLegend warnRun={r.warnRun} /><div className="tiny mute" style={{ marginTop: 6 }}>Faded cells are this person's days on another project or job. Short numbers count people working the shift: rest days and travel days do not count.</div></div>
+    <div className="sheet-b"><RosterLegend warnRun={r.warnRun} rest={r.restRule} /><div className="tiny mute" style={{ marginTop: 6 }}>Faded cells are this person's days on another project or job. Short numbers count people working the shift: rest days and travel days do not count.</div></div>
   </>;
 }
 
@@ -260,6 +260,6 @@ export function StretchExtras({ f, set }: { f: any; set: (k: string) => (e: any)
       <div className="field"><label htmlFor="sx-mob">Travel days in (mob)</label><select id="sx-mob" className="select" value={String(f.mob_days ?? 0)} onChange={set('mob_days')}>{[0, 1, 2, 3].map(n => <option key={n} value={n}>{n}</option>)}</select></div>
       <div className="field"><label htmlFor="sx-demob">Travel days out (demob)</label><select id="sx-demob" className="select" value={String(f.demob_days ?? 0)} onChange={set('demob_days')}>{[0, 1, 2, 3].map(n => <option key={n} value={n}>{n}</option>)}</select></div>
     </div>
-    <div className="field"><label htmlFor="sx-reason">Reason, only if this goes past the 24-day rest rule</label><input id="sx-reason" className="input" value={f.reason ?? ''} onChange={set('reason')} placeholder="Permit varies the rest days for this camp" /></div>
+    <div className="field"><label htmlFor="sx-reason">Reason, only if this goes past the rest rule where you work</label><input id="sx-reason" className="input" value={f.reason ?? ''} onChange={set('reason')} placeholder="Permit varies the rest days for this camp" /></div>
   </>;
 }

@@ -1,12 +1,12 @@
-// Unit status: the one place a truck's status changes. Every move writes a history row (who, when, why, from and to),
+// Unit status: the one place a vehicle's status changes. Every move writes a history row (who, when, why, from and to),
 // so the timeline can be replayed and nothing is deleted. Repairs are records that stay after they close.
-// Truck down, end to end (docs/TRUCK-DOWN-PLAN.md):
+// Vehicle down, end to end (docs/history/TRUCK-DOWN-PLAN.md):
 //   breakdown report -> pending (being looked at) -> a person decides: repair on site | our shop | outside shop |
 //   park it out of service | keep working with a restriction -> return to service after a passed inspection.
 import type { Tenant } from './tenant';
 
 export const UNIT_STATUSES = ['active', 'pending', 'repair_on_site', 'in_shop', 'out_of_service', 'retired'] as const;
-/** Statuses that take a truck out of the bookable pool and flag the jobs booked on it. */
+/** Statuses that take a vehicle out of the bookable pool and flag the jobs booked on it. */
 export const DOWN_STATUS = ['pending', 'repair_on_site', 'in_shop', 'out_of_service'];
 export const STATUS_WORDS: Record<string, string> = {
   active: 'back in service', pending: 'reported broken, being looked at', repair_on_site: 'being repaired on site',
@@ -42,7 +42,7 @@ export async function openRepair(t: Tenant, unitId: string) {
 }
 
 /**
- * A person decides what happens to a broken truck. Opens a repair record (or re-routes the open one: an on-site fix
+ * A person decides what happens to a broken vehicle. Opens a repair record (or re-routes the open one: an on-site fix
  * that fails goes to the shop on the same record) and moves the status. Returns the repair id and new status.
  */
 export async function decideRepair(t: Tenant, u: any, b: { route: RepairRoute; note: string; shop_name?: string; po?: string; expected_back?: string }) {
@@ -64,12 +64,12 @@ export async function decideRepair(t: Tenant, u: any, b: { route: RepairRoute; n
   return { repairId, status: to };
 }
 
-/** The passed inspection that clears a truck to go back in service: one done after the truck went down. */
+/** The passed inspection that clears a vehicle to go back in service: one done after the vehicle went down. */
 export async function clearingInspection(t: Tenant, unitId: string, since: string) {
   return t.db.prepare(`SELECT id, at, author FROM inspections WHERE unit_id=? AND passed=1 AND kind IN ('pretrip','posttrip') AND at>=? ORDER BY at DESC LIMIT 1`).bind(unitId, since).first<any>();
 }
 
-/** When the truck last left active service (start of the current down spell). */
+/** When the vehicle last left active service (start of the current down spell). */
 export async function downSince(t: Tenant, unitId: string) {
   const r = await t.db.prepare(`SELECT at FROM unit_status_history WHERE unit_id=? AND from_status='active' ORDER BY at DESC LIMIT 1`).bind(unitId).first<any>();
   return r?.at ?? '';

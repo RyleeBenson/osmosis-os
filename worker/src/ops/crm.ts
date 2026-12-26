@@ -1,11 +1,11 @@
-// CRM: who to call (ranked from public AER/Petrinex activity near the yards), the pipeline, every sales touch,
+// CRM: who to call (ranked from public AER/Petrinex activity near the locations), the pipeline, every sales touch,
 // and the weekly sales report. Numbers come from records; the AI only writes the summary of those numbers.
+import { isOilfield } from './words';
 import { withoutStrays } from './sums.ts';
 import { Hono, type Context } from 'hono';
 import { keepVersion } from './versions';
-import { companyContext, demoMembers } from './tenant';
+import { companyContext, demoMembers, need, type Tenant } from './tenant';
 import type { Env, User } from '../env';
-import { need, type Tenant } from './tenant';
 import { logEvent } from './timeline';
 import { localToday } from './sample';
 import { addDays } from './rules';
@@ -14,7 +14,6 @@ import { claude, newMeter } from '../ai';
 import { isKeyTrouble } from '../company-ai';
 import { sendEmail, shell, esc } from '../email';
 import { typed, words } from '../asktext';
-import { sampleKind } from './sample-service';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
 export const crm = new Hono<Ctx>();
@@ -25,8 +24,9 @@ const nid = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 const now = () => new Date().toISOString();
 const RADIUS_KM = 160;
 
-/** Ranked operators with recent activity within reach of the yards. */
+/** Ranked operators with recent activity within reach of the locations. */
 async function prospects(t: Tenant) {
+  if (!isOilfield(t.settings)) return { yards: [], list: [] };   // public Alberta drilling records: oilfield companies only
   const db = t.db; const today = localToday(t.company.timezone); const since = addDays(today, -45);
   const yards = (await db.prepare('SELECT * FROM yards WHERE lat IS NOT NULL').all<any>()).results;
   if (!yards.length) return { yards: [], list: [] };
@@ -180,13 +180,11 @@ export async function seedSampleCrm(t: Tenant) {
   const db = t.db;
   await db.batch([db.prepare('DELETE FROM sales_activities WHERE sample=1'), db.prepare('DELETE FROM opportunities WHERE sample=1')]);
   const reps = ['Sam Patel', t.actor];   // sample deals are made up in every company, never a real operator
-  const svc = sampleKind(t.settings) === 'service';
-  const plan: [string, number, string, string][] = svc ? [['quoted', 48000, 'Send the revised calibration program price', 'Quote for yearly scale and gauge calibration'], ['meeting', 26000, 'Walk the plant with the maintenance lead', 'Asked about same-day certificates'], ['contacted', 18000, 'Follow up after their audit', 'Left voicemail with the quality office'], ['won', 39000, '', 'Signed the service agreement, first visit next week'], ['contacted', 12000, 'Email the capabilities sheet', 'Spoke to the plant manager at the trade show'], ['prospect', 22000, 'First call', ''], ['lost', 15000, '', 'Went with the incumbent on price'], ['prospect', 9000, 'Find the right contact', '']]
-    : [['quoted', 180000, 'Send revised vac + hydrovac rates', 'Quote for winter battery program'], ['meeting', 95000, 'Lunch with production superintendent', 'Asked about hydrovac capacity in Q1'], ['contacted', 60000, 'Follow up after rig moves', 'Left voicemail with field office'], ['won', 140000, '', 'Signed MSA, first jobs next week'], ['contacted', 40000, 'Email capabilities sheet', 'Spoke to foreman at the Brazeau battery'], ['prospect', 75000, 'First call', ''], ['lost', 50000, '', 'Went with incumbent on price'], ['prospect', 30000, 'Find the right contact', '']];
+  const plan: [string, number, string, string][] = [['quoted', 48000, 'Send the revised calibration program price', 'Quote for yearly scale and gauge calibration'], ['meeting', 26000, 'Walk the plant with the maintenance lead', 'Asked about same-day certificates'], ['contacted', 18000, 'Follow up after their audit', 'Left voicemail with the quality office'], ['won', 39000, '', 'Signed the service agreement, first visit next week'], ['contacted', 12000, 'Email the capabilities sheet', 'Spoke to the plant manager at the trade show'], ['prospect', 22000, 'First call', ''], ['lost', 15000, '', 'Went with the incumbent on price'], ['prospect', 9000, 'Find the right contact', '']];
   const st: D1PreparedStatement[] = [];
   const today = localToday(t.company.timezone);
-  const FICT = svc ? ['Bramblewood Foods', 'Redwillow Bakery', 'Saskatoon Hill Seeds', 'Juniper Flats Feed Mill', 'Owlhead Pharmacy Labs', 'Sweetgrass Meats', 'Thistledown Cannery', 'Crocus Ridge Recycling'] : ['Bramblewood Resources', 'Redwillow Resources', 'Saskatoon Hill Oil', 'Juniper Flats Energy', 'Owlhead Resources', 'Sweetgrass Coulee Oil', 'Thistledown Energy', 'Crocus Ridge Energy'];
-  const picks = FICT.slice(0, plan.length).map(n => ({ operator: n.toUpperCase(), why: svc ? 'scales and instruments due for calibration' : 'new licences and spuds near the yards' } as any));
+  const FICT = ['Bramblewood Foods', 'Redwillow Bakery', 'Harrow Hill Seeds', 'Juniper Flats Feed Mill', 'Owlhead Pharmacy Labs', 'Sweetgrass Meats', 'Thistledown Cannery', 'Crocus Ridge Recycling'];
+  const picks = FICT.slice(0, plan.length).map(n => ({ operator: n.toUpperCase(), why: 'scales and instruments due for calibration' } as any));
   picks.forEach((x, i) => {
     const [stage, value, next, note] = plan[i]; const id = `op-s${i}`; const created = addDays(today, -(30 - i * 3));
     st.push(db.prepare('INSERT INTO opportunities (id,name,customer_id,operator_key,stage,value,owner,next_step,next_date,source,lost_reason,notes,sample,created_at,updated_at,closed_at) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,1,?,?,?)')

@@ -1,10 +1,10 @@
-// CRM: the pipeline board, who to call (ranked from AER activity near the yards), logged sales touches,
+// CRM: the pipeline board, who to call (ranked from AER activity near the locations), logged sales touches,
 // and the AI-written weekly sales report.
 import { EditedMark } from '../history';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, fmtInt } from '../api';
 import { Link, toast, Skeleton, toastErr } from '../ui';
-import { useMeta, can, dayLabel, ow } from '../ops';
+import { useMeta, can, dayLabel } from '../ops';
 import { ActivityPanel } from './Accounts';
 
 const STAGE: Record<string, { label: string; tone: string }> = {
@@ -117,7 +117,7 @@ function Activity({ d, reload }: { d: any; reload: () => void }) {
             <div className="field"><label>Deal</label><select className="select" value={f.opportunity_id} onChange={e => setF({ ...f, opportunity_id: e.target.value })}><option value="">Choose…</option>{d.opportunities.filter((o: any) => o.stage !== 'lost').map((o: any) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
             <div className="field"><label>Type</label><select className="select" value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })}>{['call', 'email', 'meeting', 'visit', 'quote', 'note'].map(k => <option key={k} value={k}>{k[0].toUpperCase() + k.slice(1)}</option>)}</select></div>
           </div>
-          <div className="field"><label>What happened</label><textarea className="input" style={{ minHeight: 70 }} value={f.summary} onChange={e => setF({ ...f, summary: e.target.value })} placeholder={ow('e.g. Met the production foreman at the Pembina battery; they need hydrovac in January', 'e.g. Met the plant manager; they want their scales checked in January')} /></div>
+          <div className="field"><label>What happened</label><textarea className="input" style={{ minHeight: 70 }} value={f.summary} onChange={e => setF({ ...f, summary: e.target.value })} placeholder="e.g. Met the plant manager; they want their scales checked in January" /></div>
           <div className="field"><label>Outcome</label><input className="input" value={f.outcome} onChange={e => setF({ ...f, outcome: e.target.value })} placeholder="e.g. Wants rates by Friday" /></div>
           <div className="two"><div className="field"><label>Next step</label><input className="input" value={f.next_step} onChange={e => setF({ ...f, next_step: e.target.value })} /></div><div className="field"><label>By</label><input className="input" type="date" value={f.next_date} onChange={e => setF({ ...f, next_date: e.target.value })} /></div></div>
           <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={save} disabled={!f.summary}>Log it</button>

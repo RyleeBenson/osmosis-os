@@ -1,5 +1,6 @@
 // Follow-ups, and the account cards on a customer page: health, people, follow-ups, activity (with email filed
 // automatically) and a cited next step a person can turn into a follow-up.
+import { ZONE_DEFAULT } from '../../../worker/src/zones';
 import { EditedMark } from '../history';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -40,7 +41,7 @@ export function TaskRow({ k, today, onChange, showAccount = true }: { k: any; to
       <div style={{ minWidth: 0, flex: 1 }}>
         <div className="small" style={{ fontWeight: 550, textDecoration: k.done_at ? 'line-through' : undefined }}>{k.title}</div>
         <div className="tiny mute">
-          {showAccount && (k.customer || k.opportunity) && <><a className="click" onClick={() => k.customer_id && go(`/customers/${k.customer_id}`)}>{k.customer ?? k.opportunity}</a>{' · '}</>}
+          {showAccount && (k.customer || k.opportunity) && <><a className="click" onClick={() => k.customer_id && go(`/customers/${k.customer_id}`)}>{k.customer ?? k.opportunity}</a> · </>}
           {[k.contact, k.owner || 'anyone', SRC[k.source]].filter(Boolean).join(' · ')}
         </div>
         <AttachmentList items={k.attachments} />
@@ -58,7 +59,7 @@ export function TaskRow({ k, today, onChange, showAccount = true }: { k: any; to
 
 export function NewTask({ customerId, contacts, initial, onDone }: { customerId?: string; contacts?: any[]; initial?: { title?: string; due_date?: string; contact_id?: string | null; notes?: string; source?: string }; onDone: () => void }) {
   const { meta } = useMeta();
-  const tz = meta?.company.timezone || 'America/Edmonton';
+  const tz = meta?.company.timezone || ZONE_DEFAULT;
   const [title, setTitle] = useState(initial?.title ?? ''), [contact, setContact] = useState(initial?.contact_id ?? ''), [busy, setBusy] = useState(false), [err, setErr] = useState('');
   // Nothing is picked when the panel opens. A pick fixes the due time once, so it does not drift while the panel is open.
   const [pick, setPick] = useState(''), [at, setAt] = useState(''), [repeat, setRepeat] = useState(false);
@@ -157,7 +158,7 @@ export function ActivityPanel({ id, onClose }: { id: string; onClose: () => void
           </dl>
           {m.full ? <div className="act-body">{m.body}</div> : <>
             {m.summary && <div className="act-body">{m.summary}</div>}
-            <div className="act-note small">The full email is in the Inbox, which the owner, office and dispatch can open.</div>
+            <div className="act-note small">The full email is in the Inbox, which the owner, office and schedulers can open.</div>
           </>}
           {(m.summary && m.full || m.action) && <div className="act-ai small">{m.full && m.summary && <div><span className="mute">Summary by the AI:</span> {m.summary}</div>}{m.action && <div><span className="mute">Suggested next step:</span> {m.action}</div>}</div>}
           {m.inbox && !m.sample && <Link to="/inbox" className="small" onClick={onClose}>Open the Inbox</Link>}

@@ -1,4 +1,4 @@
-// Load list for one booking, on the job page: what goes out, each crew member's answer, add/remove, send to crew,
+// Load list for one booking, on the job page: what goes out, each team member's answer, add/remove, send to staff,
 // accept on someone's behalf, check back in. Same API as the phone app: /api/ops/loadout/*.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
@@ -32,7 +32,7 @@ export function LoadoutPanel({ bookingId }: { bookingId: string }) {
   const going = l.items.filter((i: any) => i.status !== 'returned'); const unticked = going.filter((i: any) => !i.checked_at);
   const seen = new Map<string, any>((ck.photo?.items ?? []).map((x: any) => [x.id, x]));
   const VIA: Record<string, string> = { scan: 'scanned', photo: 'photo', tick: '' };
-  // Dispatch takes back a confirmation made by mistake. Its line comes off the job's timeline with it.
+  // Office takes back a confirmation made by mistake. Its line comes off the job's timeline with it.
   async function takeBack() { if (!confirm('Take back this load confirmation? It comes off the job’s timeline too.')) return; try { setL(await api(`/api/ops/loadout/checks/${l.check.confirm.id}`, { method: 'DELETE' })); toast('Confirmation taken back.'); dispatchEvent(new Event('sr-job-changed')); } catch (e: any) { toastErr(e.message); } }
   async function tick(i: any, on: boolean) { try { setL(await api(`/api/ops/loadout/items/${i.id}/check`, { method: 'POST', json: { on } })); } catch (e: any) { toastErr(e.message); } }
   async function scan() { if (!code.trim()) return; try { const r = await api(`/api/ops/loadout/booking/${bookingId}/scan`, { method: 'POST', json: { code } }); setL(r); setCode(''); toast(`${r.scanned} ticked.`); } catch (e: any) { toastErr(e.message); } }
@@ -45,7 +45,7 @@ export function LoadoutPanel({ bookingId }: { bookingId: string }) {
   async function confirmLoad() {
     if (unticked.length && !short) { setShort(true); return; }
     setWork('confirm');
-    try { setL(await api(`/api/ops/loadout/booking/${bookingId}/confirm`, { method: 'POST', json: { short: unticked.length > 0, note: why } })); setShort(false); setWhy(''); toast(unticked.length ? 'Load confirmed. Dispatch has been told what stayed behind.' : 'Load confirmed.'); }
+    try { setL(await api(`/api/ops/loadout/booking/${bookingId}/confirm`, { method: 'POST', json: { short: unticked.length > 0, note: why } })); setShort(false); setWhy(''); toast(unticked.length ? 'Load confirmed. The office has been told what stayed behind.' : 'Load confirmed.'); }
     catch (e: any) { toastErr(e.message); } finally { setWork(''); }
   }
   async function suggest() { if (sug) { setSug(null); return; } setWork('sug'); try { setSug((await api(`/api/ops/loadout/booking/${bookingId}/suggest`)).picks); } catch (e: any) { toastErr(e.message); } finally { setWork(''); } }
@@ -62,8 +62,8 @@ export function LoadoutPanel({ bookingId }: { bookingId: string }) {
       {l.items.length === 0 ? <div className="tiny mute">Nothing extra on the load yet. Each person’s usual kit is added when you send it.</div> : (
         <table className="log dense"><tbody>{l.items.map((i: any) => (
           <tr key={i.id}>
-            {ck.canCheck && <td className="lo-ck">{i.status !== 'returned' && <input type="checkbox" checked={!!i.checked_at} onChange={e => tick(i, e.target.checked)} aria-label={`${qn(i)} is on the truck`} />}</td>}
-            <td className="small">{qn(i)}{i.code && <span className="tiny mute mono"> {i.code}</span>}{i.from_name && <div className="tiny mute">from {i.from_name}</div>}{i.note && <div className="tiny" style={{ color: 'var(--amber)' }}>{i.note}</div>}{i.clash && <div className="tiny" style={{ color: 'var(--red)' }}>Also on {i.clash} at the same time. It can only go on one.</div>}{i.checked_at && <div className="tiny mute">On the truck{VIA[i.checked_via] ? ` (${VIA[i.checked_via]})` : ''} · {i.checked_by}</div>}{!i.checked_at && seen.has(i.id) && i.status !== 'returned' && <div className={`tiny lo-seen ${seen.get(i.id).seen}`}>Photo check: {seen.get(i.id).seen === 'yes' ? 'looks like it is there' : seen.get(i.id).seen === 'no' ? 'not seen' : 'can’t tell'}. {seen.get(i.id).note}</div>}</td>
+            {ck.canCheck && <td className="lo-ck">{i.status !== 'returned' && <input type="checkbox" checked={!!i.checked_at} onChange={e => tick(i, e.target.checked)} aria-label={`${qn(i)} is on the vehicle`} />}</td>}
+            <td className="small">{qn(i)}{i.code && <span className="tiny mute mono"> {i.code}</span>}{i.from_name && <div className="tiny mute">from {i.from_name}</div>}{i.note && <div className="tiny" style={{ color: 'var(--amber)' }}>{i.note}</div>}{i.clash && <div className="tiny" style={{ color: 'var(--red)' }}>Also on {i.clash} at the same time. It can only go on one.</div>}{i.checked_at && <div className="tiny mute">On the vehicle{VIA[i.checked_via] ? ` (${VIA[i.checked_via]})` : ''} · {i.checked_by}</div>}{!i.checked_at && seen.has(i.id) && i.status !== 'returned' && <div className={`tiny lo-seen ${seen.get(i.id).seen}`}>Photo check: {seen.get(i.id).seen === 'yes' ? 'looks like it is there' : seen.get(i.id).seen === 'no' ? 'not seen' : 'can’t tell'}. {seen.get(i.id).note}</div>}</td>
             <td className="n"><span className={`pill ${ITEM[i.status]?.[1] ?? ''}`}>{ITEM[i.status]?.[0] ?? i.status}</span>{edit && i.status === 'planned' && <button className="linkbtn tiny" style={{ marginLeft: 6 }} onClick={async () => { try { setL(await api(`/api/ops/loadout/items/${i.id}`, { method: 'DELETE' })); } catch (e: any) { toastErr(e.message); } }}>Remove</button>}</td>
           </tr>))}</tbody></table>
       )}
@@ -78,14 +78,14 @@ export function LoadoutPanel({ bookingId }: { bookingId: string }) {
           <button className="btn sm" disabled={!!work} onClick={confirmLoad}>{unticked.length ? 'Confirm load…' : 'Confirm load'}</button>
         </div>
         {ck.photo && <div className="lo-photo">
-          <div className="tiny mute">Photo check at {ck.photo.local.slice(11)} by {ck.photo.by}. The AI only says what it can see. You tick what is really on the truck.</div>
+          <div className="tiny mute">Photo check at {ck.photo.local.slice(11)} by {ck.photo.by}. The AI only says what it can see. You tick what is really on the vehicle.</div>
           {ck.photo.photos?.length > 0 && <div className="lo-thumbs">{ck.photo.photos.map((a: any) => <a key={a.id} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={a.name} loading="lazy" /></a>)}</div>}
           {ck.photo.extra?.length > 0 && <div className="tiny">Also in the photos, not on the list: {ck.photo.extra.join('; ')}</div>}
           {unticked.some((i: any) => seen.get(i.id)?.seen === 'yes') && <button className="btn ghost sm" onClick={tickSeen}>Tick the {unticked.filter((i: any) => seen.get(i.id)?.seen === 'yes').length} it saw</button>}
         </div>}
         {short && unticked.length > 0 && <div className="lo-short">
           <div className="small"><b>Leaving without:</b> {unticked.map(qn).join(', ')}</div>
-          <input className="input sm" placeholder="Why? Dispatch sees this." value={why} onChange={e => setWhy(e.target.value)} aria-label="Why these are staying behind" />
+          <input className="input sm" placeholder="Why? The office sees this." value={why} onChange={e => setWhy(e.target.value)} aria-label="Why these are staying behind" />
           <div className="row" style={{ gap: 6 }}><button className="btn ghost sm" onClick={() => setShort(false)}>Go back</button><button className="btn sm" disabled={!why.trim() || !!work} onClick={confirmLoad}>Confirm and leave without them</button></div>
         </div>}
       </div>}
@@ -103,7 +103,7 @@ export function LoadoutPanel({ bookingId }: { bookingId: string }) {
           {opts && <>
             <optgroup label="Equipment">{opts.assets.map((a: any) => <option key={a.id} value={`asset|${a.id}`} disabled={a.status !== 'in'}>{a.name}{a.status !== 'in' ? ` (${a.status})` : ''}</option>)}</optgroup>
             <optgroup label="Parts and supplies">{opts.items.map((i: any) => <option key={i.id + i.place_id} value={`item|${i.id}|${i.place_id}`}>{i.name} · {i.place} · {i.qty} on hand</option>)}</optgroup>
-            <optgroup label="Trucks and trailers">{opts.units.map((u: any) => <option key={u.id} value={`unit|${u.id}`}>{u.name}</option>)}</optgroup>
+            <optgroup label="Vehicles and trailers">{opts.units.map((u: any) => <option key={u.id} value={`unit|${u.id}`}>{u.name}</option>)}</optgroup>
           </>}
         </select>
         {pick.startsWith('item|') && <input className="input sm num" style={{ width: 60 }} type="number" min={1} value={qty} onChange={e => setQty(Number(e.target.value) || 1)} />}
@@ -112,7 +112,7 @@ export function LoadoutPanel({ bookingId }: { bookingId: string }) {
         <span className="sp" />
         {out && <button className="btn ghost sm" disabled={busy} onClick={() => act('return', {}, 'Equipment checked back in.')}>Back in</button>}
         {waiting && <button className="btn ghost sm" disabled={busy} onClick={() => act('accept', { person_id: waiting.person_id }, `Accepted for ${waiting.name}.`)}>{waiting.name.split(' ')[0]} said yes on the phone</button>}
-        <button className="btn sm" disabled={busy || !l.crew.length} onClick={() => act('offer')}>{l.crew.some((c: any) => c.offer) ? 'Send again' : 'Send to crew'}</button>
+        <button className="btn sm" disabled={busy || !l.crew.length} onClick={() => act('offer')}>{l.crew.some((c: any) => c.offer) ? 'Send again' : 'Send to staff'}</button>
       </div>}
     </div>
   );

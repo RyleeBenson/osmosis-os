@@ -176,7 +176,7 @@ export async function visibleFiles(c: Context<Ctx>): Promise<Found> {
     }
   }
 
-  // 3. Timeline notes (office staff), the job log and load checks (office staff and the crew on that job), pre-trip photos.
+  // 3. Timeline notes (office staff), the job log and load checks (office staff and the team on that job), pre-trip photos.
   if (staff) {
     const notes = await rows(db, `SELECT a.id, a.owner_id, a.name, a.detail, a.created_at, f.mime FROM attachments a LEFT JOIN files f ON f.id=a.file_id WHERE a.owner='note' AND a.file_id IS NOT NULL ORDER BY a.created_at DESC LIMIT ${PER_SOURCE}`);
     const links = new Map<string, [string, string][]>();
@@ -374,7 +374,7 @@ vault.post('/folders', async c => {
   if (parent) {
     if (!folders.canEdit(t, u.id, parent)) throw fail(folders.canView(t, u.id, parent) ? 'You can see this folder but not add to it.' : 'That folder is not there.', folders.canView(t, u.id, parent) ? 403 : 404);
     if (folders.depth(parent) >= MAX_DEPTH) throw fail(`Folders go ${MAX_DEPTH} deep. Put this one higher up.`);
-  } else if (!can(t.role, 'files.folders')) throw fail('Only an owner, the office, dispatch or a manager makes a top-level folder. Ask one of them, or add it inside a folder you can change.', 403);
+  } else if (!can(t.role, 'files.folders')) throw fail('Only an owner, the office, schedulers or a manager makes a top-level folder. Ask one of them, or add it inside a folder you can change.', 403);
   if (folders.byId.size >= MAX_FOLDERS) throw fail(`A company holds up to ${MAX_FOLDERS} folders.`);
   if ([...folders.byId.values()].some(f => (f.parent_id ?? null) === parent && f.name.toLowerCase() === name.toLowerCase())) throw fail(`There is already a folder called ${name} here.`);
   // A new top-level folder: everyone sees it, and the person who made it and the owners can change it. The owner can change that.
@@ -396,7 +396,7 @@ vault.patch('/folders/:id', async c => {
     parent = b.parent_id ? String(b.parent_id) : null;
     if (parent && (parent === id || folders.inside(id, parent))) throw fail('A folder can\'t go inside itself.');
     if (parent && !folders.canEdit(t, u.id, parent)) throw fail('You can\'t add to that folder.', 403);
-    if (!parent && !can(t.role, 'files.folders')) throw fail('Only an owner, the office, dispatch or a manager keeps a folder at the top.', 403);
+    if (!parent && !can(t.role, 'files.folders')) throw fail('Only an owner, the office, schedulers or a manager keeps a folder at the top.', 403);
     if (parent && folders.depth(parent) + subDepth(folders, id) > MAX_DEPTH) throw fail(`Folders go ${MAX_DEPTH} deep.`);
     // Moving a folder that follows its old parent's access to the top would open it to everyone: it keeps what it had.
     if (!parseAccess(access) && parent !== (f.parent_id ?? null)) access = JSON.stringify(folders.access(id));

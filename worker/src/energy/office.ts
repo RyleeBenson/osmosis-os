@@ -1,14 +1,14 @@
-// Zero-trust dispatch agent.
+// Zero-trust the office agent.
 // 1) Haiku plans and calls retrieval tools. Every row a tool returns becomes an evidence record with an ID,
 //    its source and a link. The model never sees anything that isn't in the ledger.
 // 2) Opus writes the report by calling submit_report, citing evidence IDs for every claim and stop.
 // 3) The server checks every citation against the ledger: uncited or mis-cited claims are moved to
 //    "unverified" (never silently shown as fact). Stop coordinates always come from the ledger, not the model.
 // 4) Azure Maps orders the stops and returns real drive times and the road geometry.
-import type { Env, User } from './env';
-import { claude, newMeter, type Meter } from './ai';
-import { planRoute, type RoutePlan } from './maps';
-import { companyContext } from './ops/tenant';
+import type { Env, User } from '../env';
+import { claude, newMeter, type Meter } from '../ai';
+import { planRoute, type RoutePlan } from '../maps';
+import { companyContext } from '../ops/tenant';
 
 export interface Evidence { id: string; kind: string; source: string; url: string; label: string; data: Record<string, unknown>; lat?: number | null; lon?: number | null }
 
@@ -134,7 +134,7 @@ async function runTool(env: Env, ledger: Ledger, name: string, a: Args): Promise
   if (name === 'team_knowledge') {
     const ids: string[] = (a.facility_ids ?? []).slice(0, 40).map(String);
     const sites: string[] = (a.sites ?? []).slice(0, 40).map((s: any) => `${String(s.lsd ?? '').trim()}\x1f${String(s.operator ?? '').trim().toUpperCase()}`);
-    // A facility ID also maps to its LSD+operator site key.
+    // A facility ID also maps to its address+operator site key.
     for (const id of ids) { const f = await db.prepare('SELECT lsd, operator FROM facilities WHERE id=?').bind(id).first<any>(); if (f) sites.push(`${f.lsd}\x1f${String(f.operator).toUpperCase()}`); }
     const out: any[] = [];
     const ph = (n: number) => Array(n).fill('?').join(',');

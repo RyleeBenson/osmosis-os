@@ -14,7 +14,7 @@ export const FIELD_TYPES: [FieldType, string][] = [
   ['text', 'Short text'], ['longtext', 'Long text'], ['number', 'Number'], ['money', 'Money ($)'], ['date', 'Date'],
   ['yesno', 'Yes or no'], ['choice', 'Pick from a list'], ['email', 'Email'], ['phone', 'Phone'], ['link', 'Web link'], ['calc', 'Worked out from other fields'],
 ];
-export interface Field { key: string; label: string; type: FieldType; options?: string[]; required?: boolean; /** A date something runs out on: shown in red once it has passed. */ expires?: boolean;
+export interface Field { key: string; label: string; type: FieldType; options?: string[]; required?: boolean; /** A date something runs out on: shown in red once it has passed. */ expires?: boolean; /** Only an energy company hears of it (energy/lookups.ts). */ energy?: boolean;
   /** A worked-out field (workedout.ts): its formula over the other fields' keys, and how the answer reads. */ formula?: string; shows?: Shows; unit?: string }
 
 /** How a date that runs out stands today. Shared by the server, the screens and Ask so they all say the same. */
@@ -32,9 +32,9 @@ export const withDueValues = (fields: Field[], r: Record<string, any>, today: st
 
 /** Core records a view may show, read with the viewer's own sign-in (the endpoint's own role rules apply). */
 // Each core source is read through the same list endpoint as its own screen, so the server's role rules apply as they are:
-// crews get only their own field tickets, never people or invoices; invoices are owner and office only. `need` only keeps
-// the AI from offering a source the asker can't open ('billing': can(role, 'billing'); 'staff': not crew).
-/** Safety tickets come inside each person on the People list: one row per ticket, with where it stands today. */
+// teams get only their own work orders, never people or invoices; invoices are owner and office only. `need` only keeps
+// the AI from offering a source the asker can't open ('billing': can(role, 'billing'); 'staff': not staff).
+/** Certificates come inside each person on the People list: one row per certificate, with where it stands today. */
 function certRows(j: any): Record<string, any>[] {
   const today = String(j?.today ?? '').slice(0, 10), day = (d: string) => Date.parse(`${d}T12:00:00Z`);
   return (Array.isArray(j?.people) ? j.people : []).flatMap((p: any) => (Array.isArray(p.certs) ? p.certs : []).map((x: any) => {
@@ -44,7 +44,7 @@ function certRows(j: any): Record<string, any>[] {
   }));
 }
 
-/** Who may read a source: 'staff' is anyone but crew and customers, 'owner' only owners, anything else is a permission
+/** Who may read a source: 'staff' is anyone but staff and customers, 'owner' only owners, anything else is a permission
  *  key (billing, inbox, live.view, roster). The source's own endpoint refuses the rest; this keeps it out of the drafts. */
 export type SourceNeed = 'staff' | 'owner' | 'billing' | 'inbox' | 'live.view' | 'roster' | 'purchasing' | 'quotes' | 'payroll' | 'rentals';
 export function sourceOpen(need: SourceNeed | undefined, role: string, can: (perm: string) => boolean) {
@@ -68,26 +68,26 @@ function rotationRows(j: any) {
 }
 
 export const CORE_SOURCES: Record<string, { label: string; path: string; rows: string; link: string; need?: SourceNeed; hint?: string; fields: Field[]; rowsOf?: (json: any) => Record<string, any>[]; place?: { lat: string; lon: string; what: string } }> = {
-  jobs: { label: 'Jobs (last 30 days to the next 30, and any older one still open)', hint: 'for load status and ETA asks: status dispatched is on the way; arrival says when the crew is expected, when they arrived or when it is booked, in words. under_way is yes from dispatched until the work is complete: use it for active jobs or jobs right now. still_open is yes until the work is complete or cancelled: overdue jobs are still_open is yes with req_date within past', path: '/api/ops/jobs?from={-30}&to={+30}&open=1', rows: 'jobs',
+  jobs: { label: 'Jobs (last 30 days to the next 30, and any older one still open)', hint: 'for status and arrival-time asks: status dispatched is on the way; arrival says when the people are expected, when they arrived or when it is booked, in words. under_way is yes from dispatched until the work is complete: use it for active jobs or jobs right now. still_open is yes until the work is complete or cancelled: overdue jobs are still_open is yes with req_date within past', path: '/api/ops/jobs?from={-30}&to={+30}&open=1', rows: 'jobs',
     rowsOf: j => (j.jobs ?? []).map((x: any) => ({ ...x, under_way: yn(['dispatched', 'on_site', 'in_progress'].includes(x.status)), still_open: yn(['requested', 'scheduled', 'dispatched', 'on_site', 'in_progress'].includes(x.status)) })), link: '/jobs/{id}', place: { lat: 'lat', lon: 'lon', what: 'the job site' }, fields: [
     { key: 'number', label: 'Job', type: 'text' }, { key: 'title', label: 'Work', type: 'text' }, { key: 'customer', label: 'Customer', type: 'text' },
     { key: 'status', label: 'Status', type: 'choice', options: ['requested', 'scheduled', 'dispatched', 'on_site', 'in_progress', 'complete', 'ticketed', 'invoiced', 'cancelled'] },
-    { key: 'req_date', label: 'Date', type: 'date' }, { key: 'lsd', label: 'LSD', type: 'text' }, { key: 'site_name', label: 'Site', type: 'text' }, { key: 'units', label: 'Units', type: 'text' },
+    { key: 'req_date', label: 'Date', type: 'date' }, { key: 'lsd', label: 'LSD', type: 'text', energy: true }, { key: 'site_name', label: 'Site', type: 'text' }, { key: 'units', label: 'Units', type: 'text' },
     { key: 'arrival', label: 'Arrival', type: 'text' }, { key: 'on_the_way', label: 'On the way', type: 'yesno' }, { key: 'running_late', label: 'Running late', type: 'yesno' }, { key: 'under_way', label: 'Under way', type: 'yesno' }, { key: 'still_open', label: 'Still open', type: 'yesno' }] },
-  units: { label: 'Trucks and equipment', hint: "on_job_today is yes when the unit is booked on a job today; jobs_next_7_days counts the jobs it is booked on from today; for trucks that are idle or free use free_today is yes with unit_kind is truck, never on_job_today is no: free_today is no when the unit is booked, in the shop, past its service or its CVIP or registration has expired, and not_free_why says which; unit_kind equipment is towed or placed gear such as trailers and generators", path: '/api/ops/units', rows: 'units', link: '/fleet/{id}', place: { lat: 'yard_lat', lon: 'yard_lon', what: 'its home yard' }, fields: [
+  units: { label: 'Vehicles and equipment', hint: "on_job_today is yes when the unit is booked on a job today; jobs_next_7_days counts the jobs it is booked on from today; for vehicles that are idle or free use free_today is yes with unit_kind is truck (every vehicle is stored as truck), never on_job_today is no: free_today is no when the unit is booked, in the shop, past its service or its inspection or registration has expired, and not_free_why says which; unit_kind equipment is towed or placed gear such as trailers and generators", path: '/api/ops/units', rows: 'units', link: '/fleet/{id}', place: { lat: 'yard_lat', lon: 'yard_lon', what: 'its home yard' }, fields: [
     { key: 'unit_no', label: 'Unit', type: 'text' }, { key: 'type_label', label: 'Type', type: 'text' }, { key: 'status', label: 'Status', type: 'choice', options: ['active', 'in_shop', 'out_of_service', 'retired'] },
-    { key: 'yard', label: 'Yard', type: 'text' }, { key: 'on_job_today', label: 'On a job today', type: 'yesno' }, { key: 'jobs_next_7_days', label: 'Jobs in the next 7 days', type: 'number' }, { key: 'make', label: 'Make', type: 'text' }, { key: 'model', label: 'Model', type: 'text' }, { key: 'year', label: 'Year', type: 'number' },
-    { key: 'unit_kind', label: 'Truck or equipment', type: 'choice', options: ['truck', 'equipment'] }, { key: 'free_today', label: 'Free today', type: 'yesno' }, { key: 'not_free_why', label: 'Why not free', type: 'text' },
-    { key: 'cvip_expiry', label: 'CVIP expires', type: 'date', expires: true }, { key: 'reg_expiry', label: 'Registration expires', type: 'date', expires: true }, { key: 'service_due_date', label: 'Service due', type: 'date', expires: true }, { key: 'last_service_date', label: 'Last service', type: 'date' },
+    { key: 'yard', label: 'Based at', type: 'text' }, { key: 'on_job_today', label: 'On a job today', type: 'yesno' }, { key: 'jobs_next_7_days', label: 'Jobs in the next 7 days', type: 'number' }, { key: 'make', label: 'Make', type: 'text' }, { key: 'model', label: 'Model', type: 'text' }, { key: 'year', label: 'Year', type: 'number' },
+    { key: 'unit_kind', label: 'Vehicle or equipment', type: 'choice', options: ['truck', 'equipment'] }, { key: 'free_today', label: 'Free today', type: 'yesno' }, { key: 'not_free_why', label: 'Why not free', type: 'text' },
+    { key: 'cvip_expiry', label: 'Inspection expires', type: 'date', expires: true }, { key: 'reg_expiry', label: 'Registration expires', type: 'date', expires: true }, { key: 'service_due_date', label: 'Service due', type: 'date', expires: true }, { key: 'last_service_date', label: 'Last service', type: 'date' },
     { key: 'odometer_km', label: 'Odometer (km)', type: 'number' }, { key: 'day_rate', label: 'Day rate', type: 'money' }, { key: 'daily_cost', label: 'Daily cost (owner and office)', type: 'money' }] },
-  expiries: { label: 'Everything that expires: licences, safety tickets, CVIPs, registrations, services, documents and own lists', need: 'staff', link: '{link}', path: '/api/ops/expiries', rows: 'expiries',
+  expiries: { label: 'Everything that expires: licences, certificates, inspections, registrations, services, documents and own lists', need: 'staff', link: '{link}', path: '/api/ops/expiries', rows: 'expiries',
     hint: "one row per date that runs out; due says expired, within 30 days or later. Use this for any compliance, renewal or expiry view, and always show the expired ones", fields: [
     { key: 'name', label: 'Who or what', type: 'text' }, { key: 'kind', label: 'Kind', type: 'text' }, { key: 'what', label: 'What expires', type: 'text' }, { key: 'date', label: 'Expires', type: 'date', expires: true },
     { key: 'days_left', label: 'Days left', type: 'number' }, { key: 'due', label: 'Status', type: 'choice', options: ['expired', 'within 30 days', 'later'] }, { key: 'note', label: 'Note', type: 'text' }] },
-  empty_returns: { label: 'Trucks coming home empty, and waiting work near where they finish (next 7 days)', need: 'staff', link: '{link}', path: '/api/ops/returns', rows: 'returns',
-    place: { lat: 'lat', lon: 'lon', what: 'where the truck finishes' },
-    hint: "for backhaul, deadhead and return-load asks. One row per truck and waiting job it could take on the way home, nearest first; best is yes where a truck and a job are paired off, each used once, so count and total with best is yes. km_away is from where the truck finishes to the waiting job: for within 50 km filter km_away with max 50. extra_margin is what the job pays less the extra crew pay and fuel, and math writes that out: whenever the view shows extra_margin include math in the same table. Put unit, km_away, extra_margin first. Money fields are blank for people who can't see costs", fields: [
-    { key: 'unit', label: 'Truck', type: 'text' }, { key: 'finishes', label: 'Finishes', type: 'text' }, { key: 'finish_place', label: 'Finishes at', type: 'text' }, { key: 'done', label: 'Done', type: 'date' }, { key: 'free_at', label: 'Free at', type: 'text' }, { key: 'yard', label: 'Home yard', type: 'text' }, { key: 'empty_km', label: 'Empty km home', type: 'number' },
+  empty_returns: { label: 'Vehicles coming back empty, and waiting work near where they finish (next 7 days)', need: 'staff', link: '{link}', path: '/api/ops/returns', rows: 'returns',
+    place: { lat: 'lat', lon: 'lon', what: 'where the vehicle finishes' },
+    hint: "for backhaul, deadhead and return-load asks. One row per vehicle and waiting job it could take on the way home, nearest first; best is yes where a vehicle and a job are paired off, each used once, so count and total with best is yes. km_away is from where the vehicle finishes to the waiting job: for within 50 km filter km_away with max 50. extra_margin is what the job pays less the extra pay and fuel, and math writes that out: whenever the view shows extra_margin include math in the same table. Put unit, km_away, extra_margin first. Money fields are blank for people who can't see costs", fields: [
+    { key: 'unit', label: 'Vehicle', type: 'text' }, { key: 'finishes', label: 'Finishes', type: 'text' }, { key: 'finish_place', label: 'Finishes at', type: 'text' }, { key: 'done', label: 'Done', type: 'date' }, { key: 'free_at', label: 'Free at', type: 'text' }, { key: 'yard', label: 'Based at', type: 'text' }, { key: 'empty_km', label: 'Empty km home', type: 'number' },
     { key: 'waiting_job', label: 'Waiting job', type: 'text' }, { key: 'waiting_work', label: 'Work', type: 'text' }, { key: 'customer', label: 'Customer', type: 'text' }, { key: 'pickup_place', label: 'Pickup at', type: 'text' }, { key: 'wanted', label: 'Wanted', type: 'date' }, { key: 'could_start', label: 'Could start', type: 'text' },
     { key: 'km_away', label: 'Km away', type: 'number' }, { key: 'minutes_away', label: 'Minutes away', type: 'number' }, { key: 'extra_km', label: 'Extra km', type: 'number' }, { key: 'measured', label: 'Distance', type: 'text' }, { key: 'pays', label: 'Pays', type: 'money' }, { key: 'extra_cost', label: 'Extra cost', type: 'money' }, { key: 'extra_margin', label: 'Extra margin', type: 'money' }, { key: 'math', label: 'How it adds up', type: 'text' }, { key: 'best', label: 'Best match', type: 'yesno' }] },
   stock: { label: 'Parts and supplies on the shelf', need: 'staff', link: '/stock', path: '/api/ops/field/items', rows: 'items',
@@ -135,19 +135,19 @@ export const CORE_SOURCES: Record<string, { label: string; path: string; rows: s
   customers: { label: 'Customers', path: '/api/ops/customers', rows: 'customers', link: '/customers/{id}', fields: [
     { key: 'name', label: 'Customer', type: 'text' }, { key: 'jobs', label: 'Jobs', type: 'number' }, { key: 'open_jobs', label: 'Open jobs', type: 'number' },
     { key: 'sites', label: 'Sites', type: 'number' }, { key: 'last_job', label: 'Last job', type: 'date' }] },
-  tickets: { label: 'Field tickets', hint: "the newest 400; yard is the ticketed unit's home yard", path: '/api/ops/tickets', rows: 'tickets', link: '/tickets/{id}', fields: [
-    { key: 'number', label: 'Ticket', type: 'text' }, { key: 'customer', label: 'Customer', type: 'text' }, { key: 'job_number', label: 'Job', type: 'text' },
-    { key: 'unit_no', label: 'Unit', type: 'text' }, { key: 'yard', label: 'Yard', type: 'text' }, { key: 'work_date', label: 'Work date', type: 'date' },
+  tickets: { label: 'Work orders: the record of finished work', hint: "the newest 400; based at (yard) is where the unit on it is based", path: '/api/ops/tickets', rows: 'tickets', link: '/tickets/{id}', fields: [
+    { key: 'number', label: 'Number', type: 'text' }, { key: 'customer', label: 'Customer', type: 'text' }, { key: 'job_number', label: 'Job', type: 'text' },
+    { key: 'unit_no', label: 'Unit', type: 'text' }, { key: 'yard', label: 'Based at', type: 'text' }, { key: 'work_date', label: 'Work date', type: 'date' },
     { key: 'status', label: 'Status', type: 'choice', options: ['draft', 'submitted', 'signed', 'approved', 'disputed', 'invoiced'] },
-    { key: 'total', label: 'Total', type: 'money' }, { key: 'po', label: 'PO', type: 'text' }, { key: 'afe', label: 'AFE', type: 'text' }, { key: 'signed_name', label: 'Signed by', type: 'text' }] },
+    { key: 'total', label: 'Total', type: 'money' }, { key: 'po', label: 'PO', type: 'text' }, { key: 'afe', label: 'Reference', type: 'text' }, { key: 'signed_name', label: 'Signed by', type: 'text' }] },
   people: { label: 'People', path: '/api/ops/people', rows: 'people', link: '/people/{id}', need: 'staff', fields: [
-    { key: 'name', label: 'Name', type: 'text' }, { key: 'position', label: 'Position', type: 'text' }, { key: 'yard', label: 'Yard', type: 'text' },
+    { key: 'name', label: 'Name', type: 'text' }, { key: 'position', label: 'Position', type: 'text' }, { key: 'yard', label: 'Based at', type: 'text' },
     { key: 'status', label: 'Status', type: 'choice', options: ['active', 'leave', 'inactive'] }, { key: 'on_call', label: 'On call', type: 'yesno' },
     { key: 'working_now', label: 'Working now', type: 'yesno' }, { key: 'last_worked', label: 'Last worked', type: 'date' }, { key: 'licence_class', label: 'Licence class', type: 'text' },
     { key: 'licence_expiry', label: 'Licence expiry', type: 'date', expires: true }] },
-  certs: { label: 'Safety tickets', hint: "one row per ticket or certificate a person holds (first aid, H2S Alive and the like), with its expiry; due says expired, within 30 days, later or no expiry", path: '/api/ops/people', rows: 'people', rowsOf: certRows, link: '/people/{person_id}', need: 'staff', fields: [
-    { key: 'person', label: 'Person', type: 'text' }, { key: 'position', label: 'Position', type: 'text' }, { key: 'yard', label: 'Yard', type: 'text' },
-    { key: 'ticket', label: 'Ticket', type: 'text' }, { key: 'expires', label: 'Expires', type: 'date', expires: true }, { key: 'issued', label: 'Issued', type: 'date' },
+  certs: { label: 'Certificates and licences people hold', hint: "one row per certificate a person holds, with its expiry; due says expired, within 30 days, later or no expiry", path: '/api/ops/people', rows: 'people', rowsOf: certRows, link: '/people/{person_id}', need: 'staff', fields: [
+    { key: 'person', label: 'Person', type: 'text' }, { key: 'position', label: 'Position', type: 'text' }, { key: 'yard', label: 'Based at', type: 'text' },
+    { key: 'ticket', label: 'Certificate', type: 'text' }, { key: 'expires', label: 'Expires', type: 'date', expires: true }, { key: 'issued', label: 'Issued', type: 'date' },
     { key: 'days_left', label: 'Days left', type: 'number' }, { key: 'due', label: 'Due', type: 'choice', options: ['expired', 'within 30 days', 'later', 'no expiry'] },
     { key: 'person_status', label: 'Person status', type: 'choice', options: ['active', 'leave', 'inactive'] }] },
   invoices: { label: 'Invoices', path: '/api/ops/invoices', rows: 'invoices', link: '/invoices/{id}', need: 'billing', fields: [
@@ -155,7 +155,7 @@ export const CORE_SOURCES: Record<string, { label: string; path: string; rows: s
     { key: 'status', label: 'Status', type: 'choice', options: ['draft', 'sent', 'paid', 'void'] }, { key: 'issue_date', label: 'Issued', type: 'date' },
     { key: 'due_date', label: 'Due', type: 'date' }, { key: 'paid_at', label: 'Paid', type: 'date' }, { key: 'overdue', label: 'Overdue', type: 'yesno' },
     { key: 'subtotal', label: 'Subtotal', type: 'money' }, { key: 'gst', label: 'GST', type: 'money' }, { key: 'total', label: 'Total', type: 'money' }, { key: 'po', label: 'PO', type: 'text' }] },
-  crew_now: { label: 'Crew on shift today and location sharing', need: 'live.view', link: '/live',
+  crew_now: { label: 'People on shift today and location sharing', need: 'live.view', link: '/live',
     hint: "one row per person who started their day or sent a position today; on_shift says they started and haven't ended their day; location_on says their phone is sharing location now (no means location is off)",
     path: '/api/ops/live', rows: 'people',
     rowsOf: j => (j.people ?? []).map((p: any) => ({ id: p.person_id, name: p.name, on_shift: yn(p.onShift), location_on: yn(p.sharing), last_seen: p.local ?? '', minutes_since: p.minutes ?? null, unit: p.unit?.unit_no ?? '', job: p.job?.number ?? '' })),
@@ -170,14 +170,14 @@ export const CORE_SOURCES: Record<string, { label: string; path: string; rows: s
       { key: 'about', label: 'About', type: 'text' }, { key: 'category', label: 'Kind', type: 'choice', options: ['request', 'complaint', 'invoice', 'quote', 'ticket', 'schedule', 'safety', 'other'] },
       { key: 'urgency', label: 'Urgency', type: 'choice', options: ['urgent', 'normal', 'low'] }, { key: 'needs_reply', label: 'Needs a reply', type: 'yesno' }, { key: 'matters', label: 'Matters', type: 'yesno' },
       { key: 'done', label: 'Done', type: 'yesno' }, { key: 'customer', label: 'Customer', type: 'text' }, { key: 'job', label: 'Job', type: 'text' }] },
-  pay_month: { label: "Hours and pay by person, this month and last month, next to the crew's average (owners only)", need: 'owner', link: '/timesheets',
+  pay_month: { label: "Hours and pay by person, this month and last month, next to everyone's average (owners only)", need: 'owner', link: '/timesheets',
     hint: "one row per person per month they worked; period is 'last month' or 'this month' (filter on it); crew_avg_hours and crew_avg_pay are the average of everyone else who worked that month, with no names (blank when fewer than 3 others worked, so no one can be picked out); pay is before deductions, from timesheets and pay rates",
     path: '/api/ops/timesheets/month-pay', rows: 'people',
     fields: [{ key: 'name', label: 'Name', type: 'text' }, { key: 'position', label: 'Position', type: 'text' }, { key: 'period', label: 'Period', type: 'choice', options: ['last month', 'this month'] }, { key: 'month', label: 'Month', type: 'text' },
       { key: 'hours', label: 'Hours', type: 'number' }, { key: 'overtime', label: 'Overtime hours', type: 'number' }, { key: 'days_worked', label: 'Days worked', type: 'number' }, { key: 'pay', label: 'Pay', type: 'money' },
-      { key: 'crew_avg_hours', label: 'Crew average hours', type: 'number' }, { key: 'crew_avg_pay', label: 'Crew average pay', type: 'money' }, { key: 'crew_count', label: 'Others in the average', type: 'number' }] },
+      { key: 'crew_avg_hours', label: 'Everyone\'s average hours', type: 'number' }, { key: 'crew_avg_pay', label: 'Everyone\'s average pay', type: 'money' }, { key: 'crew_count', label: 'Others in the average', type: 'number' }] },
   rotation: { label: 'Rotation: who is on today and their run of days', need: 'roster', link: '/roster',
-    hint: "one row per active person; today is what they are on today (or Free, or Booked off); available_today is yes when they are free, and no when they are on a job or booked off: use it for crew or operators available and unavailable; days_on_in_a_row counts from today; next_day_off is their next day with nothing on",
+    hint: "one row per active person; today is what they are on today (or Free, or Booked off); available_today is yes when they are free, and no when they are on a job or booked off: use it for people available and unavailable; days_on_in_a_row counts from today; next_day_off is their next day with nothing on",
     path: '/api/ops/roster?everyone=1&weeks=4', rows: 'people', rowsOf: rotationRows,
     fields: [{ key: 'name', label: 'Name', type: 'text' }, { key: 'position', label: 'Position', type: 'text' }, { key: 'today', label: 'Today', type: 'text' },
       { key: 'working_today', label: 'Working today', type: 'yesno' }, { key: 'available_today', label: 'Available today', type: 'yesno' }, { key: 'days_on_in_a_row', label: 'Days on in a row', type: 'number' }, { key: 'next_day_off', label: 'Next day off', type: 'date' },
@@ -262,7 +262,7 @@ export function coreRows(key: string, got: any): Record<string, any>[] {
     return o;
   });
 }
-/** Where a core row sits on a map, or null when it has no place (no site location, no yard set). */
+/** Where a core row sits on a map, or null when it has no place (no site location, no location set). */
 export function placeOf(key: string, r: Record<string, any>): [number, number] | null {
   const pl = CORE_SOURCES[key]?.place; if (!pl || r[pl.lat] == null || r[pl.lon] == null) return null;
   const x = Number(r[pl.lon]), y = Number(r[pl.lat]);

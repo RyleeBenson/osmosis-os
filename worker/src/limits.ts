@@ -19,6 +19,10 @@ export async function hasRoom(env: Env, key: string, max: number, ms: number, co
   await env.DB.prepare('UPDATE limit_hits SET n=n-? WHERE key=? AND slot=? AND n>=?').bind(cost, k, slot, cost).run();
   return false;
 }
+/** True the first time it is asked for `key`, on any copy of the server, and false after that. Remembered for a week. */
+export async function once(env: Env, key: string): Promise<boolean> {
+  return !!await env.DB.prepare('INSERT INTO limit_hits (key,slot,n,gone_at) VALUES (?,0,1,?) ON CONFLICT (key,slot) DO NOTHING RETURNING n').bind(await hash(`once|${key}`), Date.now() + 7 * 86400_000).first();
+}
 /** A ceiling no person reaches by working, only a stuck screen or a script: the AI and the web cost real money each time. */
 export async function paced(env: Env, key: string, max: number, what: string, cost = 1) {
   if (!await hasRoom(env, key, max, 3600_000, cost)) throw Object.assign(new Error(`That is ${max.toLocaleString('en-CA')} ${what} in an hour, so ${PRODUCT} paused to be sure it isn't a stuck screen. It opens again within the hour.`), { status: 429 });

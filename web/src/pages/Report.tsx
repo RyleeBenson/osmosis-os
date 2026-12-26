@@ -10,7 +10,7 @@ export function Reports() {
   useEffect(() => { api('/api/reports').then(d => setRows(d.reports)); }, []);
   return (
     <>
-      <div className="head"><div><h1>Reports</h1></div><Link to="/dispatch" className="btn">{Icon.ask} New dispatch</Link></div>
+      <div className="head"><div><h1>Reports</h1></div><Link to="/dispatch" className="btn">{Icon.ask} New report</Link></div>
       <div className="sheet">{!rows ? <Skeleton rows={6} /> : rows.length === 0 ? <div className="empty">No reports yet.</div> : (
         <table className="log cards"><thead><tr><th>Report</th><th className="n">When</th></tr></thead>
           <tbody>{rows.map(r => <tr key={r.id} className="click" onClick={() => go(`/r/${r.id}`)}><td><div>{r.title}</div><div className="tiny mute">{r.question.slice(0, 140)}</div></td><td className="n small mute">{when(r.created_at)}</td></tr>)}</tbody></table>)}

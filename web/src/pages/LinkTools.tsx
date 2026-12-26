@@ -18,7 +18,7 @@ const VERSION = 'outside-2026-12-17-apps';
 /** Linked by signing in with Ops's own Google or Microsoft app. */
 const SIGNED = ['google', 'microsoft'];
 const LEVELS: Level[] = ['look', 'change', 'full'];
-const WHO: Record<string, string> = { dispatcher: 'Dispatch', office: 'Office', sales: 'Sales', manager: 'Managers', supervisor: 'Supervisors', field: 'Field crew' };
+const WHO: Record<string, string> = { dispatcher: 'Schedulers', office: 'Office', sales: 'Sales', manager: 'Managers', supervisor: 'Supervisors', field: 'Staff' };
 const STATE: Record<Linked['status'], [string, string]> = { live: ['On', 'green'], ready: ['Not turned on', 'amber'], signin: ['Sign in again', 'amber'] };
 const BACK: Record<string, (n: string) => string> = {
   linked: () => `Signed in. Pick what ${PRODUCT} may use, then turn it on.`, expired: () => 'That sign-in ran out or was already used. Start it again.', forbidden: () => 'Only an owner can link tools.',

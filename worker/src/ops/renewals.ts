@@ -1,4 +1,4 @@
-// Renewals (Rylee, 2026-12-16): before a licence, safety ticket, CVIP, registration or a date on one of the company's own
+// Renewals (Rylee, 2026-12-16): before a licence, safety certificate, inspection, registration or a date on one of the company's own
 // lists runs out, a reminder with a private upload link is ready to send. The person photographs the renewed card, the AI
 // reads the new date, someone here checks it against the photo, and only then does the record change.
 //
@@ -63,8 +63,8 @@ const warnTo = (t: Tenant, today: string) => addDays(today, Number(t.settings.ex
 
 /** The message as drafted. A person reads it, changes what they like, and sends it. */
 function draftOf(t: Tenant, x: Expiry, to: string, today: string) {
-  const gone = x.date < today, own = !!x.person_id, thing = own ? `your ${x.what.replace(/^Driver's/, "driver's")}` : x.kind === 'CVIP' ? `the CVIP on ${x.name}` : x.kind === 'Registration' ? `the registration on ${x.name}` : `${x.what} for ${x.name}${x.note ? ` (${x.note})` : ''}`;
-  const when = own || ['CVIP', 'Registration'].includes(x.kind) ? (gone ? `ran out on ${longDay(x.date)}` : `runs out on ${longDay(x.date)}`) : (gone ? `was ${longDay(x.date)}` : `is ${longDay(x.date)}`);
+  const gone = x.date < today, own = !!x.person_id, thing = own ? `your ${x.what.replace(/^Driver's/, "driver's")}` : x.kind === 'Inspection' ? `the inspection on ${x.name}` : x.kind === 'Registration' ? `the registration on ${x.name}` : `${x.what} for ${x.name}${x.note ? ` (${x.note})` : ''}`;
+  const when = own || ['Inspection', 'Registration'].includes(x.kind) ? (gone ? `ran out on ${longDay(x.date)}` : `runs out on ${longDay(x.date)}`) : (gone ? `was ${longDay(x.date)}` : `is ${longDay(x.date)}`);
   return { subject: `${own ? x.what : `${x.name}: ${x.what}`} ${gone ? 'has run out' : 'is due'}`,
     message: `Hi${to ? ` ${first(to)}` : ''}, ${thing} ${when}. When you have the new ${own ? 'card' : 'certificate'}, take a photo of it and send it here: ${LINK_MARK}\nThe link is only for this one and works for ${LINK_DAYS} days. ${t.company.name}` };
 }
@@ -140,7 +140,7 @@ async function rowFor(c: any, id: string, check = true) {
   if (check && !mayCheck(t, r.item)) throw fail(isLicence(r.item) ? 'Only an owner can see or confirm a driver’s licence.' : 'Your role can’t change this record.', 403);
   return { t, r };
 }
-/** The office adds the new card itself: someone handed it over, or it is the truck's own certificate. */
+/** The office adds the new card itself: someone handed it over, or it is the vehicle's own certificate. */
 renewals.post('/upload', async c => {
   const t = need(c, 'renewals'); blocked(c, t); const b = await readBody(c, FILE_MAX), x = await itemFor(c, str(b.item, 200)); if (!mayCheck(t, x.id)) throw fail(isLicence(x.id) ? 'Only an owner can add a driver’s licence. Send the person a link instead.' : 'Your role can’t change this record.', 403);
   checkBytes({ data: b.file } as any); const was = await openRow(t, x.id); if (was?.status === 'received') throw fail('A new card is already in. Check it first.', 409);
@@ -199,7 +199,7 @@ renewals.post('/:id/confirm', async c => {
 
 // ---------------- what the AI reads ----------------
 const CARD_TOOL = { name: 'card', description: 'Report what is printed on the card or certificate.', input_schema: { type: 'object', required: ['document'], properties: {
-  document: { type: 'string', description: 'What it is, a few words, as printed: Standard First Aid, H2S Alive, driver licence, business licence, insurance certificate, vehicle inspection, calibration certificate. "Not a card" if it is something else.' },
+  document: { type: 'string', description: 'What it is, a few words, as printed: Standard First Aid, driver licence, business licence, insurance certificate, vehicle inspection, calibration certificate. "Not a card" if it is something else.' },
   holder: { type: 'string', description: 'The person, unit number or serial number it is for, as printed.' },
   issued: { type: 'string', description: 'Issue or inspection date, YYYY-MM-DD.' }, expires: { type: 'string', description: 'Expiry, valid-until or next-due date, YYYY-MM-DD. Only if it is printed. Never work it out from the issue date.' },
   unclear: { type: 'array', items: { type: 'string' }, description: 'What could not be read for certain, such as a date that could be day first or month first. At most 3, a few words each.' } } } };
@@ -222,7 +222,7 @@ async function readIt(env: Env, db: D1Database, co: { id: string; timezone: stri
     else if (expires < today) notes.push('This date has already passed.');
     // A card for someone else is the mistake that matters most, so it is checked here and not left to the AI.
     const want = letters(r.name), got = letters(holder); if (r.person_id ? holder && !want.slice(-1).some(w => got.includes(w)) : false) notes.push(`The name on it reads “${holder}”, not ${r.name}.`);
-    if (!r.person_id && ['CVIP', 'Registration'].includes(r.kind) && holder && !got.join('').includes(want.join(''))) notes.push(`It reads “${holder}”. Check it is for ${r.name}.`);
+    if (!r.person_id && ['Inspection', 'Registration'].includes(r.kind) && holder && !got.join('').includes(want.join(''))) notes.push(`It reads “${holder}”. Check it is for ${r.name}.`);
     for (const u of (Array.isArray(d.unclear) ? d.unclear : []).slice(0, 3)) notes.push(`Hard to read: ${str(u, 80)}`);
     await done('read', { document: str(d.document, 80), holder, issued: realDay(d.issued) ? d.issued : '', expires, notes });
   } catch (e) { console.error(`renewal read ${id}: ${(e as Error).message.slice(0, 160)}`); await done('failed', { notes: [`${PRODUCT} could not read this photo. Type the date from it.`] }).catch(() => 0); }

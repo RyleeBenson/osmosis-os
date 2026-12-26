@@ -1,10 +1,10 @@
-// Field signals (docs/FIELD-SIGNALS-PLAN.md): what physically happened, feeding the job.
+// Field signals (docs/history/FIELD-SIGNALS-PLAN.md): what physically happened, feeding the job.
 // - Clock: Start day / Arrived / Leaving / End day on the phone, one GPS point per tap, drafts the timesheet.
 //   Location is only taken on a tap, never in the background, and only after the person has read the policy.
 // - Photos: matched to the job the person was booked on at that time; feed the day report.
 // - Job story: every record about a job in one list, plus a pinned AI summary where each line cites its entries.
 // - Day report: AI drafts it from the day's photos and records; a person approves; the office shares it to the portal.
-// - Tags: QR/NFC labels on trucks, trailers, tools, bins and lockboxes; scanning shows the thing and one-tap actions.
+// - Tags: QR/NFC labels on vehicles, trailers, tools, bins and lockboxes; scanning shows the thing and one-tap actions.
 // - Inventory: items, stock per place, and every movement, with low-stock flags.
 import { Hono, type Context } from 'hono';
 import { keepVersion } from './versions';
@@ -27,7 +27,6 @@ import { dayTaps, segments, openSegment, CARRY_MS, type Seg } from './clockday';
 import { addDays } from './rules';
 import { pretripState } from './checkin';
 import { typed, words } from '../asktext';
-import { sampleKind } from './sample-service';
 import { PRODUCT } from '../brand.ts';
 
 type Ctx = { Bindings: Env; Variables: { user: User; tenant: Tenant } };
@@ -53,7 +52,7 @@ What we collect: your phone's location at the moment you tap Start day, Arrived,
 
 Why: to draft your timesheet from when you actually started and finished, to confirm arrival on a lease for lone-worker safety, and to attach photos to the right job.
 
-Who sees it: you see your own taps. The owner, office and dispatch see the time and place of each tap during work. Customers never see it.
+Who sees it: you see your own taps. The owner, office and schedulers see the time and place of each tap during work. Customers never see it.
 
 How long: exact positions are removed after ${RETAIN_DAYS} days. The times and the timesheet stay with your pay records.
 
@@ -95,7 +94,7 @@ field.get('/clock', async c => {
     t.db.prepare(`SELECT id, kind, action, at, created_at arrived_at, job_id, distance_m, note FROM observations WHERE person_id=? AND work_date=? AND kind IN ('clock','photo') ORDER BY at`).bind(t.personId, date).all<any>().then(r => r.results),
     todaysStops(t, t.personId, date),
   ]);
-  // People on a journey check in on site through the journey card, so the clock only does Start day and End day.
+  // People on a trip check in on site through the trip card, so the clock only does Start day and End day.
   const journey = !!(await t.db.prepare(`SELECT 1 FROM journeys WHERE person_id=? AND closed_at='' LIMIT 1`).bind(t.personId).first().catch(() => null));
   return c.json({ linked: true, date, journey, ...(await pretripState(t, date, stops)), policy: locationPolicy(t), acked: await policyAcked(t, u.id), state: clockState(obs), taps: obs.filter(o => o.kind === 'clock').map((o, i, all) => ({ ...o, local: local(t, o.at).slice(11, 16), label: o.action === 'start' && all.slice(0, i).some(x => x.action === 'end') ? 'Day reactivated' : CLOCK_LABEL[o.action] })), photos: obs.filter(o => o.kind === 'photo').length, stops: stops.map(s => ({ booking_id: s.booking_id, job_id: s.job_id, number: s.number, customer: s.customer, site: s.lsd || s.site_name, start_at: s.start_at, end_at: s.end_at })) });
 });
@@ -227,11 +226,11 @@ export async function jobStory(t: Tenant, jobId: string): Promise<{ job: any; en
     money ? t.db.prepare(`SELECT DISTINCT i.id, i.number, i.status, i.total, i.issue_date, i.paid_at, i.created_at FROM invoices i JOIN field_tickets f ON f.invoice_id=i.id WHERE f.job_id=?`).bind(job.id).all<any>().then(r => r.results) : Promise.resolve([] as any[]),
   ]);
   const out: Entry[] = [];
-  // Ticket and invoice events are covered by their own entries below; skip their money lines for roles that can't see money.
+  // Work order and invoice events are covered by their own entries below; skip their money lines for roles that can't see money.
   for (const e of events) {
     const cat = CAT[e.kind] ?? (/ticket|invoice|paid|billed/i.test(e.title) ? 'money' : /flha|hazard|incident|near miss|safety/i.test(e.title) ? 'safety' : 'work');
     if (cat === 'money' && !money && /\$\d/.test(`${e.title} ${e.body}`)) continue;
-    // Crews never get a dollar figure, whatever line it sits on (scope.ts timelineFor).
+    // Teams never get a dollar figure, whatever line it sits on (scope.ts timelineFor).
     const [title, body] = fieldRole ? timelineFor(t, [{ kind: e.kind, title: e.title, body: e.body || '' }]).map(x => [x.title, x.body])[0] ?? ['', ''] : [e.title, e.body];
     if (fieldRole && !title) continue;
     out.push({ id: `e${e.id}`, at: e.at, cat, kind: e.kind, title, body: body || undefined, actor: e.actor || undefined });
@@ -243,7 +242,7 @@ export async function jobStory(t: Tenant, jobId: string): Promise<{ job: any; en
   }
   for (const p of photos) out.push({ id: `p${p.id}`, at: p.taken_at, cat: 'field', kind: 'photo', title: `Photo by ${p.author || 'crew'}`, body: p.caption || undefined, file_id: p.file_id });
   for (const tk of tickets) {
-    out.push({ id: `t${tk.id}`, at: tk.created_at, cat: 'money', kind: 'ticket', title: `Field ticket ${tk.number} ${tk.status}`, body: `${tk.start_at?.slice(11, 16) ?? ''}–${tk.end_at?.slice(11, 16) ?? ''} on ${tk.work_date}${money || !fieldRole ? ` · $${Math.round(tk.total).toLocaleString('en-CA')}` : ''}`, href: `/tickets/${tk.id}` });
+    out.push({ id: `t${tk.id}`, at: tk.created_at, cat: 'money', kind: 'ticket', title: `Work order ${tk.number} ${tk.status}`, body: `${tk.start_at?.slice(11, 16) ?? ''}–${tk.end_at?.slice(11, 16) ?? ''} on ${tk.work_date}${money || !fieldRole ? ` · $${Math.round(tk.total).toLocaleString('en-CA')}` : ''}`, href: `/tickets/${tk.id}` });
     if (tk.signed_at) out.push({ id: `ts${tk.id}`, at: tk.signed_at.length === 16 ? tk.signed_at + ':00.000Z' : tk.signed_at, cat: 'money', kind: 'ticket', title: `${tk.number} signed by ${tk.signed_name || 'the customer'}`, href: `/tickets/${tk.id}` });
   }
   for (const f of forms) out.push({ id: `s${f.id}`, at: f.created_at, cat: 'safety', kind: 'safety', title: `${f.kind === 'flha' ? 'Hazard assessment' : f.kind === 'incident' ? 'Incident report' : f.kind === 'near_miss' ? 'Near miss' : 'Safety form'} ${f.number}${f.title ? `: ${f.title}` : ''}`, body: f.author ? `by ${f.author}` : undefined, href: `/safety/${f.id}` });
@@ -256,7 +255,7 @@ export async function jobStory(t: Tenant, jobId: string): Promise<{ job: any; en
     out.push({ id: `i${i.id}`, at: i.created_at, cat: 'money', kind: 'invoice', title: `Invoice ${i.number} ${i.status}`, body: `$${Math.round(i.total).toLocaleString('en-CA')} · issued ${i.issue_date}`, href: `/invoices/${i.id}` });
     if (i.paid_at) out.push({ id: `ip${i.id}`, at: i.paid_at.length === 10 ? i.paid_at + 'T20:00:00.000Z' : i.paid_at, cat: 'money', kind: 'invoice', title: `Invoice ${i.number} paid` });
   }
-  // The job log: what the crew logged as it happened, with its photos and files.
+  // The job log: what the team logged as it happened, with its photos and files.
   for (const l of await logFor(t, job.id).catch(() => [])) out.push({ id: `l${l.id}`, at: l.at, cat: 'field', kind: 'log', log: l.kind, title: l.title, body: l.body || undefined, actor: l.author || undefined, attachments: l.attachments, mine: !!l.person_id && l.person_id === t.personId });
   out.sort((a, z) => a.at.localeCompare(z.at));
   return { job, entries: out };
@@ -277,7 +276,7 @@ field.post('/jobs/:id/summary', async c => {
   const meter = newMeter();
   const r = await claude(c.env, meter, 'sr-haiku', {
     max_tokens: 900,
-    system: `You sum up one job for the office of ${companyContext(t.company.name, t.settings)}\nPlain everyday words, the ones in the entries. Use only the entries given. 3 to 6 short lines: where the job stands now, what happened in order, and anything that needs a person (unsigned ticket, far-from-site clock tap, missing hazard assessment, unpaid invoice). Every line must cite the entry ids it came from. No emoji, no guessing, never use he or she for people; use names.`,
+    system: `You sum up one job for the office of ${companyContext(t.company.name, t.settings)}\nPlain everyday words, the ones in the entries. Use only the entries given. 3 to 6 short lines: where the job stands now, what happened in order, and anything that needs a person (unsigned work order, far-from-site clock tap, missing safety check, unpaid invoice). Every line must cite the entry ids it came from. No emoji, no guessing, never use he or she for people; use names.`,
     tools: [{ name: 'summary', description: 'The job summary', input_schema: { type: 'object', properties: { lines: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, cites: { type: 'array', items: { type: 'string' } } }, required: ['text', 'cites'] } } }, required: ['lines'] } }],
     tool_choice: { type: 'tool', name: 'summary' },
     messages: [{ role: 'user', content: `Job ${job.number} for ${job.customer}: ${job.title}. Status: ${job.status}. Times are local (${t.company.timezone}).\n\nEntries:\n${recent.map(brief(t)).join('\n')}` }],
@@ -306,11 +305,11 @@ field.post('/jobs/:id/report', async c => {
     content.push({ type: 'text', text: `Photo ${p.id} at ${local(t, p.taken_at).slice(11, 16)} by ${p.author || 'crew'}${p.caption ? `, caption: "${p.caption}"` : ''}` });
     content.push({ type: 'image', source: { type: 'base64', media_type: f.mime, data: f.data } });
   }
-  content.push({ type: 'text', text: `Job ${job.number} for ${job.customer}: ${job.title}. Day: ${date}.\n${tk ? `Field ticket ${tk.number}: ${tk.start_at.slice(11, 16)}–${tk.end_at.slice(11, 16)}. Description: ${tk.description}\n` : 'No field ticket yet.\n'}Records that day (local times):\n${dayEntries.map(brief(t)).join('\n') || 'none'}\n\nWrite the day's job report for the customer and call the report tool once.` });
+  content.push({ type: 'text', text: `Job ${job.number} for ${job.customer}: ${job.title}. Day: ${date}.\n${tk ? `Work order ${tk.number}: ${tk.start_at.slice(11, 16)}–${tk.end_at.slice(11, 16)}. Description: ${tk.description}\n` : 'No work order yet.\n'}Records that day (local times):\n${dayEntries.map(brief(t)).join('\n') || 'none'}\n\nWrite the day's job report for the customer and call the report tool once.` });
   const meter = newMeter();
   const r = await claude(c.env, meter, 'sr-opus', {
     max_tokens: 2000,
-    system: `You draft a daily job report that ${companyContext(t.company.name, t.settings, true)}\nsends to its customer. Plain, factual words, the ones this company uses; no sales talk; no emoji. Only state what the photos and records show. Each section is 1 to 3 sentences, in time order, and lists the photo ids it shows and the record ids it relies on. Add flags for anything a person should check before it goes out: work in the photos that the ticket doesn\'t mention or the reverse, missing hazard assessment, photos that don't look like this job. Never name a person with he or she. Always answer by calling the report tool exactly once.`,
+    system: `You draft a daily job report that ${companyContext(t.company.name, t.settings, true)}\nsends to its customer. Plain, factual words, the ones this company uses; no sales talk; no emoji. Only state what the photos and records show. Each section is 1 to 3 sentences, in time order, and lists the photo ids it shows and the record ids it relies on. Add flags for anything a person should check before it goes out: work in the photos that the work order doesn\'t mention or the reverse, missing safety check, photos that don't look like this job. Never name a person with he or she. Always answer by calling the report tool exactly once.`,
     tools: [{ name: 'report', description: 'The draft day report', input_schema: { type: 'object', properties: { title: { type: 'string' }, sections: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, photos: { type: 'array', items: { type: 'string' } }, cites: { type: 'array', items: { type: 'string' } } }, required: ['text'] } }, flags: { type: 'array', items: { type: 'string' } } }, required: ['title', 'sections'] } }],
     tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content }],
@@ -352,7 +351,7 @@ field.post('/reports/:id/approve', async c => {
 });
 field.post('/reports/:id/share', async c => {
   const t = need(c, 'jobs.write'); const r = await reportFor(t, c.req.param('id'));
-  if (r.status !== 'approved') throw fail('The crew lead or office checks the report before it goes to the customer.');
+  if (r.status !== 'approved') throw fail('The team lead or office checks the report before it goes to the customer.');
   await t.db.prepare(`UPDATE job_reports SET status='shared', shared_by=?, shared_at=?, updated_at=? WHERE id=?`).bind(t.actor, nowIso(), nowIso(), r.id).run();
   await logEvent(t.db, { kind: 'report', actor: t.actor, title: `Day report for ${r.number} (${r.work_date}) shared with ${r.customer}`, body: 'Now in their portal', links: [['job', r.job_id], ['customer', r.customer_id]] });
   return c.json({ ok: true });
@@ -453,7 +452,7 @@ field.get('/items', async c => {
   });
 });
 field.post('/items', async c => {
-  const t = c.get('tenant'); if (!can(t.role, 'fleet.write') && !can(t.role, 'billing')) throw fail('Only the owner, dispatch and office add items.', 403);
+  const t = c.get('tenant'); if (!can(t.role, 'fleet.write') && !can(t.role, 'billing')) throw fail('Only the owner, schedulers and office add items.', 403);
   const b = await c.req.json<any>(); const name = str(b.name, 120); if (!name) throw fail('Name the item.');
   const id = nid('it'); const now = nowIso();
   await t.db.prepare('INSERT INTO items (id,sku,name,uom,min_qty,reorder_qty,unit_cost,supplier,bin_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(id, str(b.sku, 40), name, str(b.uom, 20) || 'each', num(b.min_qty) ?? 0, num(b.reorder_qty) ?? 0, num(b.unit_cost) ?? 0, str(b.supplier, 120), b.bin_id || null, now, now).run();
@@ -463,7 +462,7 @@ field.post('/items/:id/move', async c => {
   const t = need(c, 'tickets.write'); const b = await c.req.json<any>();
   const it = await t.db.prepare('SELECT * FROM items WHERE id=?').bind(c.req.param('id')).first<any>(); if (!it) throw fail('Item not found', 404);
   const kind = String(b.kind); if (!['receive', 'move', 'use', 'count'].includes(kind)) throw fail('Unknown movement.');
-  if ((kind === 'receive' || kind === 'count') && isCrew(t.role)) throw fail('Receiving and counts are done by the office or dispatch.', 403);
+  if ((kind === 'receive' || kind === 'count') && isCrew(t.role)) throw fail('Receiving and counts are done by the office or a scheduler.', 403);
   const qty = num(b.qty); if (qty == null || qty < 0 || (kind !== 'count' && qty === 0)) throw fail('Enter a quantity.');
   const from = b.from || null, to = b.to || null; const now = nowIso();
   let job: any = null; if (b.job_id) { job = await t.db.prepare('SELECT id, number, customer_id FROM jobs WHERE id=?').bind(b.job_id).first<any>(); if (!job) throw fail('Job not found', 404); }
@@ -507,48 +506,34 @@ export async function seedSampleField(t: Tenant, env: Env) {
   const tz = t.company.timezone, today = localToday(tz), now = nowIso();
   const toUtc = (localHm: string) => localToUtc(localHm, tz);
   // Places and labels
-  const svc = sampleKind(t.settings) === 'service';
   const yard = nid('as'), parts = nid('as'), bins = [nid('as'), nid('as'), nid('as')];
-  const A: [string, string, string, string | null, string | null][] = svc ? [
-    [yard, 'location', 'Edmonton shop and lab', null, null], [parts, 'location', 'Parts room', null, null],
+  const A: [string, string, string, string | null, string | null][] = [
+    [yard, 'location', 'Hamilton shop and lab', null, null], [parts, 'location', 'Parts room', null, null],
     [bins[0], 'bin', 'Bin A1 · load cells and cables', null, parts], [bins[1], 'bin', 'Bin A2 · gauges and fittings', null, parts], [bins[2], 'bin', 'Bin B1 · probes and sensors', null, parts],
-  ] : [
-    [yard, 'location', 'Main yard shop', null, null], [parts, 'location', 'Parts room', null, null],
-    [bins[0], 'bin', 'Bin A1 · hoses and fittings', null, parts], [bins[1], 'bin', 'Bin A2 · filters', null, parts], [bins[2], 'bin', 'Bin B1 · absorbents and spill kits', null, parts],
   ];
-  const tools: [string, string][] = svc ? [['tool', 'Reference weight set RW-07 (1 g to 5 kg)'], ['tool', 'Pressure calibrator PC-3'], ['tool', 'Digital multimeter MM-12'], ['tool', 'Reference thermometer RT-4'], ['tool', 'Loop calibrator LC-2'], ['tool', 'Torque wrench set TW-9'], ['tool', 'Weight cart WC-2'], ['lockbox', 'Key lockbox 3 (shop door)']] : [['trailer', 'Light tower LT-07'], ['trailer', 'Light tower LT-09'], ['trailer', 'Steam trailer ST-02'], ['tool', 'Gas monitor GM-14 (4-head)'], ['tool', 'Gas monitor GM-15 (4-head)'], ['tool', 'Hydrovac wand kit HK-3'], ['tool', 'Trash pump TP-2 (3")'], ['lockbox', 'Key lockbox 3 (shop door)']];
+  const tools: [string, string][] = [['tool', 'Reference weight set RW-07 (1 g to 5 kg)'], ['tool', 'Pressure calibrator PC-3'], ['tool', 'Digital multimeter MM-12'], ['tool', 'Reference thermometer RT-4'], ['tool', 'Loop calibrator LC-2'], ['tool', 'Torque wrench set TW-9'], ['tool', 'Weight cart WC-2'], ['lockbox', 'Key lockbox 3 (shop door)']];
   const st: D1PreparedStatement[] = [];
   const add = (id: string, kind: string, name: string, unit: string | null, home: string | null, status = 'in', holder: string | null = null, job: string | null = null, notes = '') =>
     st.push(db.prepare('INSERT INTO assets (id,code,kind,name,unit_id,home_id,holder_person_id,job_id,out_at,status,notes,sample,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?)').bind(id, newCode(), kind, name, unit, home, holder, job, status === 'out' ? now : '', status, notes, now, now));
   for (const a of A) add(a[0], a[1], a[2], a[3], a[4]);
   const units = (await db.prepare(`SELECT id, unit_no FROM units WHERE status<>'retired' ORDER BY unit_no`).all<any>()).results;
   for (const u of units) add(nid('as'), 'unit', u.unit_no, u.id, yard);
-  // Today's crews, to make the field record match the board.
+  // Today's teams, to make the field record match the board.
   const crews = (await db.prepare(`SELECT DISTINCT cr.person_id, p.name, b.id booking_id, b.job_id, b.unit_id, b.start_at, b.end_at, j.number, s.lat, s.lon FROM crew cr JOIN people p ON p.id=cr.person_id JOIN bookings b ON b.id=cr.booking_id JOIN jobs j ON j.id=b.job_id LEFT JOIN sites s ON s.id=j.site_id WHERE b.kind='job' AND b.start_at >= ? AND b.start_at < ? ORDER BY b.start_at`).bind(today + 'T00:00', today + 'T23:59').all<any>()).results;
   const firstOf = new Map<string, any>(); for (const c of crews) if (!firstOf.has(c.person_id)) firstOf.set(c.person_id, c);
   const people = [...firstOf.values()];
-  tools.forEach(([k, n], i) => { const who = i < 3 ? people[i] : null; add(nid('as'), k, n, null, yard, who ? 'out' : i === 6 ? 'problem' : 'in', who?.person_id ?? null, who?.job_id ?? null, i === 6 ? (svc ? 'Front wheel bearing seized, needs repair' : 'Impeller seized, needs rebuild') : ''); });
+  tools.forEach(([k, n], i) => { const who = i < 3 ? people[i] : null; add(nid('as'), k, n, null, yard, who ? 'out' : i === 6 ? 'problem' : 'in', who?.person_id ?? null, who?.job_id ?? null, i === 6 ? ('Front wheel bearing seized, needs repair') : ''); });
   // Items and stock
-  const items: [string, string, string, number, number, number, string, number, number][] = svc ? [
-    ['LC-SHEAR', 'Shear beam load cell, 5,000 kg', 'each', 2, 4, 640, 'Prairie Scale Supply', 0, 3],
-    ['LC-CABLE', 'Load cell cable, 6-wire, 30 m', 'roll', 2, 3, 120, 'Prairie Scale Supply', 0, 4],
-    ['JBOX-4', 'Summing junction box, 4 cell', 'each', 2, 4, 185, 'Prairie Scale Supply', 0, 2],
+  const items: [string, string, string, number, number, number, string, number, number][] = [
+    ['LC-SHEAR', 'Shear beam load cell, 5,000 kg', 'each', 2, 4, 640, 'Northline Scale Supply', 0, 3],
+    ['LC-CABLE', 'Load cell cable, 6-wire, 30 m', 'roll', 2, 3, 120, 'Northline Scale Supply', 0, 4],
+    ['JBOX-4', 'Summing junction box, 4 cell', 'each', 2, 4, 185, 'Northline Scale Supply', 0, 2],
     ['GAUGE-100', 'Pressure gauge 0-100 psi, 4"', 'each', 6, 12, 48, 'Metro Calibration Supply', 1, 9],
     ['FIT-NPT', '1/4" NPT adapters, assorted', 'box', 4, 8, 36, 'Metro Calibration Supply', 1, 6],
     ['RTD-PT100', 'RTD probe, PT100, 150 mm', 'each', 4, 8, 92, 'Metro Calibration Supply', 2, 2],
     ['PH-BUF', 'pH buffer set (4, 7, 10)', 'set', 4, 8, 58, 'Metro Calibration Supply', 2, 7],
     ['GLV-NIT', 'Nitrile gloves, box of 100', 'box', 10, 20, 16, 'Acklands-Grainger', -1, 31],
     ['LBL-CAL', 'Calibration labels, roll of 500', 'roll', 3, 6, 42, 'Label Works', -1, 1],
-  ] : [
-    ['HOS-2SUC', '2" suction hose, 20 ft', 'each', 4, 6, 185, 'Acklands-Grainger', 0, 7],
-    ['CAM-2', '2" camlock fittings', 'each', 10, 20, 18, 'Acklands-Grainger', 0, 26],
-    ['FLT-OIL', 'Engine oil filter (Cummins X15)', 'each', 6, 12, 42, 'Cummins dealer', 1, 4],
-    ['FLT-AIR', 'Air filter (Cummins X15)', 'each', 4, 8, 96, 'Cummins dealer', 1, 9],
-    ['ABS-PAD', 'Absorbent pads, bale of 100', 'bale', 3, 6, 64, 'Spill Shop', 2, 5],
-    ['ABS-BOOM', 'Absorbent boom, 10 ft', 'each', 4, 8, 48, 'Spill Shop', 2, 3],
-    ['DEF-20', 'DEF, 20 L jug', 'jug', 8, 16, 22, 'Fas Gas', -1, 14],
-    ['GLV-NIT', 'Nitrile gloves, box of 100', 'box', 10, 20, 16, 'Acklands-Grainger', -1, 31],
-    ['H2S-CAL', 'H2S calibration gas, 34 L', 'cylinder', 2, 4, 210, 'Safety Supply Co.', -1, 2],
   ];
   const itemIds: string[] = [];
   for (const [sku, name, uom, min, re, cost, sup, bin, qty] of items) {
@@ -557,9 +542,9 @@ export async function seedSampleField(t: Tenant, env: Env) {
     st.push(db.prepare('INSERT INTO stock (id,item_id,place_id,qty,counted_at) VALUES (?,?,?,?,?)').bind(`${id}|${place}`, id, place, qty, now));
     st.push(db.prepare('INSERT INTO stock_moves (id,item_id,from_place,to_place,qty,kind,actor,note,at,sample) VALUES (?,?,?,?,?,?,?,?,?,1)').bind(nid('sm'), id, null, place, qty, 'count', 'Office', 'Opening count', new Date(Date.now() - 6 * 86400_000).toISOString()));
   }
-  // A truck carries a few things too.
+  // A vehicle carries a few things too.
   if (units[0]) { st.push(db.prepare('INSERT INTO stock (id,item_id,place_id,qty,counted_at) VALUES (?,?,?,?,?)').bind(`${itemIds[1]}|${units[0].id}`, itemIds[1], units[0].id, 6, now)); st.push(db.prepare('INSERT INTO stock (id,item_id,place_id,qty,counted_at) VALUES (?,?,?,?,?)').bind(`${itemIds[4]}|${units[0].id}`, itemIds[4], units[0].id, 1, now)); }
-  // Clock taps for today's crews: started at the yard 30 min before the first booking, arrived on site at the booking start.
+  // Clock taps for today's teams: started at the location 30 min before the first booking, arrived on site at the booking start.
   const yardRow = await db.prepare('SELECT lat, lon FROM yards WHERE lat IS NOT NULL LIMIT 1').first<any>();
   const nowLocal = utcToLocal(now, tz);
   people.forEach((c, i) => {
@@ -577,25 +562,24 @@ export async function seedSampleField(t: Tenant, env: Env) {
   if (pj) {
     const base = Date.parse(toUtc(pj.start_at));
     for (let i = 0; i < SAMPLE_PHOTOS.length; i++) {
-      const p = svc ? { ...SAMPLE_PHOTOS[i], caption: ['Road in, dry and passable', 'Van parked at the site, equipment set out', 'Work area at end of day, ready to load out'][i] ?? SAMPLE_PHOTOS[i].caption } : SAMPLE_PHOTOS[i]; const fid = await putFile(env, db, p.data, true); const at = new Date(Math.min(Date.now() - 60_000, base + i * 95 * 60_000 - (i === 0 ? 20 * 60_000 : 0))).toISOString();
+      const p = { ...SAMPLE_PHOTOS[i], caption: ['Road in, dry and passable', 'Van parked at the site, equipment set out', 'Work area at end of day, ready to load out'][i] ?? SAMPLE_PHOTOS[i].caption }; const fid = await putFile(env, db, p.data, true); const at = new Date(Math.min(Date.now() - 60_000, base + i * 95 * 60_000 - (i === 0 ? 20 * 60_000 : 0))).toISOString();
       await db.prepare(`INSERT INTO job_photos (id,job_id,booking_id,file_id,person_id,author,taken_at,work_date,lat,lon,caption,matched_by,sample,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?)`).bind(nid('jp'), pj.job_id, pj.booking_id, fid, pj.person_id, pj.name, at, today, pj.lat, pj.lon, p.caption, 'booking', now).run();
     }
   }
   return { assets: A.length + units.length + tools.length, items: items.length, clocked: people.length };
 }
 /** One sample pre-trip with its four photos, so the Inspections view can be seen with thumbnails (desktop-app finding,
- *  2026-12-06). On the first sample vac truck. The pictures are the sample job photos, not real truck sides. */
+ *  2026-12-06). On the first sample vehicle. The pictures are the sample job photos, not real vehicle sides. */
 export async function seedSamplePretrip(t: Tenant, env: Env) {
   const db = t.db; const ID = 'in-sample-1';
   if (await db.prepare('SELECT 1 FROM inspections WHERE id=?').bind(ID).first()) return;
   // Once someone removes the sample pre-trip it stays removed (remove.ts logs 'Sample pre-trip ... removed').
   if (await db.prepare(`SELECT 1 FROM events WHERE title LIKE 'Sample pre-trip%removed'`).first().catch(() => null)) return;
-  const svc = sampleKind(t.settings) === 'service';
-  const u = await db.prepare(`SELECT id, unit_no, odometer_km FROM units WHERE sample=1 ORDER BY CASE WHEN type IN ('vac','scaletruck') THEN 0 ELSE 1 END, unit_no LIMIT 1`).first<any>(); if (!u || !SAMPLE_PHOTOS.length) return;
+  const u = await db.prepare(`SELECT id, unit_no, odometer_km FROM units WHERE sample=1 ORDER BY CASE WHEN type='scaletruck' THEN 0 ELSE 1 END, unit_no LIMIT 1`).first<any>(); if (!u || !SAMPLE_PHOTOS.length) return;
   const p = await db.prepare(`SELECT p.id, p.name FROM crew cr JOIN bookings b ON b.id=cr.booking_id JOIN people p ON p.id=cr.person_id WHERE b.unit_id=? ORDER BY b.start_at DESC LIMIT 1`).bind(u.id).first<any>() ?? await db.prepare('SELECT id, name FROM people WHERE sample=1 ORDER BY name LIMIT 1').first<any>();
   const at = new Date(Date.now() - 3 * 3600_000).toISOString();
-  const items = ['Engine start and gauges', 'Lights and signals', 'Brakes and air system', 'Tires and wheels', 'Steering', 'Fluid leaks', ...(svc ? ['Boom, outriggers and hydraulics', 'Test weights strapped down'] : ['Vac / pump system and hoses', 'H2S monitor (bump tested)']), 'Fire extinguisher', svc ? 'First aid kit' : 'First aid and spill kit', 'Registration, insurance, CVIP decal'].map(item => ({ item, ok: true, note: '' }));
-  await db.prepare('INSERT INTO inspections (id,unit_id,person_id,kind,at,passed,items,odometer_km,notes,photo,author) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(ID, u.id, p?.id ?? null, 'pretrip', at, 1, JSON.stringify(items), u.odometer_km ?? null, 'Sample pre-trip. The four photos are sample pictures, not this truck.', null, p?.name ?? 'Crew').run();
+  const items = ['Engine start and gauges', 'Lights and signals', 'Brakes and air system', 'Tires and wheels', 'Steering', 'Fluid leaks', ...(['Boom, outriggers and hydraulics', 'Test weights strapped down']), 'Fire extinguisher', 'First aid kit', 'Registration, insurance, inspection decal'].map(item => ({ item, ok: true, note: '' }));
+  await db.prepare('INSERT INTO inspections (id,unit_id,person_id,kind,at,passed,items,odometer_km,notes,photo,author) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(ID, u.id, p?.id ?? null, 'pretrip', at, 1, JSON.stringify(items), u.odometer_km ?? null, 'Sample pre-trip. The four photos are sample pictures, not this vehicle.', null, p?.name ?? 'Team').run();
   const sides = ['front', 'back', 'left', 'right'];
   for (let i = 0; i < 4; i++) { const fid = await putFile(env, db, SAMPLE_PHOTOS[i % SAMPLE_PHOTOS.length].data, true); await db.prepare('INSERT INTO attachments (id,owner,owner_id,kind,file_id,name,detail,created_at) VALUES (?,?,?,?,?,?,?,?)').bind(`at-sample-in-${i}`, 'inspection', ID, 'photo', fid, sides[i], u.unit_no, at).run(); }
 }

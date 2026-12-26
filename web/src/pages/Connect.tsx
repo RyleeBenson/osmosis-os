@@ -4,7 +4,7 @@ import { Costs } from './Capture';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Link, useRoute, toast, Skeleton, useSession, toastErr } from '../ui';
-import { useMeta, can, dayLabel, oil } from '../ops';
+import { useMeta, can, dayLabel, oil, roleGroup, vw, cap } from '../ops';
 import { JobForm } from './Jobs';
 import { ToolsSheet } from './Tools';
 import { LinkedSheet } from './LinkTools';
@@ -17,7 +17,7 @@ const KIND: Record<string, { label: string; d: string }> = {
   cards: { label: 'Fuel and company cards', d: 'Every charge is matched to the employee, the vehicle and the job, and anything odd is flagged.' },
   accounting: { label: 'Accounting', d: 'Real revenue, invoices and receivables.' },
   telematics: { label: 'Vehicle GPS and engine data', d: 'Where vehicles are, real km and engine hours.' },
-  field: { label: 'Field tickets', d: 'Tickets and hours from the field system.' },
+  field: { label: 'Work orders', d: 'Finished work and hours from your field system.' },
 };
 const STATUS: Record<string, [string, string]> = { off: ['Not connected', ''], demo: ['Demo data', 'amber'], connected: ['Connected', 'green'], error: ['Needs attention', 'red'] };
 
@@ -36,7 +36,7 @@ export function Connections() {
   async function demo(p: any) { setBusy(p.id); try { const r = await api(`/api/ops/connect/${p.id}/demo`, { method: 'POST' }); toast(p.kind === 'email' ? `${r.sorted} demo emails sorted by the AI.` : `${r.added} demo charges matched, ${r.flagged} flagged.`); load(); go(p.kind === 'email' ? '/inbox' : '/spend'); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); } }
   async function off(p: any) { if (!confirm(`Turn off ${p.name}? Demo data from it is removed.`)) return; await api(`/api/ops/connect/${p.id}`, { method: 'DELETE' }); load(); }
   async function upload(p: any, f: File) { setBusy(p.id); try { const r = await api(`/api/ops/connect/${p.id}/upload`, { method: 'POST', body: await f.text(), headers: { 'content-type': 'text/csv' } }); toast(`${r.added} charges imported, ${r.flagged} flagged${r.skipped ? `, ${r.skipped} rows skipped` : ''}.`); load(); go('/spend'); } catch (e: any) { toastErr(e.message); } finally { setBusy(''); } }
-  // FieldCap (an oilfield ticket system) is listed for oilfield companies, or for any company that already used it.
+  // FieldCap (an oilfield work order system) is listed for oilfield companies, or for any company that already used it.
   const shown = (p: any) => p.id !== 'fieldcap' || oil() || p.status !== 'off';
   const kinds = ['email', 'cards', 'accounting', 'telematics', 'field'].filter(k => !d || d.providers.some((p: any) => p.kind === k && shown(p)));
   return (
@@ -91,7 +91,7 @@ export const MAILCOPY = {
   version: 'mail-2026-12-15-v2',
   consent: `${PRODUCT} reads this mailbox’s inbox and never writes to it. It starts with mail from the last 14 days, then checks for new mail every few minutes. For each message it keeps the sender, the subject and the text (up to 8,000 characters) in this company’s inbox, where AI sorts it, writes a one-line summary and files it against customers and jobs. It can also draft a job from a work request for a person to check. The AI runs through Microsoft Azure, and a message may be processed in the United States or another country. Your mail is never used to train AI models. ${PRODUCT} never sends, deletes, moves or changes anything in the mailbox. Disconnect any time: ${PRODUCT} stops reading straight away. Mail already filed stays here until you ask us to delete it.`,
   consentForward: `${PRODUCT} gets only the email forwarded to this address and has no access to your mailbox. For each message it keeps the sender, the subject and the text (up to 8,000 characters) in this company’s inbox, where AI sorts it, writes a one-line summary and files it against customers and jobs. It can also draft a job from a work request for a person to check. The AI runs through Microsoft Azure, and a message may be processed in the United States or another country. Your mail is never used to train AI models. Disconnect any time: the address stops taking mail straight away. Mail already filed stays here until you ask us to delete it.`,
-  team: `Your team works from this mail in ${PRODUCT}: follow-ups are listed from it, and ${AGENT} can answer questions from it. Inbox rules can alert a teammate about a message or email them a copy. One rule is on from the start: it emails safety reports to your dispatchers. You can change or turn off any rule. The morning brief emails your staff a short list of urgent messages: who sent each one, the subject and a suggested next step. Each person can turn it off.`,
+  team: `Your team works from this mail in ${PRODUCT}: follow-ups are listed from it, and ${AGENT} can answer questions from it. Inbox rules can alert a teammate about a message or email them a copy. One rule is on from the start: it emails safety reports to your schedulers. You can change or turn off any rule. The morning brief emails your staff a short list of urgent messages: who sent each one, the subject and a suggested next step. Each person can turn it off.`,
   report: 'An owner or the office can also schedule a daily sales report, sent by email to the person who schedules it. From this mail it uses only work requests, quote requests and complaints: who sent it, the subject and a one-line summary.',
   gmail: 'For Gmail, the first read takes the newest 100 messages from those 14 days. Gmail data is used only for what this page describes. It is never sold, used for ads or used to train AI, and Google’s Limited Use rules apply to it.',
   forward: `Forwarded mail passes through Cloudflare on its way to ${PRODUCT}.`,
@@ -102,7 +102,7 @@ export const MAILCOPY = {
 // Change the words, change `version` here and SEND_VERSION in worker/src/connectors/mailbox.ts.
 export const SENDCOPY = {
   version: 'replies-2026-12-15',
-  what: (a: string) => `Owners, the office and dispatch will be able to answer an email that came to ${a}, from the ${PRODUCT} Inbox. The reply goes from ${a} to whoever the email asks replies to go to, and a copy lands in that mailbox’s Sent folder.`,
+  what: (a: string) => `Owners, the office and schedulers will be able to answer an email that came to ${a}, from the ${PRODUCT} Inbox. The reply goes from ${a} to whoever the email asks replies to go to, and a copy lands in that mailbox’s Sent folder.`,
   person: 'A person reads the reply and presses Send every time. The AI can draft the words when someone asks it to. It never sends, and no rule or schedule sends.',
   keeps: `${PRODUCT} keeps a copy of each reply, with who sent it and when. It can’t move, label or delete anything in the mailbox.`,
   off: `You sign in once more to allow sending. Turn replies off here any time: ${PRODUCT} deletes that permission and carries on reading.`,
@@ -253,7 +253,7 @@ function ReplyBox({ m, open, setOpen, onSent }: { m: any; open: boolean; setOpen
   );
 }
 
-const CAT: Record<string, [string, string]> = { request: ['Work request', 'blue'], complaint: ['Complaint', 'red'], invoice: ['Invoice', ''], quote: ['Quote request', 'green'], ticket: ['Ticket / paperwork', ''], schedule: ['Schedule change', 'amber'], safety: ['Safety', 'red'], other: ['Other', ''] };
+const CAT: Record<string, [string, string]> = { request: ['Work request', 'blue'], complaint: ['Complaint', 'red'], invoice: ['Invoice', ''], quote: ['Quote request', 'green'], ticket: ['Work order / paperwork', ''], schedule: ['Schedule change', 'amber'], safety: ['Safety', 'red'], other: ['Other', ''] };
 export function Inbox() {
   const { meta } = useMeta();
   const { go } = useRoute();
@@ -355,7 +355,7 @@ function CardSpend() {
           <div className={`kpi ${d.totals.flagged ? 'red' : 'green'}`}><b>{d.totals.flagged}</b><span>to review</span></div>
           <div className="kpi"><b>{d.totals.matchedToJob}%</b><span>matched to a job</span></div>
         </div>
-        <div className="filters"><div className="seg">{([['review', `To review · ${flagged.length}`], ['person', 'By person'], ['unit', 'By truck'], ['job', 'By job'], ['all', 'All charges']] as const).map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}</div></div>
+        <div className="filters"><div className="seg">{([['review', `To review · ${flagged.length}`], ['person', 'By person'], ['unit', 'By vehicle'], ['job', 'By job'], ['all', 'All charges']] as const).map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}</div></div>
         {view === 'review' && <div className="sheet">{flagged.length === 0 ? <div className="empty small">Nothing to review. Every charge matches the board.</div> : flagged.map((x: any) => (
           <div key={x.id} className="mail urgent">
             <div className="row"><b>{$(x.amount)}</b><span className="small">{x.merchant}{x.city ? `, ${x.city}` : ''}</span><span className="sp" /><span className="tiny mute">{dayLabel(x.posted_at.slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' })} {x.posted_at.slice(11)}</span></div>
@@ -363,17 +363,17 @@ function CardSpend() {
             <div className="tiny" style={{ color: 'var(--red)', fontWeight: 600 }}>{x.flags.join(' · ')}</div>
             <div className="row" style={{ marginTop: 6 }}><button className="btn sm ghost" onClick={() => review(x, 'ok')}>Looks fine</button><button className="btn sm ghost" onClick={() => review(x, 'query')}>Ask them about it</button>{x.person_id && <Link to={`/people/${x.person_id}`} className="small mute">Their record</Link>}</div>
           </div>))}</div>}
-        {group && <div className="sheet scroll-x"><table className="log"><thead><tr><th>{view === 'person' ? 'Person' : view === 'unit' ? 'Truck' : 'Job'}</th><th className="n">Charges</th><th className="n">Fuel</th><th className="n">Litres</th><th className="n">Total</th><th className="n">To review</th></tr></thead>
+        {group && <div className="sheet scroll-x"><table className="log"><thead><tr><th>{view === 'person' ? 'Person' : view === 'unit' ? cap(vw().vehicle) : 'Job'}</th><th className="n">Charges</th><th className="n">Fuel</th><th className="n">Litres</th><th className="n">Total</th><th className="n">To review</th></tr></thead>
           <tbody>{group.map((g: any) => <tr key={g.key}><td><b>{g.key}</b></td><td className="n">{g.n}</td><td className="n">{$(g.fuel)}</td><td className="n">{g.litres || '—'}</td><td className="n"><b>{$(g.total)}</b></td><td className="n">{g.flagged ? <span className="pill red">{g.flagged}</span> : ''}</td></tr>)}</tbody></table></div>}
-        {view === 'all' && <div className="sheet scroll-x"><table className="log"><thead><tr><th>When</th><th>Who / truck</th><th>Merchant</th><th>Job</th><th className="n">Litres</th><th className="n">Amount</th></tr></thead>
+        {view === 'all' && <div className="sheet scroll-x"><table className="log"><thead><tr><th>When</th><th>Who / vehicle</th><th>Merchant</th><th>Job</th><th className="n">Litres</th><th className="n">Amount</th></tr></thead>
           <tbody>{d.transactions.map((x: any) => <tr key={x.id} className={x.job_id ? 'click' : ''} onClick={() => x.job_id && go(`/jobs/${x.job_id}`)}><td className="small">{x.posted_at.replace('T', ' ')}</td><td className="small">{x.person ?? x.cardholder}<div className="tiny mute">{x.unit_no ?? ''} · card {x.card}</div></td><td className="small">{x.merchant}<div className="tiny mute">{x.category}</div></td><td className="small">{x.job_number ?? '—'}</td><td className="n small">{x.litres ? Math.round(x.litres) : ''}</td><td className="n">{$(x.amount)}{x.flags.length ? <span className="dot" style={{ background: x.review === 'open' ? 'var(--red)' : 'var(--faint)', marginLeft: 6 }} /> : null}</td></tr>)}</tbody></table></div>}
-        <p className="tiny faint" style={{ marginTop: 8 }}>Checks: card not assigned to anyone, no work booked that day, purchases before 5 AM or after 10 PM, more litres than the truck's tank, two fills within 3 hours, merchants that look personal, and single charges over $1,500.</p>
+        <p className="tiny faint" style={{ marginTop: 8 }}>Checks: card not assigned to anyone, no work booked that day, purchases before 5 AM or after 10 PM, more litres than the vehicle's tank, two fills within 3 hours, merchants that look personal, and single charges over $1,500.</p>
       </>}
     </>
   );
 }
 
-const CATS: [string, string][] = [['', 'Any kind'], ['safety', 'Safety'], ['request', 'Work request'], ['schedule', 'Schedule change'], ['complaint', 'Complaint'], ['invoice', 'Invoice'], ['quote', 'Quote request'], ['ticket', 'Ticket / paperwork']];
+const CATS: [string, string][] = [['', 'Any kind'], ['safety', 'Safety'], ['request', 'Work request'], ['schedule', 'Schedule change'], ['complaint', 'Complaint'], ['invoice', 'Invoice'], ['quote', 'Quote request'], ['ticket', 'Work order / paperwork']];
 function RulesPanel({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const { meta } = useMeta();
   const [d, setD] = useState<any>(null);
@@ -384,7 +384,7 @@ function RulesPanel({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
   async function add() { try { const r = await api('/api/ops/connect/rules', { method: 'POST', json: f }); toast(`Rule saved. ${r.routed} emails forwarded.`); setF({ ...f, name: '', match_text: '' }); load(); onSaved(); } catch (e: any) { toastErr(e.message); } }
   async function toggle(r: any, k: string) { await api(`/api/ops/connect/rules/${r.id}`, { method: 'PATCH', json: { [k]: !r[k] } }); load(); }
   async function del(r: any) { await api(`/api/ops/connect/rules/${r.id}`, { method: 'DELETE' }); load(); }
-  const who = (r: any) => r.forward_person ? d?.people.find((p: any) => p.id === r.forward_person)?.name : ({ owner: 'Owner', dispatcher: 'Dispatch', office: 'Office', sales: 'Sales' } as any)[r.forward_role];
+  const who = (r: any) => r.forward_person ? d?.people.find((p: any) => p.id === r.forward_person)?.name : ({ owner: 'Owner', dispatcher: 'Schedulers', office: 'Office', sales: 'Sales' } as any)[r.forward_role];
   return (
     <>
       <div className="panel-back" onClick={onClose} />
@@ -402,8 +402,8 @@ function RulesPanel({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
             <input className="input" placeholder="Name, e.g. Anything from Silverberry to Dana" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
             <div className="two"><select className="select" value={f.match_category} onChange={e => setF({ ...f, match_category: e.target.value })}>{CATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               <select className="select" value={f.match_urgency} onChange={e => setF({ ...f, match_urgency: e.target.value })}><option value="">Any urgency</option><option value="urgent">Urgent only</option></select></div>
-            <input className="input" placeholder="Only if it mentions… (optional, e.g. a customer or LSD)" value={f.match_text} onChange={e => setF({ ...f, match_text: e.target.value })} />
-            <div className="two"><select className="select" value={f.forward_person ? 'person' : f.forward_role} onChange={e => setF({ ...f, forward_role: e.target.value === 'person' ? '' : e.target.value, forward_person: e.target.value === 'person' ? (d?.people[0]?.id ?? '') : '' })}><option value="dispatcher">To dispatch</option><option value="owner">To the owner</option><option value="office">To the office</option><option value="sales">To sales</option><option value="person">To a person…</option></select>
+            <input className="input" placeholder="Only if it mentions… (optional, e.g. a customer or address)" value={f.match_text} onChange={e => setF({ ...f, match_text: e.target.value })} />
+            <div className="two"><select className="select" value={f.forward_person ? 'person' : f.forward_role} onChange={e => setF({ ...f, forward_role: e.target.value === 'person' ? '' : e.target.value, forward_person: e.target.value === 'person' ? (d?.people[0]?.id ?? '') : '' })}><option value="dispatcher">To schedulers</option><option value="owner">To the owner</option><option value="office">To the office</option><option value="sales">To sales</option><option value="person">To a person…</option></select>
               {f.forward_person ? <select className="select" value={f.forward_person} onChange={e => setF({ ...f, forward_person: e.target.value })}>{d?.people.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select> : <label className="row small"><input type="checkbox" checked={f.email_copy} onChange={e => setF({ ...f, email_copy: e.target.checked })} /> Also send an email copy</label>}</div>
             <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={add} disabled={!f.name}>Save rule</button>
           </div>}

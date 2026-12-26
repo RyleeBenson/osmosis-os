@@ -7,7 +7,7 @@ import { OwnAiSheet } from './OwnAi';
 import { AiKeyCard } from '../aikey';
 import { useSession, toast, Link, toastErr } from '../ui';
 import { TypeRules, SampleData, CompanyRules, CompanyProfileCard, BrandCard, TestAccounts, AiAccess, AuditLog, RemovedRecords, MenuCard, CompanyDetailsCard, YardsCard, AreasCard, LiveCard, ExportCard, DeleteWorkspace } from './OpsSettings';
-import { useMeta, can, oil } from '../ops';
+import { useMeta, can, oil, onTheRoad, phoneHint } from '../ops';
 import { PaymentsCard } from '../payments';
 import { TeamCard } from '../teamcard';
 import { PlanCard } from '../billing';
@@ -109,7 +109,7 @@ export default function Settings() {
                 <button className="btn" onClick={enablePush} disabled={busy === 'push'}>{perm === 'granted' ? 'Reconnect this device' : 'Turn on notifications'}</button>
               )}
               <button className="btn ghost" onClick={test} disabled={busy === 'test'}>Send me a test (email + phone)</button>
-              <p className="tiny mute" style={{ margin: 0 }}>Dispatch reports and the 6:15 AM brief go to {user?.email}.</p>
+              <p className="tiny mute" style={{ margin: 0 }}>{onTheRoad() ? 'Office reports' : 'Reports'} and the 6:15 AM brief go to {user?.email}.</p>
             </div>
           </div>
           </div>
@@ -138,8 +138,8 @@ export default function Settings() {
           <table className="log"><tbody>
             <tr><td><b>Your email, files, accounting and other tools</b><div className="tiny mute">Connect them, or bring a spreadsheet in</div></td><td className="n"><Link to="/connections" className="pill">Open</Link></td></tr>
             {can(meta, 'admin') && <tr><td><b>Phone line</b><div className="tiny mute">How the line answers: the assistant with your name, without it, or voicemail · ring-first number · <Link to="/settings/phone">Phone settings</Link></div></td><td className="n"><Link to="/settings/phone" className="pill">Set up</Link></td></tr>}
-            <tr><td><b>Text messages</b><div className="tiny mute">{sms?.configured ? 'Texts to crews and customers go out from the company number; replies come back to the job' : 'Not connected yet: texts are logged, not sent'} · <Link to="/settings/sms">Texts and test</Link></div></td><td className="n">{sms?.configured ? <span className="pill green">Live</span> : <Link to="/settings/sms" className="pill amber">Set up</Link>}</td></tr>
-            {(oil() || conn?.tickets?.n > 0) && <tr><td><b>FieldCap</b><div className="tiny mute">No public API. Import a ticket export (CSV) now; live sync once FieldCap grants API access.{conn?.tickets?.n ? ` · ${conn.tickets.n} tickets imported` : ''}{meta?.permissions.includes('finance') && <> · <Link to="/finance/fieldcap">FieldCap import in Finance</Link></>}</div>
+            <tr><td><b>Text messages</b><div className="tiny mute">{sms?.configured ? 'Texts to teams and customers go out from the company number; replies come back to the job' : 'Not connected yet: texts are logged, not sent'} · <Link to="/settings/sms">Texts and test</Link></div></td><td className="n">{sms?.configured ? <span className="pill green">Live</span> : <Link to="/settings/sms" className="pill amber">Set up</Link>}</td></tr>
+            {(oil() || conn?.tickets?.n > 0) && <tr><td><b>FieldCap</b><div className="tiny mute">No public API. Import a work order export (CSV) now; live sync once FieldCap grants API access.{conn?.tickets?.n ? ` · ${conn.tickets.n} work orders imported` : ''}{meta?.permissions.includes('finance') && <> · <Link to="/finance/fieldcap">FieldCap import in Finance</Link></>}</div>
               <label className="btn ghost sm" style={{ marginTop: 8 }}>Import CSV<input type="file" accept=".csv,text/csv" hidden onChange={e => e.target.files?.[0] && upload(e.target.files[0])} /></label>
               {csvMsg && <div className="tiny" style={{ marginTop: 6 }}>{csvMsg}</div>}
             </td><td className="n"><span className="pill amber">CSV</span></td></tr>}
@@ -165,7 +165,7 @@ export default function Settings() {
   );
 }
 
-/** Sign out here, or end every session on every device (a lost phone, a shared truck tablet). Asked in place, not in a
+/** Sign out here, or end every session on every device (a lost phone, a shared vehicle tablet). Asked in place, not in a
  *  browser dialog, so it works in the Mac app too. */
 function SignOutButtons({ signOut }: { signOut: () => void }) {
   const [sure, setSure] = useState(false);
@@ -256,7 +256,7 @@ function MyMobile({ user, setUser }: { user: any; setUser: (u: any) => void }) {
     <div className="stack" style={{ gap: 6 }}>
       <label className="mute" htmlFor="my-mobile">Your mobile</label>
       <div className="row" style={{ gap: 8 }}>
-        <input id="my-mobile" className="input sm" type="tel" inputMode="tel" autoComplete="tel" placeholder="780 555 0142" value={v} onChange={e => setV(e.target.value)} style={{ maxWidth: 200 }} />
+        <input id="my-mobile" className="input sm" type="tel" inputMode="tel" autoComplete="tel" placeholder={phoneHint('212 555 0142')} value={v} onChange={e => setV(e.target.value)} style={{ maxWidth: 200 }} />
         <button className="btn ghost sm" onClick={save} disabled={busy || v.trim() === (user.phone ?? '')}>Save</button>
       </div>
       <div className="tiny mute">Text your company line from this number and it answers from {PRODUCT} with what you can see in the app.</div>

@@ -31,7 +31,7 @@ import { appAllowed, covers, KNOWN_APPS, LEVEL_WORDS, mostFor, NOT_OPEN, openTo,
 import { hasRoom } from './limits';
 
 const HOUR = 3600_000;
-import { dateGuide, lookupsFor } from './ask';
+import { dateGuide, energyFor, lookupsFor } from './ask';
 import { brief } from './ops/agent-changes';
 import { AGENT, PRODUCT } from './brand.ts';
 
@@ -275,8 +275,8 @@ async function build(c: C, g: Grant, st: Awaited<ReturnType<typeof standing>>, h
     async () => text(JSON.stringify(on ? { company: st.company, signed_in_as: st.who, role: st.role, today, dates: dateGuide(today, meta.company.timezone), timezone: meta.company.timezone, access: words, access_means: LEVEL_WORDS[level].says, open: at } : { company: st.company, available: false, why })));
   if (!on) return s;
 
-  const team = (await ask('/api/explore/me').catch(() => ({ mode: 'market' }))).mode === 'team';
-  for (const l of lookupsFor(st.role, policy.areas ?? [], team)) s.registerTool(l.name, { title: l.title, description: l.description, inputSchema: fromJsonSchema(l.input_schema), annotations: { readOnlyHint: true, openWorldHint: false } }, async (a: any) => {
+  const energy = await energyFor(meta.settings, () => ask('/api/explore/me'));
+  for (const l of lookupsFor(st.role, policy.areas ?? [], energy)) s.registerTool(l.name, { title: l.title, description: l.description, inputSchema: fromJsonSchema(l.input_schema), annotations: { readOnlyHint: true, openWorldHint: false } }, async (a: any) => {
     try { const d = await l.look(ask, a ?? {}, today); await note(l.name, l.title, a, 'look'); let to = ''; try { to = l.link?.(a ?? {}) ?? ''; } catch { /* no page for it */ } return text(to.startsWith('/') ? `${d}\n\nOpen in ${PRODUCT}: ${at}${to}` : d); }
     catch (e) { await note(l.name, l.title, a, 'look', '', (e as Error).message); return text(`Not available: ${(e as Error).message}`, true); }
   });

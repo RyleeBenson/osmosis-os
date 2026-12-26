@@ -1,16 +1,18 @@
 // The owner's numbers. Everything here is computed from records already in the app, and every figure can be
 // opened down to the records under it:
-//   revenue   = field tickets (pre-GST subtotal, not void) by work date + FieldCap tickets that the app doesn't already have
+//   revenue   = work orders (pre-GST subtotal, not void) by work date + FieldCap work orders that the app doesn't already have
 //   AR        = invoices sent and not paid, aged by days past due; DSO from open AR against the last 90 days of revenue
-//   profit    = revenue − labour (timesheet hours × pay rate, plus the overtime premium; ticket crew hours where no timesheet)
-//               − fuel (card fuel by truck, shared across that truck's tickets that day) − supplier costs (ex GST)
-//               − ownership (each truck's daily cost, every calendar day)
+//   profit    = revenue − labour (timesheet hours × pay rate, plus the overtime premium; work order staff hours where no timesheet)
+//               − fuel (card fuel by vehicle, shared across that vehicle's work orders that day) − supplier costs (ex GST)
+//               − ownership (each vehicle's daily cost, every calendar day)
 //   forecast  = booked work at price-book rates, the recent run rate and last year's season, with a range and the drivers
+import { isOilfield } from './words';
 import { keepVersion } from './versions';
 import { Hono, type Context } from 'hono';
 import type { Env, User } from '../env';
 import { need, type Tenant } from './tenant';
 import { localToday } from './sample';
+import { overtimeWords } from './overtime';
 import { paySettings, payCalc, periodOf, payRates, hourlyCost } from './timesheets';
 import { logEvent } from './timeline';
 
@@ -25,7 +27,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const hrs = (a: string, b: string) => a && b ? Math.max(0, (Date.parse(b + ':00Z') - Date.parse(a + ':00Z')) / 3600_000) : 0;
 const monthOf = (d: string) => d.slice(0, 7);
 const WORKDAY = 10;
-// Alberta spring breakup: road bans on most secondary roads, roughly mid-March to the end of May.
+// Spring breakup, for an oilfield company only: road bans on most secondary roads in Alberta, roughly mid-March to the end of May.
 const BREAKUP = (d: string) => { const md = d.slice(5); return md >= '03-15' && md <= '05-31'; };
 
 export function range(t: Tenant, q: { from?: string; to?: string; preset?: string }) {
@@ -40,7 +42,7 @@ export function range(t: Tenant, q: { from?: string; to?: string; preset?: strin
   return { from: addDays(today, -29), to: today, label: 'Last 30 days' };
 }
 
-// ---------------- revenue lines: one row per ticket, app and FieldCap ----------------
+// ---------------- revenue lines: one row per work order, app and FieldCap ----------------
 export interface RevLine { src: 'app' | 'fieldcap'; id: string; number: string; date: string; customer_id: string | null; customer: string; unit_id: string | null; unit_no: string; service: string; job_id: string | null; job: string; amount: number; status: string; hours: number; crew: any[]; start_at: string; end_at: string }
 export async function revenueLines(db: D1Database, from: string, to: string): Promise<RevLine[]> {
   const [app, fc] = await Promise.all([
@@ -66,11 +68,9 @@ function group<T>(rows: T[], key: (r: T) => string, label: (r: T) => string, val
 // ---------------- summary: revenue, AR aging, DSO ----------------
 export async function financeSummary(t: Tenant, q: { from?: string; to?: string; preset?: string }) {
   const db = t.db; const today = localToday(t.company.timezone); const R = range(t, q);
-  const m12 = addDays(today.slice(0, 8) + '01', -1).slice(0, 8) + '01';   // first day, 11 months back
   const start12 = (() => { const [y, m] = today.split('-').map(Number); const d = new Date(Date.UTC(y, m - 12, 1)); return d.toISOString().slice(0, 10); })();
   const histFrom = start12 < R.from ? start12 : R.from;
   const lines = await revenueLines(db, addDays(histFrom, -90) < histFrom ? histFrom : histFrom, today > R.to ? today : R.to);
-  void m12;
   const inR = lines.filter(l => l.date >= R.from && l.date <= R.to);
   const months: { month: string; app: number; fieldcap: number; total: number; tickets: number }[] = [];
   for (let i = 0; i < 12; i++) { const [y, m] = start12.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + i, 1)).toISOString().slice(0, 7); months.push({ month: d, app: 0, fieldcap: 0, total: 0, tickets: 0 }); }
@@ -105,7 +105,7 @@ export async function financeSummary(t: Tenant, q: { from?: string; to?: string;
   const prevLines = await revenueLines(db, prevFrom, prevTo);
   return {
     today, range: R,
-    method: 'Revenue is field tickets before GST by work date (void tickets left out), plus FieldCap tickets the app does not already have. AR is sent, unpaid invoices including GST, aged by days past the due date.',
+    method: 'Revenue is work orders before GST by work date (void work orders left out), plus FieldCap work orders the app does not already have. AR is sent, unpaid invoices including GST, aged by days past the due date.',
     revenue: {
       total: r0(total), tickets: inR.length, previous: r0(prevLines.reduce((n, l) => n + l.amount, 0)), previous_range: { from: prevFrom, to: prevTo },
       from_fieldcap: r0(inR.filter(l => l.src === 'fieldcap').reduce((n, l) => n + l.amount, 0)),
@@ -147,7 +147,7 @@ export async function profitData(t: Tenant, from: string, to: string) {
   const unit = new Map(units.map((u: any) => [u.id, u]));
   const jobMap = new Map(jobs.map((j: any) => [j.id, j]));
 
-  // Overtime premium per hour, per person per week (Alberta: greater of daily or weekly overtime).
+  // Overtime premium per hour, per person per week (the greater of daily and weekly overtime, by the company's own rule).
   const calcByWeek = new Map<string, number>();   // `${person}|${weekIndex}` → premium per paid hour
   {
     const byPW = new Map<string, any[]>();
@@ -157,18 +157,18 @@ export async function profitData(t: Tenant, from: string, to: string) {
       const weekStart = addDays(per0, Number(k.split('|')[1]) * 7);
       const c = payCalc(p, list, weekStart).get(pid);
       const total = list.reduce((n, s) => n + (Number(s.hours) || 0), 0);
-      if (c && total > 0 && hourly.has(pid)) calcByWeek.set(k, ((c.ot + c.holiday) * rate * (p.otRate - 1)) / total);
+      if (c && total > 0 && hourly.has(pid)) calcByWeek.set(k, ((c.ot + c.holiday) * rate * (p.otRate - 1) + c.double * rate) / total);
     }
   }
 
-  // Each cost lands on a ticket (for job and customer views) and on a truck (for the truck view).
+  // Each cost lands on a work order (for job and customer views) and on a vehicle (for the vehicle view).
   const tCost = new Map<string, Cost>(); const uCost = new Map<string, Cost>();
   const add = (m: Map<string, Cost>, k: string | null | undefined, kind: keyof Cost, v: number) => { if (!k || !v) return; const c = m.get(k) ?? zero(); c[kind] += v; m.set(k, c); };
   const unpriced = { hours: 0, people: new Set<string>() };
   const labourSrc = { timesheet: 0, ticket: 0 };
   const ticketsOn = (pred: (l: RevLine) => boolean) => app.filter(pred);
 
-  // Labour from timesheets: a line with a job goes to that job's ticket(s) that day (by truck when known).
+  // Labour from timesheets: a line with a job goes to that job's work order(s) that day (by vehicle when known).
   const covered = new Set<string>();   // `${job}|${date}` with timesheet labour
   for (const l of tlines) {
     if (!['work', 'travel', 'standby'].includes(l.kind)) continue;
@@ -183,7 +183,7 @@ export async function profitData(t: Tenant, from: string, to: string) {
     for (const x of tks) add(tCost, x.id, 'labour', tot > 0 ? cost * x.amount / tot : cost / tks.length);
     add(uCost, l.unit_id ?? tks[0]?.unit_id, 'labour', cost);
   }
-  // No timesheet for that job and day (older work, FieldCap era): the crew on the ticket × ticket hours × rate.
+  // No timesheet for that job and day (older work, FieldCap era): the team on the work order × work order hours × rate.
   for (const x of app) {
     if (x.job_id && covered.has(`${x.job_id}|${x.date}`)) continue;
     const h = x.hours || 0; if (!h || !x.crew.length) continue;
@@ -194,7 +194,7 @@ export async function profitData(t: Tenant, from: string, to: string) {
     add(tCost, x.id, 'labour', cost); add(uCost, x.unit_id, 'labour', cost);
   }
 
-  // Fuel on the card, by truck: a charge with a job goes to that job's ticket; otherwise shared across that truck's tickets that day.
+  // Fuel on the card, by vehicle: a charge with a job goes to that job's work order; otherwise shared across that vehicle's work orders that day.
   let fuelUnassigned = 0;
   for (const f of fuel) {
     const d = f.posted_at.slice(0, 10); const amt = (Number(f.amount) || 0) / 1.05;   // pre-GST, like revenue
@@ -204,7 +204,7 @@ export async function profitData(t: Tenant, from: string, to: string) {
     const tot = tks.reduce((n, x) => n + x.amount, 0);
     for (const x of tks) add(tCost, x.id, 'fuel', tot > 0 ? amt * x.amount / tot : amt / tks.length);
   }
-  // Supplier costs (ex GST). A fuel bill that matches a card fuel charge (same truck, same day, within 3%) is the same purchase: counted once.
+  // Supplier costs (ex GST). A fuel bill that matches a card fuel charge (same vehicle, same day, within 3%) is the same purchase: counted once.
   const dupFuel: string[] = [];
   const jobOnly = new Map<string, Cost>();
   for (const c of costs) {
@@ -219,7 +219,7 @@ export async function profitData(t: Tenant, from: string, to: string) {
       else add(jobOnly, c.job_id, kind, amt);
     }
   }
-  // Ownership: each truck's daily cost on every calendar day; for jobs, the truck's day is shared across its tickets that day.
+  // Ownership: each vehicle's daily cost on every calendar day; for jobs, the vehicle's day is shared across its work orders that day.
   const days = daysBetween(from, to) + 1;
   const noDailyCost: string[] = [];
   for (const u of units) {
@@ -231,7 +231,7 @@ export async function profitData(t: Tenant, from: string, to: string) {
   for (const x of app) if (x.unit_id) { const k = `${x.unit_id}|${x.date}`; byUnitDay.set(k, [...(byUnitDay.get(k) ?? []), x]); }
   for (const [k, tks] of byUnitDay) { const u: any = unit.get(k.split('|')[0]); if (!u?.daily_cost) continue; for (const x of tks) add(tCost, x.id, 'ownership', u.daily_cost / tks.length); }
 
-  return { lines, app, units, unit, jobMap, tCost, uCost, jobOnly, fuelUnassigned, dupFuel, noDailyCost, unpriced, labourSrc, days, costs, fuel, tlines, rates };
+  return { lines, app, units, unit, jobMap, tCost, uCost, jobOnly, fuelUnassigned, dupFuel, noDailyCost, unpriced, labourSrc, days, costs, fuel, tlines, rates, pay: p };
 }
 
 const finish = (row: { revenue: number } & Cost & Record<string, any>) => {
@@ -264,7 +264,7 @@ export async function profit(t: Tenant, by: 'job' | 'unit' | 'customer', from: s
       g.revenue += x.amount; g.labour += c.labour; g.fuel += c.fuel; g.supplier += c.supplier; g.ownership += c.ownership; g.tickets++; if (x.unit_no) g.units.add(x.unit_no); if (x.date < g.first) g.first = x.date;
       m.set(k, g);
     }
-    for (const [jid, c] of d.jobOnly) { const j: any = d.jobMap.get(jid); const g = m.get(jid) ?? { key: jid, label: j?.number ?? jid, sub: `${j?.customer ?? ''} · cost with no ticket in range`, customer: j?.customer ?? '', revenue: 0, ...zero(), tickets: 0, units: new Set<string>(), first: from }; g.supplier += c.supplier; g.fuel += c.fuel; m.set(jid, g); }
+    for (const [jid, c] of d.jobOnly) { const j: any = d.jobMap.get(jid); const g = m.get(jid) ?? { key: jid, label: j?.number ?? jid, sub: `${j?.customer ?? ''} · cost with no work order in range`, customer: j?.customer ?? '', revenue: 0, ...zero(), tickets: 0, units: new Set<string>(), first: from }; g.supplier += c.supplier; g.fuel += c.fuel; m.set(jid, g); }
     rows = [...m.values()].map(g => finish({ ...g, units: [...g.units].join(', '), notes: g.labour === 0 && g.revenue > 0 ? ['No labour recorded'] : [] }));
   } else {
     const m = new Map<string, any>();
@@ -281,13 +281,13 @@ export async function profit(t: Tenant, by: 'job' | 'unit' | 'customer', from: s
   const notes: string[] = [];
   if (d.unpriced.hours) notes.push(`${Math.round(d.unpriced.hours)} labour hours have no pay rate (${d.unpriced.people.size} people) and are not costed.`);
   if (d.noDailyCost.length) notes.push(`No daily ownership cost set for ${d.noDailyCost.join(', ')}.`);
-  if (d.fuelUnassigned > 1) notes.push(`$${r0(d.fuelUnassigned).toLocaleString('en-CA')} of card fuel is not matched to a truck and is left out.`);
+  if (d.fuelUnassigned > 1) notes.push(`$${r0(d.fuelUnassigned).toLocaleString('en-CA')} of card fuel is not matched to a vehicle and is left out.`);
   if (d.dupFuel.length) notes.push(`${d.dupFuel.length} supplier fuel bills matched card charges and were counted once.`);
-  if (by !== 'unit') { const truckOnly = d.costs.filter((c: any) => !c.job_id && c.unit_id && c.category !== 'fuel').reduce((n: number, c: any) => n + c.subtotal, 0); if (truckOnly) notes.push(`$${r0(truckOnly).toLocaleString('en-CA')} of repairs and parts belong to trucks, not jobs: see profit by truck.`); }
+  if (by !== 'unit') { const truckOnly = d.costs.filter((c: any) => !c.job_id && c.unit_id && c.category !== 'fuel').reduce((n: number, c: any) => n + c.subtotal, 0); if (truckOnly) notes.push(`$${r0(truckOnly).toLocaleString('en-CA')} of repairs and parts belong to vehicles, not jobs: see profit by vehicle.`); }
   return {
     by, from, to, days: d.days, rows, totals: finish({ revenue: tot.revenue, ...tot }),
     labour_source: { timesheets: r0(d.labourSrc.timesheet), ticket_crew_hours: r0(d.labourSrc.ticket) },
-    method: 'Revenue before GST. Labour: approved and draft timesheet hours × each person’s pay rate, plus the overtime premium (Alberta rule); where no timesheet exists, the crew on the field ticket × ticket hours. Fuel: card fuel charges by truck, before GST, shared across the truck’s tickets that day. Supplier costs before GST, by truck or job. Ownership: each truck’s daily cost × calendar days (for jobs, the truck’s day shared across its tickets).',
+    method: `Revenue before GST. Labour: approved and draft timesheet hours × each person’s pay rate, plus the overtime premium (${overtimeWords(d.pay)}); where no timesheet exists, the team on the work order × work order hours. Fuel: card fuel charges by vehicle, before GST, shared across the vehicle’s work orders that day. Supplier costs before GST, by vehicle or job. Ownership: each vehicle’s daily cost × calendar days (for jobs, the vehicle’s day shared across its work orders).`,
     notes,
   };
 }
@@ -309,10 +309,11 @@ export async function profitDetail(t: Tenant, by: string, key: string, from: str
 }
 
 // ---------------- forecast ----------------
-/** What an hour of this truck bills: the customer's own price, else the standard one, else its day rate over a working day. */
+/** What an hour of this vehicle bills: the customer's own price, else the standard one, else its day rate over a working day. */
 export const hourlyRate = (prices: any[], u: any, customer: string): number => { const h = prices.find(p => p.customer_id === customer && p.unit_type === u.type && p.uom === 'hr') ?? prices.find(p => !p.customer_id && p.unit_type === u.type && p.uom === 'hr'); return h ? Number(h.rate) : (Number(u.day_rate) || 0) / WORKDAY; };
 
 export async function forecast(t: Tenant) {
+  const breakup = (d: string) => isOilfield(t.settings) && BREAKUP(d);
   const db = t.db; const today = localToday(t.company.timezone);
   const hist = await revenueLines(db, addDays(today, -400), addDays(today, -1));
   const [bookings, prices, units, open, paid, ready, cust] = await Promise.all([
@@ -354,7 +355,7 @@ export async function forecast(t: Tenant) {
   const recentAvg = [...recentMonths].reduce((n, m) => n + (byMonth.get(m) ?? 0), 0) / Math.max(1, [...recentMonths].filter(m => byMonth.get(m)).length);
   const season = (d: string) => {
     if (monthsWithData >= 9 && recentAvg > 0) { const m = byMonth.get(d.slice(5, 7)); if (m) return Math.min(1.6, Math.max(0.3, m / recentAvg)); }
-    return BREAKUP(d) ? 0.65 : 1;
+    return breakup(d) ? 0.65 : 1;
   };
   // Weekly variability gives the range.
   const weeks: number[] = []; for (let w = 0; w < 13; w++) { const a = addDays(today, -7 * (w + 1)), b = addDays(today, -7 * w); weeks.push(hist.filter(l => l.date >= a && l.date < b).reduce((n, l) => n + l.amount, 0)); }
@@ -381,7 +382,7 @@ export async function forecast(t: Tenant) {
     const s = 1.28 * cv; weekly.push({ week: addDays(today, w * 7), booked: r0(b), expected: r0(e), low: r0(b + Math.max(0, e - b) * Math.max(0, 1 - s * 1.5)), high: r0(e + Math.max(0, e - b) * s * 1.5) });
   }
 
-  // Cash in: each open invoice expected on its due date plus that customer's usual lateness; approved tickets invoiced in ~7 days.
+  // Cash in: each open invoice expected on its due date plus that customer's usual lateness; approved work orders invoiced in ~7 days.
   const late = new Map<string, { n: number; d: number }>(); for (const p of paid) { const g = late.get(p.customer_id) ?? { n: 0, d: 0 }; g.n++; g.d += Math.max(0, daysBetween(p.due_date, p.paid_at.slice(0, 10))); late.set(p.customer_id, g); }
   const lateOf = (c: string) => { const g = late.get(c); return g?.n ? Math.round(g.d / g.n) : 0; };
   const terms = new Map(cust.map((c: any) => [c.id, c.terms_days ?? 30]));
@@ -395,9 +396,9 @@ export async function forecast(t: Tenant) {
   const topC = [...byCust.values()].sort((a, b) => b.amount - a.amount);
   drivers.push({ label: 'Work already booked', detail: `$${r0(h30.booked).toLocaleString('en-CA')} booked on the board for the next 30 days (${h30.booked_share}% of the expected figure), ${topC.reduce((n, c) => n + c.jobs.size, 0)} jobs at price-book rates.`, weight: h30.booked });
   drivers.push({ label: 'Recent run rate', detail: `$${r0(runDaily * 7).toLocaleString('en-CA')} a week on average over the last 90 days fills the days not booked yet; weekly revenue has varied about ${Math.round(cv * 100)}%, which sets the range.`, weight: Math.max(0, h30.expected - h30.booked) });
-  const breakDays = Array.from({ length: 90 }, (_, i) => addDays(today, i)).filter(BREAKUP).length;
+  const breakDays = Array.from({ length: 90 }, (_, i) => addDays(today, i)).filter(breakup).length;
   const s90 = Array.from({ length: 90 }, (_, i) => season(addDays(today, i))); const avgS = s90.reduce((a, b) => a + b, 0) / 90;
-  if (breakDays > 0) drivers.push({ label: 'Spring breakup', detail: `${breakDays} of the next 90 days fall in road-ban season (mid-March to May)${monthsWithData >= 9 ? `; last year those months ran at ${Math.round(season(Array.from({ length: 90 }, (_, i) => addDays(today, i)).find(BREAKUP)!) * 100)}% of recent months` : '; assumed 65% of normal until there is a year of history'}.`, weight: Math.abs(1 - avgS) * h90.baseline + 1 });
+  if (breakDays > 0) drivers.push({ label: 'Spring breakup', detail: `${breakDays} of the next 90 days fall in road-ban season (mid-March to May)${monthsWithData >= 9 ? `; last year those months ran at ${Math.round(season(Array.from({ length: 90 }, (_, i) => addDays(today, i)).find(breakup)!) * 100)}% of recent months` : '; assumed 65% of normal until there is a year of history'}.`, weight: Math.abs(1 - avgS) * h90.baseline + 1 });
   else drivers.push({ label: 'Season', detail: monthsWithData >= 9 ? `The next 90 days ran at ${Math.round(avgS * 100)}% of the last three months' pace last year.` : 'Less than 9 months of history: no seasonal adjustment yet.', weight: Math.abs(1 - avgS) * h90.baseline });
   if (topC[0] && h30.booked > 0) drivers.push({ label: 'Biggest customer', detail: `${topC[0].customer} is ${Math.round(topC[0].amount / Math.max(1, topC.reduce((n, c) => n + c.amount, 0)) * 100)}% of booked work (${[...topC[0].jobs].slice(0, 3).join(', ')}).`, weight: topC[0].amount * 0.5 });
   const slow = [...late.entries()].map(([cid, g]) => ({ cid, days: Math.round(g.d / g.n) })).sort((a, b) => b.days - a.days)[0];
@@ -409,7 +410,7 @@ export async function forecast(t: Tenant) {
     cash: { next30: r0(cash.d30), days31_90: r0(cash.d90), later: r0(cash.later), invoices: cash.items.slice(0, 15) },
     run_rate_weekly: r0(runDaily * 7), weekly_variability: Math.round(cv * 100), history_months: monthsWithData,
     drivers: drivers.slice(0, 3).map(({ weight, ...d }) => d),
-    method: 'Each future day is the larger of the work booked on the board (at price-book rates) and the recent run rate for that weekday, adjusted by last year\'s month (or a 65% spring-breakup factor without a year of history). The range is about 80% likely, from how much weekly revenue has varied over the last 13 weeks. Revenue before GST; cash includes GST.',
+    method: 'Each future day is the larger of the work booked on the board (at price-book rates) and the recent run rate for that weekday, adjusted by last year\'s month once there are nine months of history'+(isOilfield(t.settings) ? ' (before that, mid-March to May counts at 65% for spring breakup)' : '')+'. The range is about 80% likely, from how much weekly revenue has varied over the last 13 weeks. Revenue before GST; cash includes GST.',
   };
 }
 
@@ -425,7 +426,7 @@ finance.get('/profit/:by/:key', async c => {
   return c.json(await profitDetail(t, c.req.param('by'), decodeURIComponent(c.req.param('key')), R.from, R.to));
 });
 finance.get('/forecast', async c => c.json(await forecast(need(c, 'finance'))));
-/** Owner sets what a truck costs per day to own. */
+/** Owner sets what a vehicle costs per day to own. */
 finance.get('/daily-costs', async c => {
   const t = need(c, 'finance');
   return c.json({ units: (await t.db.prepare(`SELECT u.id, u.unit_no, u.type, u.daily_cost, COALESCE(ut.label,u.type) label FROM units u LEFT JOIN unit_types ut ON ut.code=u.type WHERE u.status<>'retired' AND COALESCE(ut.powered,1)=1 ORDER BY u.unit_no`).all<any>()).results });

@@ -1,4 +1,4 @@
-// On call: who takes the after-hours calls on a day. Shown on the Board and on Calendar days; dispatch sets it.
+// On call: who takes the after-hours calls on a day. Shown on the Board and on Calendar days; the office sets it.
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { toast, toastErr } from './ui';
@@ -13,7 +13,7 @@ export function useOnCall(from: string, to: string) {
   return { rows, load, on: (day: string) => (rows ?? []).filter(r => r.start_date <= day && r.end_date >= day) };
 }
 
-/** One line: "On call: Name (phone) · Name". Dispatch can add someone or take them off. */
+/** One line: "On call: Name (phone) · Name". The office can add someone or take them off. */
 export function OnCallStrip({ day, canBook }: { day: string; canBook: boolean }) {
   const oc = useOnCall(day, day);
   const [adding, setAdding] = useState(false);
@@ -59,7 +59,7 @@ export function OnCallForm({ day, onClose, onDone }: { day: string; onClose: () 
         <label className="field" style={{ flex: 1 }}><span>From</span><input className="input" type="date" value={f.start_date} onChange={e => setF({ ...f, start_date: e.target.value, end_date: f.end_date < e.target.value ? e.target.value : f.end_date })} /></label>
         <label className="field" style={{ flex: 1 }}><span>To</span><input className="input" type="date" value={f.end_date} min={f.start_date} onChange={e => setF({ ...f, end_date: e.target.value })} /></label>
       </div>
-      <label className="field"><span>Note (optional)</span><input className="input" maxLength={1000} placeholder="Covers the north yard" value={f.note} onChange={e => setF({ ...f, note: e.target.value })} /></label>
+      <label className="field"><span>Note (optional)</span><input className="input" maxLength={1000} placeholder="Covers the north location" value={f.note} onChange={e => setF({ ...f, note: e.target.value })} /></label>
     </Modal>
   );
 }

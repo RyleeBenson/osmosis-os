@@ -1,5 +1,4 @@
-// The morning brief: one personal report per person, built from their company's own records and the AER public
-// files. Every number is read from the database. No AI writes the facts, so nothing in it can be made up.
+// The morning brief: one personal report per person, built from their company's own records. Every number is read from the database. No AI writes the facts, so nothing in it can be made up.
 // The email is the short version; "Open the full brief" goes to /brief in the app, which rebuilds it live.
 import { lockedCompanies } from './ops/billing';
 import { Hono } from 'hono';
@@ -12,7 +11,10 @@ import { addDays } from './ops/rules';
 import { callsToReturn } from './ops/calls';
 import { sendEmail, esc } from './email';
 import { isGuest, ipOf } from './guest';
-import { hasRoom } from './limits';
+import { hasRoom, once } from './limits';
+import { localTime, ZONE_DEFAULT } from './zones';
+import { isOilfield } from './ops/words';
+import { drilling, loadMarket, type Market } from './energy/brief';
 import { pushToUser } from './push';
 import { PRODUCT } from './brand.ts';
 
@@ -23,104 +25,28 @@ export interface BriefSection { id: string; title: string; lead: string; items: 
 export interface BriefStat { label: string; value: string; sub?: string; href: string; tone?: Tone }
 export interface Area { name: string; licences: number; spuds: number; operators: string[]; rigs: string[]; lat: number | null; lon: number | null; km: number | null; yard: string | null; customers: string[] }
 export interface Brief {
-  day: string; dayLabel: string; weekday: string; company: string; companyId: string; role: Role; roleLabel: string;
+  day: string; dayLabel: string; weekday: string; zone: string; company: string; companyId: string; role: Role; roleLabel: string;
   firstName: string; greeting: string; summary: string; stats: BriefStat[]; sections: BriefSection[]; areas: Area[];
   market: { from: string; to: string; licences: number; spuds: number; fileDate: string } | null;
   generatedAt: string; base: string; empty: boolean;
 }
 
-const ROLE_LABEL: Record<string, string> = { owner: 'Owner', dispatcher: 'Dispatch', office: 'Office', sales: 'Sales', field: 'Crew', supervisor: 'Supervisor', customer: 'Customer' };
-/** People who get the brief. Crew get tomorrow's sheet in the evening instead; customers get nothing. */
+const ROLE_LABEL: Record<string, string> = { owner: 'Owner', dispatcher: 'Scheduling', office: 'Office', sales: 'Sales', field: 'Staff', supervisor: 'Supervisor', customer: 'Customer' };
+/** People who get the brief. Staff get tomorrow's sheet in the evening instead; customers get nothing. */
 export const BRIEF_ROLES: Role[] = ['owner', 'dispatcher', 'office', 'sales'];
 
 // ---------- helpers ----------
-const KEEP = new Set(['ULC', 'LP', 'ARC', 'CNOOC', 'II', 'III', 'NAL', 'CNRL', 'ORLEN']);
-/** PETROCHINA CANADA LTD. → PetroChina Canada Ltd. style, keeping known acronyms. */
-export function nice(s: string) {
-  return (s || '').trim().split(/\s+/).map(w => {
-    if (/^(st|mt|ft|ltd|rd|hwy)\.?,?$/i.test(w)) return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();   // St. Albert, Mt. Valley
-    const bare = w.replace(/[^A-Z]/gi, '').toUpperCase();
-    if (KEEP.has(bare) || (bare.length > 1 && !/[AEIOUY]/.test(bare))) return w.toUpperCase();
-    return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
-  }).join(' ').replace(/\bMc([a-z])/g, (_, c) => 'Mc' + c.toUpperCase());
-}
-const short = (s: string) => nice(s).replace(/\s+(Ltd\.?|Inc\.?|Corp\.?|Corporation|ULC|LP|Limited|Partnership)$/i, '').replace(/\s+(Ltd\.?|Inc\.?|Corp\.?|ULC)$/i, '');
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-CA');
-const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
-function km(aLat: number, aLon: number, bLat: number, bLon: number) {
-  const r = Math.PI / 180, dLat = (bLat - aLat) * r, dLon = (bLon - aLon) * r;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(dLon / 2) ** 2;
-  return 6371 * 2 * Math.asin(Math.sqrt(h));
-}
+export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' });
-const dayShort = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+export const dayShort = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 const dayLong = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
 const time = (hhmm?: string) => { if (!hhmm) return ''; const [h, m] = hhmm.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'a.m.' : 'p.m.'}`; };
-const mapsLink = (lat: number | null, lon: number | null) => lat != null && lon != null ? `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(5)},${lon.toFixed(5)}` : undefined;
+export const mapsLink = (lat: number | null, lon: number | null) => lat != null && lon != null ? `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(5)},${lon.toFixed(5)}` : undefined;
 
 /** Where links in this company's brief go: the demo company lives at demo.serviceroad.ca. */
 export function baseFor(env: Env, settings: Partial<CompanySettings>) {
   return settings.presentation && /^https:\/\/(solutions|app)\./.test(env.APP_URL) ? 'https://demo.serviceroad.ca' : env.APP_URL.replace(/\/$/, '');
-}
-
-// ---------- market: AER licences and spuds near the company's yards ----------
-interface Market { from: string; to: string; fileDate: string; licences: any[]; spuds: any[] }
-/** The latest two days in the AER files (a file lands the morning after, so "today" is usually empty). */
-export async function loadMarket(env: Env): Promise<Market | null> {
-  const db = env.DB;
-  const last = await db.prepare('SELECT MAX(issued_date) d FROM licences').first<{ d: string }>().catch(() => null);
-  const lastSpud = await db.prepare('SELECT MAX(activity_at) d FROM spuds').first<{ d: string }>().catch(() => null);
-  const to = [last?.d, lastSpud?.d?.slice(0, 10)].filter(Boolean).sort().pop();
-  if (!to) return null;
-  const from = addDays(to, -1);
-  const [licences, spuds] = await Promise.all([
-    db.prepare(`SELECT licence, issued_date, well_name, licensee, field, field_centre, purpose, substance, surface_lsd, projected_depth_m, lat, lon FROM licences WHERE issued_date>=? ORDER BY issued_date DESC`).bind(from).all<any>().then(r => r.results),
-    db.prepare(`SELECT uwi, licence, well_name, contractor, rig, activity_at, field_centre, licensee, lat, lon FROM spuds WHERE activity_at>=? ORDER BY activity_at DESC`).bind(from).all<any>().then(r => r.results),
-  ]);
-  return { from, to, fileDate: to, licences, spuds };
-}
-
-function marketFor(m: Market, yards: { name: string; lat: number; lon: number }[], customerKeys: Map<string, string>) {
-  const nearest = (lat: number | null, lon: number | null) => {
-    if (lat == null || lon == null || !yards.length) return { km: null as number | null, yard: null as string | null };
-    let best = { km: Infinity, yard: '' };
-    for (const y of yards) { const d = km(y.lat, y.lon, lat, lon); if (d < best.km) best = { km: d, yard: y.name }; }
-    return { km: Math.round(best.km), yard: best.yard };
-  };
-  const custOf = (licensee: string) => {
-    const u = licensee.toUpperCase();
-    for (const [k, name] of customerKeys) if (k && (u === k || u.startsWith(k))) return name;
-    return '';
-  };
-  const groups = new Map<string, { lic: any[]; sp: any[] }>();
-  const key = (fc: string) => (fc || '').trim() || 'Not listed';
-  for (const l of m.licences) { const g = groups.get(key(l.field_centre)) ?? { lic: [], sp: [] }; g.lic.push(l); groups.set(key(l.field_centre), g); }
-  for (const s of m.spuds) { const g = groups.get(key(s.field_centre)) ?? { lic: [], sp: [] }; g.sp.push(s); groups.set(key(s.field_centre), g); }
-  const areas: Area[] = [...groups.entries()].map(([name, g]) => {
-    const pts = [...g.lic, ...g.sp].filter(x => x.lat != null && x.lon != null);
-    const lat = pts.length ? pts.reduce((n, x) => n + x.lat, 0) / pts.length : null;
-    const lon = pts.length ? pts.reduce((n, x) => n + x.lon, 0) / pts.length : null;
-    const count = new Map<string, number>();
-    for (const x of [...g.lic, ...g.sp]) count.set(x.licensee, (count.get(x.licensee) ?? 0) + 1);
-    const ops = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([o]) => o);
-    const n = nearest(lat, lon);
-    return {
-      name: name === 'Not listed' ? name : nice(name), licences: g.lic.length, spuds: g.sp.length,
-      operators: ops.slice(0, 4).map(short), rigs: [...new Set(g.sp.map(s => `${short(s.contractor)}${s.rig ? ` ${s.rig}` : ''}`))].slice(0, 4),
-      lat, lon, km: n.km, yard: n.yard, customers: [...new Set(ops.map(custOf).filter(Boolean))],
-    };
-  }).filter(a => a.name !== 'Not listed' || a.licences + a.spuds > 0);
-  // Near the yards first (within 250 km), busiest first; with no yards on file, busiest first.
-  areas.sort((a, b) => {
-    const na = a.km != null && a.km <= 250 ? 0 : 1, nb = b.km != null && b.km <= 250 ? 0 : 1;
-    return na - nb || (b.licences + b.spuds) - (a.licences + a.spuds) || (a.km ?? 9e9) - (b.km ?? 9e9);
-  });
-  // Individual wells: your customers first, then nearest to a yard.
-  const wells = [
-    ...m.spuds.map(s => ({ kind: 'spud' as const, x: s, ...nearest(s.lat, s.lon), cust: custOf(s.licensee) })),
-    ...m.licences.map(l => ({ kind: 'licence' as const, x: l, ...nearest(l.lat, l.lon), cust: custOf(l.licensee) })),
-  ].sort((a, b) => (a.cust ? 0 : 1) - (b.cust ? 0 : 1) || (a.km ?? 9e9) - (b.km ?? 9e9));
-  return { areas, wells };
 }
 
 // ---------- the brief ----------
@@ -133,14 +59,12 @@ export async function buildBrief(env: Env, t: Tenant, who: Who, market?: Market 
   const sections: BriefSection[] = [];
   const stats: BriefStat[] = [];
   const opsRole = can(role, 'home');
-  // Drilling near you is oilfield news: not for a company that said it does other work.
-  const ind = (t.settings as any).industry;
-  const marketOk = !t.settings.teamLock && (!ind || ind === 'oilfield') && ['owner', 'sales', 'office', 'dispatcher'].includes(role);
+  const marketOk = !t.settings.teamLock && isOilfield(t.settings) && ['owner', 'sales', 'office', 'dispatcher'].includes(role);
 
   const n = opsRole || can(role, 'quotes') ? await homeNumbers(t).catch(e => { console.error('brief numbers', e); return null; }) : null;
   const calls = can(role, 'sms') ? await callsToReturn(env, t, false).catch(() => []) : [];
 
-  // Upcoming jobs, next 7 days, with site and LSD.
+  // Upcoming jobs, next 7 days, with site and address.
   const upcoming = opsRole || role === 'sales' ? (await t.db.prepare(
     `SELECT j.id, j.number, j.title, j.req_date, j.req_start, j.status, j.priority, c.name customer, s.name site, s.lsd
        FROM jobs j JOIN customers c ON c.id=j.customer_id LEFT JOIN sites s ON s.id=j.site_id
@@ -150,17 +74,18 @@ export async function buildBrief(env: Env, t: Tenant, who: Who, market?: Market 
   // ---- Today ----
   if (n) {
     const t0 = n.trucks;
-    stats.push(
-      { label: 'Jobs today', value: String(n.jobs.today), sub: `${n.jobs.thisWeek} this week`, href: `${base}/board` },
-      { label: 'Trucks working', value: `${t0.busy}/${t0.total}`, sub: `${t0.idle.length} idle`, href: `${base}/fleet` },
-      { label: 'Trucks down', value: String(t0.down.length), sub: t0.down.length ? t0.down.slice(0, 2).map((u: any) => u.unit_no).join(', ') : 'all running', href: `${base}/fleet`, tone: t0.down.length ? 'urgent' : 'good' },
+    stats.push({ label: 'Jobs today', value: String(n.jobs.today), sub: `${n.jobs.thisWeek} this week`, href: `${base}/board` });
+    // Only a company with vehicles on file hears about them.
+    if (t0.total) stats.push(
+      { label: 'Vehicles working', value: `${t0.busy}/${t0.total}`, sub: `${t0.idle.length} idle`, href: `${base}/fleet` },
+      { label: 'Vehicles down', value: String(t0.down.length), sub: t0.down.length ? t0.down.slice(0, 2).map((u: any) => u.unit_no).join(', ') : 'all running', href: `${base}/fleet`, tone: t0.down.length ? 'urgent' : 'good' },
     );
     if (can(role, 'sms')) stats.push({ label: 'Calls to return', value: String(calls.length), sub: calls.length ? 'missed or voicemail' : 'none waiting', href: `${base}/calls`, tone: calls.length ? 'warn' : 'good' });
     else if (n.sales) stats.push({ label: 'Open pipeline', value: money(n.sales.openValue), sub: plural(n.sales.open, 'deal'), href: `${base}/sales/pipeline` });
 
     // ---- Needs a decision ----
     const act: BriefItem[] = [];
-    for (const u of t0.down) for (const x of u.needs ?? []) act.push({ tone: 'urgent', tag: 'Truck down', title: `${u.unit_no} is down with ${x.number} booked ${x.date === today ? 'today' : dayShort(x.date)}`, detail: `${u.why}. Pick a replacement truck on the board.`, href: `${base}/board` });
+    for (const u of t0.down) for (const x of u.needs ?? []) act.push({ tone: 'urgent', tag: 'Vehicle down', title: `${u.unit_no} is down with ${x.number} booked ${x.date === today ? 'today' : dayShort(x.date)}`, detail: `${u.why}. Pick a replacement vehicle on the board.`, href: `${base}/board` });
     for (const j of n.atRisk) act.push({ tone: j.priority === 'urgent' ? 'urgent' : 'warn', tag: j.open === 1 ? 'Needs a unit' : `Needs ${j.open} units`, title: `${j.number} · ${j.customer}`, detail: `${j.title}, ${j.req_date === today ? 'today' : 'tomorrow'}${j.req_start ? ` at ${time(j.req_start)}` : ''}${j.requested_by_customer_online ? '. Requested online by the customer.' : ''}`.replace(/([^.])$/, '$1.'), href: `${base}/jobs/${encodeURIComponent(j.id)}` });
     for (const c of calls.slice(0, 6)) act.push({ tone: 'warn', tag: c.status === 'voicemail' ? 'Voicemail' : 'Missed call', title: c.who || 'Caller', detail: c.summary || (c.status === 'voicemail' ? `Voicemail left, transcript in ${PRODUCT}.` : 'No message left.'), meta: new Date(c.at).toLocaleString('en-CA', { timeZone: t.company.timezone, weekday: 'short', hour: 'numeric', minute: '2-digit' }), href: `${base}/calls` });
     if (n.rentals) {
@@ -169,7 +94,7 @@ export async function buildBrief(env: Env, t: Tenant, who: Who, market?: Market 
     }
     if (n.quotes) for (const q of n.quotes.acceptedNotBooked) act.push({ tone: 'good', tag: 'Quote accepted', title: `${q.number} · ${q.customer}`, detail: `${q.title}, ${money(q.total)}. Accepted and not booked yet.`, href: `${base}/quotes/${encodeURIComponent(q.id)}` });
     for (const m of n.inbox.urgent) act.push({ tone: 'urgent', tag: 'Urgent email', title: m.subject, detail: [m.from, m.action].filter(Boolean).join(' · '), href: `${base}/inbox` });
-    for (const c of n.compliance.expired) act.push({ tone: 'urgent', tag: 'Ticket expired', title: `${c.person}: ${c.name}`, detail: `Expired ${dayShort(c.date)}. Keep them off jobs that need it.`, href: `${base}/people/${encodeURIComponent(c.person_id)}` });
+    for (const c of n.compliance.expired) act.push({ tone: 'urgent', tag: 'Certificate expired', title: `${c.person}: ${c.name}`, detail: `Expired ${dayShort(c.date)}. Keep them off jobs that need it.`, href: `${base}/people/${encodeURIComponent(c.person_id)}` });
     for (const r of n.reportsAwaiting ?? []) act.push({ tone: 'info', tag: 'Report to approve', title: r.title, detail: r.customer ? `For ${r.customer}` : undefined, href: `${base}/r/${encodeURIComponent(r.id)}` });
     sections.push({ id: 'decide', title: 'Needs a decision', lead: act.length ? `${plural(act.length, 'thing')} for a person to decide. Nothing here has been done for you.` : 'Nothing is waiting on a decision this morning.', items: act, total: act.length, more: act.length ? { label: 'Open the board', href: `${base}/board` } : undefined });
   }
@@ -185,49 +110,16 @@ export async function buildBrief(env: Env, t: Tenant, who: Who, market?: Market 
     }));
     if (n?.rentals) for (const r of [...n.rentals.dueToday, ...n.rentals.dueThisWeek]) items.push({ tone: 'info', tag: 'Rental due back', title: `${dayShort(r.to)} · ${r.item}`, detail: `With ${r.who} (${r.number})`, href: `${base}/rentals` });
     if (n?.quotes) for (const q of n.quotes.expiringSoon) items.push({ tone: 'warn', tag: 'Quote expires', title: `${dayShort(q.valid_until)} · ${q.customer}`, detail: `${q.number} is still waiting on an answer.`, href: `${base}/quotes/${encodeURIComponent(q.id)}` });
-    const booked = n?.revenue.next7 ? ` About ${money(n.revenue.next7)} of truck time is booked over the next 7 days.` : '';
-    const util = n ? ` Fleet ${n.utilization.next7}% booked.` : '';
+    const booked = n?.revenue.next7 ? ` About ${money(n.revenue.next7)} of work is booked over the next 7 days.` : '';
+    const util = n?.trucks.total ? ` Vehicles are ${n.utilization.next7}% booked.` : '';
     sections.push({ id: 'horizon', title: 'On the horizon', lead: `${plural(upcoming.length, 'job')} requested for the next 7 days.${booked}${util}`.trim(), items, total: items.length, more: { label: 'Open jobs', href: `${base}/jobs` } });
   }
 
-  // ---- Who is drilling near you ----
+  // ---- Who is drilling near you: only for an oilfield company (energy/brief.ts) ----
   let areas: Area[] = [];
   let marketInfo: Brief['market'] = null;
-  if (marketOk) {
-    const m = market === undefined ? await loadMarket(env) : market;
-    if (m && (m.licences.length || m.spuds.length)) {
-      const [yards, custs] = await Promise.all([
-        t.db.prepare('SELECT name, lat, lon FROM yards WHERE lat IS NOT NULL AND lon IS NOT NULL').all<any>().then(r => r.results).catch(() => []),
-        t.db.prepare(`SELECT name, operator_key FROM customers WHERE operator_key<>''`).all<any>().then(r => r.results).catch(() => []),
-      ]);
-      const keys = new Map<string, string>(custs.map((c: any) => [String(c.operator_key).toUpperCase(), c.name]));
-      const mk = marketFor(m, yards, keys);
-      areas = mk.areas;
-      marketInfo = { from: m.from, to: m.to, licences: m.licences.length, spuds: m.spuds.length, fileDate: m.fileDate };
-      const near = yards.length ? areas.filter(a => a.km != null && a.km <= 250) : areas;
-      const items: BriefItem[] = mk.wells.slice(0, 40).map(w => {
-        const x = w.x;
-        const where = [x.surface_lsd, x.field && x.field !== 'undefined' ? nice(x.field) : '', nice(x.field_centre)].filter(Boolean).join(' · ');
-        return w.kind === 'spud' ? {
-          tone: w.cust ? 'good' : 'info', tag: w.cust ? 'Your customer' : 'Spudded',
-          title: `${short(x.licensee)} spudded ${nice(x.well_name)}`,
-          detail: `${short(x.contractor)}${x.rig ? ` rig ${x.rig}` : ''}${where ? ` · ${where}` : ''}`,
-          meta: w.km != null ? `${w.km} km from ${w.yard}` : dayShort(x.activity_at.slice(0, 10)),
-          href: `${base}/operators/${encodeURIComponent(x.licensee)}`, ext: mapsLink(x.lat, x.lon),
-        } : {
-          tone: w.cust ? 'good' : 'info', tag: w.cust ? 'Your customer' : 'New licence',
-          title: `${short(x.licensee)}: ${nice(x.well_name)}`,
-          detail: [x.substance && nice(x.substance), x.projected_depth_m ? `${Math.round(x.projected_depth_m).toLocaleString('en-CA')} m` : '', where].filter(Boolean).join(' · '),
-          meta: w.km != null ? `${w.km} km from ${w.yard}` : dayShort(x.issued_date),
-          href: `${base}/operators/${encodeURIComponent(x.licensee)}`, ext: mapsLink(x.lat, x.lon),
-        };
-      });
-      const top = near[0];
-      const lead = `${plural(m.licences.length, 'well')} licensed and ${plural(m.spuds.length, 'well')} spudded across Alberta in the AER files for ${dayShort(m.from)} and ${dayShort(m.to)}.`
-        + (top ? ` The busiest area${yards.length ? ' near your yards' : ''} is ${top.name}${top.km != null ? `, ${top.km} km from your ${top.yard}` : ''}.` : '');
-      sections.push({ id: 'drilling', title: yards.length ? 'Who is drilling near you' : 'Who is drilling', lead, items, total: m.licences.length + m.spuds.length, more: { label: 'Open market activity', href: `${base}/sales` } });
-    }
-  }
+  const drill = marketOk ? await drilling(env, t, base, market) : null;
+  if (drill) { areas = drill.areas; marketInfo = drill.market; sections.push(drill.section); }
 
   // ---- Sales (sales role) ----
   if (n?.sales && (role === 'sales' || role === 'owner') && (n.sales.open || n.sales.wonMonth)) {
@@ -241,18 +133,18 @@ export async function buildBrief(env: Env, t: Tenant, who: Who, market?: Market 
   // ---- Coming due ----
   if (n && opsRole) {
     const items: BriefItem[] = [
-      ...n.compliance.expiring.map((c: any) => ({ tone: 'warn' as Tone, tag: 'Ticket expiring', title: `${c.person}: ${c.name}`, detail: `Expires ${dayShort(c.date)}`, href: `${base}/people/${encodeURIComponent(c.person_id)}` })),
-      ...n.compliance.cvip.map((u: any) => ({ tone: (u.expired ? 'urgent' : 'warn') as Tone, tag: u.expired ? 'CVIP expired' : 'CVIP due', title: u.unit_no, detail: `${u.expired ? 'Expired' : 'Due'} ${dayShort(u.date)}`, href: `${base}/fleet/${encodeURIComponent(u.id)}` })),
+      ...n.compliance.expiring.map((c: any) => ({ tone: 'warn' as Tone, tag: 'Certificate expiring', title: `${c.person}: ${c.name}`, detail: `Expires ${dayShort(c.date)}`, href: `${base}/people/${encodeURIComponent(c.person_id)}` })),
+      ...n.compliance.cvip.map((u: any) => ({ tone: (u.expired ? 'urgent' : 'warn') as Tone, tag: u.expired ? 'Inspection expired' : 'Inspection due', title: u.unit_no, detail: `${u.expired ? 'Expired' : 'Due'} ${dayShort(u.date)}`, href: `${base}/fleet/${encodeURIComponent(u.id)}` })),
       ...n.compliance.service.map((u: any) => ({ tone: (u.now ? 'urgent' : 'warn') as Tone, tag: 'Service', title: u.unit_no, detail: u.why, href: `${base}/fleet/${encodeURIComponent(u.id)}` })),
     ];
-    if (items.length) sections.push({ id: 'due', title: 'Coming due', lead: 'Tickets, inspections and service in the next 30 days.', items, total: items.length, more: { label: 'Open the fleet', href: `${base}/fleet` } });
+    if (items.length) sections.push({ id: 'due', title: 'Coming due', lead: n.trucks.total ? 'Certificates, inspections and service in the next 30 days.' : 'Certificates in the next 30 days.', items, total: items.length, more: n.trucks.total ? { label: 'Open the fleet', href: `${base}/fleet` } : { label: 'Open people', href: `${base}/people` } });
   }
 
   // ---- one-paragraph summary, built from the same numbers ----
   const parts: string[] = [];
   if (n) {
-    parts.push(`${plural(n.jobs.today, 'job')} on the board today with ${n.trucks.busy} of ${n.trucks.total} trucks working.`);
-    const issues = [n.trucks.down.length && plural(n.trucks.down.length, 'truck') + ' down', n.atRisk.length && plural(n.atRisk.length, 'job') + ' short a unit', calls.length && plural(calls.length, 'call') + ' to return'].filter(Boolean) as string[];
+    parts.push(`${plural(n.jobs.today, 'job')} on the board today${n.trucks.total ? ` with ${n.trucks.busy} of ${n.trucks.total} vehicles working` : ''}.`);
+    const issues = [n.trucks.down.length && plural(n.trucks.down.length, 'vehicle') + ' down', n.atRisk.length && plural(n.atRisk.length, 'job') + (n.trucks.total ? ' short a unit' : ' short of people'), calls.length && plural(calls.length, 'call') + ' to return'].filter(Boolean) as string[];
     if (issues.length) parts.push(`${issues.join(', ').replace(/, ([^,]*)$/, ' and $1')}.`.replace(/^./, c => c.toUpperCase()));
   }
   if (marketInfo) {
@@ -261,7 +153,7 @@ export async function buildBrief(env: Env, t: Tenant, who: Who, market?: Market 
   }
   const empty = !sections.some(s => s.items.length) && !stats.length;
   return {
-    day: today, dayLabel: dayLong(today), weekday: dayName(today), company: t.company.name, companyId: t.company.id, role, roleLabel: ROLE_LABEL[role] ?? role,
+    day: today, dayLabel: dayLong(today), weekday: dayName(today), zone: t.company.timezone || ZONE_DEFAULT, company: t.company.name, companyId: t.company.id, role, roleLabel: ROLE_LABEL[role] ?? role,
     firstName: first, greeting: `Good morning${first ? `, ${first}` : ''}.`,
     summary: parts.join(' ') || 'A quiet start. Nothing new needs you this morning.',
     stats, sections, areas: areas.slice(0, 8), market: marketInfo, generatedAt: new Date().toISOString(), base, empty,
@@ -278,7 +170,7 @@ export function briefSubject(b: Brief) {
   const bits: string[] = [];
   const st = (l: string) => b.stats.find(s => s.label === l)?.value;
   if (st('Jobs today')) bits.push(`${st('Jobs today')} jobs today`);
-  const down = Number(st('Trucks down') ?? 0); if (down) bits.push(`${down} truck${down === 1 ? '' : 's'} down`);
+  const down = Number(st('Vehicles down') ?? 0); if (down) bits.push(`${down} vehicle${down === 1 ? '' : 's'} down`);
   const decide = b.sections.find(s => s.id === 'decide')?.total ?? 0; if (decide) bits.push(`${decide} to decide`);
   if (!bits.length && b.market) bits.push(`${b.market.licences + b.market.spuds} new wells`);
   return `${b.firstName ? b.firstName + ', your' : 'Your'} ${b.weekday} brief${bits.length ? ': ' + bits.join(', ') : ''}`;
@@ -359,7 +251,7 @@ ${stats}${sections}
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border:1px solid ${C.accent};border-radius:8px"><a href="${esc(full)}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:700;color:${C.accent};text-decoration:none">Read the full brief in ${PRODUCT}</a></td></tr></table>
 </td></tr></table></td></tr>
 <tr><td style="background:${C.card};border:1px solid ${C.line};border-radius:0 0 14px 14px;padding:20px 24px;font-size:12px;line-height:1.6;color:${C.mute}">
-<b style="color:${C.ink}">Where this comes from.</b> ${sources} Counts were read at ${new Date(b.generatedAt).toLocaleTimeString('en-CA', { timeZone: 'America/Edmonton', hour: 'numeric', minute: '2-digit' })} Mountain. The full brief rebuilds them live.<br><br>
+<b style="color:${C.ink}">Where this comes from.</b> ${sources} Counts were read at ${new Date(b.generatedAt).toLocaleTimeString('en-CA', { timeZone: b.zone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}. The full brief rebuilds them live.<br><br>
 You get this as ${esc(b.roleLabel.toLowerCase())} at ${esc(b.company)}. <a href="${esc(full)}#email" style="color:${C.accent}">Change or stop the morning email</a> &nbsp;·&nbsp; <a href="${esc(b.base)}" style="color:${C.accent}">Open ${PRODUCT}</a><br>
 Service Road</td></tr>
 </table></td></tr></table></body></html>`;
@@ -390,12 +282,13 @@ export async function tenantFor(env: Env, row: { company_id: string; name: strin
   return { company: { id: row.company_id, name: row.name, timezone: row.timezone }, role: row.role, personId: row.person_id ?? null, customerId: null, viewing: null, db, settings, actor };
 }
 
-/** 06:15 Mountain: one brief per person per company, for the roles that get one, unless they turned it off. */
+/** One brief per person per company, for the roles that get one, unless they turned it off. Sent once a day, from a quarter past six
+ *  where the company is; `only` sends it now. */
 export async function sendMorningBriefs(env: Env, only?: { userId?: string; companyId?: string; to?: string }) {
   const rows = (await env.DB.prepare(
     `SELECT u.id user_id, u.email, u.name, u.is_test, m.role, m.person_id, co.id company_id, co.name, co.timezone, co.db_binding, co.settings
        FROM memberships m JOIN users u ON u.id=m.user_id JOIN companies co ON co.id=m.company_id`).all<any>()).results;
-  const market = await loadMarket(env).catch(() => null), locked = await lockedCompanies(env);
+  const locked = await lockedCompanies(env); let market: Market | null | undefined;   // the drilling files are read once, and only if a company uses them
   const out: { user: string; company: string; ok: boolean; error?: string }[] = [];
   for (const r of rows) {
     if (locked.has(r.company_id)) continue;
@@ -404,8 +297,11 @@ export async function sendMorningBriefs(env: Env, only?: { userId?: string; comp
     if (r.user_id.startsWith('guest-') || !realEmail(r.email) || !BRIEF_ROLES.includes(r.role)) continue;
     let settings: any = {}; try { settings = JSON.parse(r.settings || '{}'); } catch { /* none */ }
     if (!only && (emailOff(settings, r.user_id) || settings.presentation)) continue; // the demo company's sample people get none
+    const now = localTime(r.timezone);
+    if (!only && !(now.time >= '06:15' && now.time < '11:00' && await once(env, `brief:${r.company_id}:${r.user_id}:${now.day}`))) continue;
     try {
       const t = await tenantFor(env, r, r.name || r.email); if (!t) continue;
+      if (market === undefined && isOilfield(t.settings)) market = await loadMarket(env).catch(() => null);
       const b = await buildBrief(env, t, { id: r.user_id, name: r.name, email: r.email }, market);
       if (b.empty && !only) continue;
       const e = briefEmail(b);
@@ -432,7 +328,7 @@ briefRoutes.get('/', async c => {
 /** Email me this brief now. Guests in the demo type an address; three an hour per network. */
 briefRoutes.post('/email', async c => {
   const t = c.get('tenant'), u = c.get('user');
-  if (!BRIEF_ROLES.includes(t.role)) return c.json({ error: 'The morning brief is for owners, dispatch, office and sales.' }, 403);
+  if (!BRIEF_ROLES.includes(t.role)) return c.json({ error: 'The morning brief is for owners, schedulers, office and sales.' }, 403);
   const body = await c.req.json<{ to?: string }>().catch(() => ({} as { to?: string }));
   let to = u.email;
   if (isGuest(u)) {

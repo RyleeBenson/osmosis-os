@@ -55,6 +55,9 @@ export const forCompany = <T>(company: string, work: () => T): T => scope.run({ 
 /** The same for the rest of the handler that calls it, where the company is only known part way (ask.ts). It ends with the request. */
 export const fromHere = (company: string) => scope.enterWith({ company, at: 0, got: null });
 
+/** The company this work is for, or undefined when nobody has said. */
+export const companyHere = () => scope.getStore()?.company;
+
 interface Row { needs_key: number; provider: string; key_sealed: string; key_end: string; sizes: string; problem: string; added_by: string; added_at: string; checked_at: string }
 /** needs_key counts only while nothing is paid: the day a free account takes a plan, Service Road's AI is in it (ops/billing.ts). */
 export const rowOf = (env: Env, company: string) => env.DB.prepare("SELECT a.*, CASE WHEN b.status='free' THEN a.needs_key ELSE 0 END AS needs_key FROM (SELECT * FROM company_ai WHERE company_id=?) a LEFT JOIN company_billing b ON b.company_id=a.company_id").bind(company).first<Row>();

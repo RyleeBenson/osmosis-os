@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ow } from '../ops';
+import {  } from '../ops';
 import { stream } from '../api';
 import { useRoute, Icon } from '../ui';
 
@@ -44,7 +44,7 @@ export default function Dispatch() {
       <div className="grid report-grid" style={{ gridTemplateColumns: 'minmax(0,1.3fr) minmax(0,1fr)' }}>
         <div className="stack" style={{ gap: 14 }}>
           <div className="ask">
-            <textarea className="input" placeholder={ow('e.g. Plan a day of battery visits near Drayton Valley, starting from our Edmonton yard.', 'e.g. Plan a day of scale visits around Camrose, starting from our Edmonton shop.')} value={q} onChange={e => setQ(e.target.value)} disabled={busy}
+            <textarea className="input" placeholder="e.g. Plan a day of scale visits around Camrose, starting from our Edmonton shop." value={q} onChange={e => setQ(e.target.value)} disabled={busy}
               onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) run(); }} />
             <div className="bar">
               <button className={`btn ghost sm`} onClick={useMyLocation} disabled={busy} title="Start the route from where you are">{Icon.locate}{origin ? 'From my location ✓' : 'Start from me'}</button>

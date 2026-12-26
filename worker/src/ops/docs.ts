@@ -1,9 +1,9 @@
-// Documents and pictures on people, trucks and equipment (Mac app review: files and photos everywhere).
+// Documents and pictures on people, vehicles and equipment (Mac app review: files and photos everywhere).
 // - A document has a type and an expiry date. Home warns before it lapses.
 // - Personal documents (licence, driver's abstract, personal insurance) are for the owner only, by decision
 //   (00-hq/DECISIONS.md "Personal documents"): the roles are set here on the server, never by the caller, and the
 //   file is refused to every other role. They are deleted after the company's keep period. Pay slips are not stored.
-// - A picture on a person, truck or piece of equipment is one file; lists and cards show it in place of initials.
+// - A picture on a person, vehicle or piece of equipment is one file; lists and cards show it in place of initials.
 import { Hono, type Context } from 'hono';
 import { keepVersion } from './versions';
 import type { Env, User } from '../env';
@@ -28,7 +28,7 @@ export const DOC_TYPES: Record<DocOn, { code: string; label: string; personal?: 
     { code: 'insurance', label: 'Insurance', personal: true }, { code: 'other', label: 'Other document', personal: true },
   ],
   unit: [
-    { code: 'insurance', label: 'Insurance (pink card)' }, { code: 'registration', label: 'Registration' }, { code: 'cvip', label: 'CVIP certificate' },
+    { code: 'insurance', label: 'Insurance (pink card)' }, { code: 'registration', label: 'Registration' }, { code: 'cvip', label: 'inspection certificate' },
     { code: 'weight_rating', label: 'Weight rating' }, { code: 'tool_inventory', label: 'Tool inventory' }, { code: 'other', label: 'Other document' },
   ],
   asset: [{ code: 'certificate', label: 'Inspection or certification' }, { code: 'manual', label: 'Manual' }, { code: 'other', label: 'Other document' }],
@@ -38,7 +38,7 @@ export const DEFAULT_KEEP_MONTHS = 24;
 export const keepMonths = (t: Tenant) => KEEP_MONTHS.includes(Number((t.settings as any).docKeepMonths)) ? Number((t.settings as any).docKeepMonths) : DEFAULT_KEEP_MONTHS;
 const COL: Record<DocOn, string> = { person: 'person_id', unit: 'unit_id', asset: 'asset_id' };
 const TABLE: Record<DocOn, string> = { person: 'people', unit: 'units', asset: 'assets' };
-const onOf = (v: unknown): DocOn => v === 'person' || v === 'unit' || v === 'asset' ? v : (() => { throw fail('Say what this is for: a person, a truck or a piece of equipment.'); })();
+const onOf = (v: unknown): DocOn => v === 'person' || v === 'unit' || v === 'asset' ? v : (() => { throw fail('Say what this is for: a person, a vehicle or a piece of equipment.'); })();
 const roleSees = (t: Tenant, roles: string) => `,${roles},`.includes(`,${t.role},`);
 /** Who may add or remove documents on this kind of thing. Personal documents: the owner only. */
 function mayWrite(t: Tenant, on: DocOn) { return on === 'person' ? t.role === 'owner' : can(t.role, 'fleet.write'); }
@@ -47,23 +47,23 @@ const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T12:00:00Z') 
 
 export const docs = new Hono<Ctx>();
 
-/** The documents on one person, truck or piece of equipment that this role may see. */
+/** The documents on one person, vehicle or piece of equipment that this role may see. */
 docs.get('/', async c => {
   const t = need(c, 'ops.read'); const on = onOf(c.req.query('on')); const id = str(c.req.query('id'), 60);
-  if (t.settings.presentation && on === 'unit') await seedSampleDocs(t).catch(() => 0);   // demo companies pick up sample truck documents without a reset
+  if (t.settings.presentation && on === 'unit') await seedSampleDocs(t).catch(() => 0);   // demo companies pick up sample vehicle documents without a reset
   const today = localToday(t.company.timezone), warn = addDays(today, t.settings.expiryWarnDays);
   const rows = (await t.db.prepare(`SELECT id, title, doc_type, expires_on, retain_until, personal, file_id, roles, created_by, created_at, (SELECT mime FROM files f WHERE f.id=documents.file_id) mime FROM documents WHERE ${COL[on]}=? AND doc_type<>'' ORDER BY created_at DESC`).bind(id).all<any>()).results
     .filter(r => roleSees(t, r.roles));
   return c.json({
     on, id, today, can_add: mayWrite(t, on), types: DOC_TYPES[on], keep_months: keepMonths(t), personal: on === 'person',
     // Say plainly who can see these, so nobody has to guess.
-    who: on === 'person' ? 'Only the owner can see or add these.' : 'The owner, dispatch, the office and crews can see these. The owner and dispatch can add or remove them.',
+    who: on === 'person' ? 'Only the owner can see or add these.' : 'The owner, schedulers, the office and teams can see these. The owner and schedulers can add or remove them.',
     docs: rows.map(({ roles, ...r }) => ({ ...r, has_file: !!r.file_id, type_label: DOC_TYPES[on].find(x => x.code === r.doc_type)?.label ?? 'Document', state: state(r.expires_on, today, warn) })),
   });
 });
 docs.post('/', async c => {
   const t = need(c, 'ops.read'); const b = await c.req.json<any>(); const on = onOf(b.on); const id = str(b.id, 60);
-  if (!mayWrite(t, on)) throw fail(on === 'person' ? 'Only the owner can add personal documents.' : 'Only the owner and dispatch can add documents here.', 403);
+  if (!mayWrite(t, on)) throw fail(on === 'person' ? 'Only the owner can add personal documents.' : 'Only the owner and schedulers can add documents here.', 403);
   const type = DOC_TYPES[on].find(x => x.code === b.doc_type); if (!type) throw fail('Pick what kind of document this is.');
   const thing = await t.db.prepare(`SELECT ${on === 'unit' ? 'unit_no' : 'name'} label FROM ${TABLE[on]} WHERE id=?`).bind(id).first<any>(); if (!thing) throw fail('Not found', 404);
   const expires = b.expires_on ? (DAY.test(b.expires_on) ? b.expires_on : (() => { throw fail('The expiry date isn’t a date.'); })()) : '';
@@ -154,7 +154,7 @@ export async function docFacts(t: Tenant) {
 
 // ---------------- pictures ----------------
 export const photos = new Hono<Ctx>();
-/** Who may change the picture: people.write for people (and anyone for their own), fleet.write for trucks and equipment. */
+/** Who may change the picture: people.write for people (and anyone for their own), fleet.write for vehicles and equipment. */
 function mayPhoto(t: Tenant, on: DocOn, id: string) { return on === 'person' ? can(t.role, 'people.write') || (!!t.personId && t.personId === id) : can(t.role, 'fleet.write'); }
 photos.put('/:on/:id', async c => {
   const t = need(c, 'ops.read'); const on = onOf(c.req.param('on')); const id = c.req.param('id');
@@ -176,14 +176,14 @@ photos.delete('/:on/:id', async c => {
 });
 
 // ---------------- sample ----------------
-/** Sample documents (no files): truck insurance and registration, and owner-only licences, one about to lapse. */
+/** Sample documents (no files): vehicle insurance and registration, and owner-only licences, one about to lapse. */
 export async function seedSampleDocs(t: Tenant) {
   const today = localToday(t.company.timezone); const now = new Date().toISOString();
   const st: D1PreparedStatement[] = [];
   const row = (id: string, col: string, ref: string, title: string, type: string, expires: string, personal: boolean, note: string) => st.push(t.db.prepare(`INSERT INTO documents (id,title,kind,source,file_id,body,${col},roles,created_by,sample,created_at,doc_type,expires_on,retain_until,personal) VALUES (?,?,?,?,NULL,?,?,?,?,1,?,?,?,?,?)`)
     .bind(id, title, 'certificate', 'upload', note, ref, personal ? 'owner' : 'owner,dispatcher,office,field', 'Office', now, type, expires, personal ? addMonths(expires, DEFAULT_KEEP_MONTHS) : '', personal ? 1 : 0));
-  // Every sample truck carries its insurance card, and the first few a registration (desktop-app finding, 2026-12-06:
-  // only the first four trucks by unit number had any, so V-101 and V-105 showed none). Runs per truck, so companies
+  // Every sample vehicle carries its insurance card, and the first few a registration (desktop-app finding, 2026-12-06:
+  // only the first four vehicles by unit number had any, so V-101 and V-105 showed none). Runs per vehicle, so companies
   // that loaded the sample before this get the missing ones on the next reset.
   const units = (await t.db.prepare(`SELECT u.id, u.unit_no FROM units u WHERE u.sample=1 AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.unit_id=u.id AND d.sample=1 AND d.doc_type='insurance') ORDER BY u.unit_no LIMIT 60`).all<any>()).results;
   units.forEach((u, k) => {

@@ -12,7 +12,7 @@ export function Router({ children }: { children: ReactNode }) {
 export const useRoute = () => useContext(RouteCtx);
 export function Link({ to, className, children, onClick, 'aria-label': label }: { to: string; className?: string; children: ReactNode; onClick?: () => void; 'aria-label'?: string }) {
   const { go } = useRoute();
-  // Links to a person, truck, job or customer get a peek card on hover (desktop) or first tap (phone).
+  // Links to a person, vehicle, job or customer get a peek card on hover (desktop) or first tap (phone).
   const m = to.match(/^\/(people|fleet|jobs|customers)\/([^/?#]+)/);
   const peek = m ? `${({ people: 'person', fleet: 'unit', jobs: 'job', customers: 'customer' } as Record<string, string>)[m[1]]}:${m[2]}` : undefined;
   return <a href={to} className={className} aria-label={label} data-peek={peek} onClick={e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); if (peek && (window as any).__peekTap?.(e, peek, to)) return; onClick?.(); go(to); }}>{children}</a>;

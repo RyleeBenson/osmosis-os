@@ -18,7 +18,7 @@ import { api, getViewAs, setViewAs, pinCompany, rememberCompany, type User } fro
 import LostCompany from './pages/LostCompany';
 import { Router, SessionCtx, useRoute, useSession, Link, Icon, Toaster } from './ui';
 import { AllowAi, ConfirmAi } from './pages/OwnAi';
-import { MetaCtx, type Meta, isCrew, setKind, say } from './ops';
+import { MetaCtx, type Meta, isCrew, setKind, setPlace, say, oil } from './ops';
 import SignIn from './pages/SignIn';
 import TryDemo from './pages/TryDemo';
 import WorkspaceSignIn from './pages/WorkspaceSignIn';
@@ -106,7 +106,7 @@ const LIFECYCLE: [string, [string, string, string, ReactElement][]][] = [
   ['Win', [['/sales/pipeline', 'Pipeline', 'crm', Icon.jobs], ['/estimates', 'Estimates', 'estimates', Icon.invoice], ['/quotes', 'Quotes', 'quotes', Icon.invoice], ['/customers', 'Customers', 'customers.write', Icon.building]]],
   ['Plan', [['/projects', 'Projects', 'projects', Icon.reports], ['/roster', 'Roster', 'roster', Icon.people], ['/calendar', 'Calendar', '', Icon.today], ['/people', 'People', 'people.write', Icon.people], ['/fleet', 'Fleet', 'ops.read', Icon.truck], ['/purchasing', 'Purchasing', 'purchasing', Icon.invoice]]],
   ['Execute', [['/board', 'Board', 'ops.read', Icon.board], ['/jobs', 'Jobs', 'jobs.write', Icon.jobs], ['/sitemap', 'Site map', 'sitemap', Icon.map], ['/safety', 'Safety', 'safety.write', Icon.shield], ['/team', 'Team', '', Icon.chat], ['/files', 'Files', 'files', Icon.folder], ['/alerts', 'Alerts', 'alerts', Icon.bell], ['/pages', 'Pages', 'pages', Icon.reports]]],
-  ['Verify', [['/tickets', 'Field tickets', 'tickets.approve', Icon.ticket], ['/master-tickets', 'Master tickets', 'master', Icon.ticket], ['/timesheets', 'Timesheets', 'time.approve', Icon.clock], ['/sheets', 'Crew sheets', 'book', Icon.reports]]],
+  ['Verify', [['/tickets', 'Work orders', 'tickets.approve', Icon.ticket], ['/master-tickets', 'Master work orders', 'master', Icon.ticket], ['/timesheets', 'Timesheets', 'time.approve', Icon.clock], ['/sheets', 'Day sheets', 'book', Icon.reports]]],
   ['Account', [['/controls', 'Project controls', 'controls', Icon.reports], ['/invoices', 'Invoices', 'billing', Icon.invoice], ['/accounting', 'Sage Intacct', 'billing', Icon.reports], ['/finance', 'Finance', 'finance', Icon.reports]]],
   ['Learn', [['/home', 'Home', 'home', Icon.today], ['/dash', 'Dashboard', 'reports', Icon.board], ['/custom', 'Your own categories', 'custom', Icon.reports]]],
 ];
@@ -138,7 +138,7 @@ function Shell() {
   // Taken off this company, or it was closed: one plain page, whatever was on the screen, with the name it had.
   const [lost, setLost] = useState(false);
   useEffect(() => { const f = () => setLost(true); addEventListener('sr:lost-company', f); return () => removeEventListener('sr:lost-company', f); }, []);
-  const loadMeta = () => api<Meta>('/api/ops/meta').then(m => { pinCompany(m.company.id); setKind(m.settings); setMeta(m); setMetaErr(''); }).catch(e => { if (e.data?.public) { location.href = '/explore'; return; } if (e.data?.noCompany) { rememberCompany(''); setNoCompany(e.data); } setMetaErr(e.message); });
+  const loadMeta = () => api<Meta>('/api/ops/meta').then(m => { pinCompany(m.company.id); setKind(m.settings, m.counts.units); setPlace(m.company); setMeta(m); setMetaErr(''); }).catch(e => { if (e.data?.public) { location.href = '/explore'; return; } if (e.data?.noCompany) { rememberCompany(''); setNoCompany(e.data); } setMetaErr(e.message); });
   // Market screens show by role (no Market/Team switch since 2026-12-05); an owner can turn them off for the company.
   const acc = useAccess();
   useEffect(() => { loadMeta(); }, []);
@@ -159,7 +159,7 @@ function Shell() {
   const sideRef = useRef<HTMLElement>(null);
   // A collapsed rail shows icons only, so each link names itself on hover and to screen readers.
   useEffect(() => { sideRef.current?.querySelectorAll<HTMLAnchorElement>('a.navlink').forEach(a => { const t = a.textContent?.trim() ?? ''; if (sideMin) { a.title = t; a.setAttribute('aria-label', t); } else { a.removeAttribute('title'); a.removeAttribute('aria-label'); } }); });
-  const TITLES: [RegExp, string][] = [[/^\/home/, 'Home'], [/^\/add/, 'Add'], [/^\/catch-up/, 'Catch me up'], [/^\/calculators/, 'Calculators'], [/^\/(build|tools\/)/, 'Tools'], [/^\/scan/, 'Scan parts'], [/^\/ads/, 'Ad drafts'], [/^\/alerts/, 'Alerts'], [/^\/pages/, 'Pages'], [/^\/renewals/, 'Renewals'], [/^\/agents/, 'Team agents'], [/^\/custom/, 'Your own categories'], [/^\/brief/, 'Morning brief'], [/^\/live/, 'Live location'], [/^\/calls/, 'Calls and voicemail'], [/^\/rentals/, 'Rentals'], [/^\/projects\/[^/]+\/master/, 'Master ticket'], [/^\/projects/, 'Projects'], [/^\/roster/, 'Roster'], [/^\/master-tickets/, 'Master tickets'], [/^\/estimates\/[^/]+\/proposal/, 'Proposal'], [/^\/estimates/, 'Estimates'], [/^\/purchasing/, 'Purchasing'], [/^\/controls/, 'Project controls'], [/^\/accounting/, 'Sage Intacct export'], [/^\/dash/, 'Dashboard'], [/^\/finance/, 'Finance'], [/^\/scheduled/, 'Scheduled reports'], [/^\/tasks/, 'Follow-ups'], [/^\/quotes/, 'Quotes'], [/^\/board/, 'Board'], [/^\/jobs/, 'Jobs'], [/^\/fleet/, 'Fleet'], [/^\/people/, 'People'], [/^\/customers/, 'Customers'], [/^\/sheets/, isCrew(meta?.role) ? 'My day' : say('Crew sheets')], [/^\/capture/, 'Capture'], [/^\/records/, 'Records'], [/^\/files/, 'Files'], [/^\/sitemap/, 'Site map'], [/^\/facilities/, 'Facilities'], [/^\/costs/, 'Supplier costs'], [/^\/calendar/, 'Calendar'], [/^\/team/, 'Team'], [/^\/roads/, 'Roads and LSDs'], [/^\/stock|^\/t\//, 'Equipment and stock'], [/^\/safety/, 'Safety'], [/^\/timesheets/, 'Timesheets'], [/^\/time/, 'My time'], [/^\/tickets/, isCrew(meta?.role) ? 'My tickets' : say('Field tickets')], [/^\/invoices/, 'Invoices'], [/^\/prices/, 'Price book'], [/^\/inbox/, 'Inbox'], [/^\/spend/, 'Spend'], [/^\/connections/, 'Connections'], [/^\/sales\/pipeline/, 'Pipeline'], [/^\/sales/, 'Market activity'], [/^\/map/, 'Map'], [/^\/operators/, 'Operators'], [/^\/dispatch|^\/ask/, `Ask ${AGENT}`], [/^\/reports|^\/r\//, 'AI reports'], [/^\/import/, 'Import'], [/^\/settings/, 'Settings'], [/^\/portal/, 'Your work'], [/^\/more/, 'More'], [/^\/help/, 'Help']];
+  const TITLES: [RegExp, string][] = [[/^\/home/, 'Home'], [/^\/add/, 'Add'], [/^\/catch-up/, 'Catch me up'], [/^\/calculators/, 'Calculators'], [/^\/(build|tools\/)/, 'Tools'], [/^\/scan/, 'Scan parts'], [/^\/ads/, 'Ad drafts'], [/^\/alerts/, 'Alerts'], [/^\/pages/, 'Pages'], [/^\/renewals/, 'Renewals'], [/^\/agents/, 'Team agents'], [/^\/custom/, 'Your own categories'], [/^\/brief/, 'Morning brief'], [/^\/live/, 'Live location'], [/^\/calls/, 'Calls and voicemail'], [/^\/rentals/, 'Rentals'], [/^\/projects\/[^/]+\/master/, 'Master work order'], [/^\/projects/, 'Projects'], [/^\/roster/, 'Roster'], [/^\/master-tickets/, 'Master work orders'], [/^\/estimates\/[^/]+\/proposal/, 'Proposal'], [/^\/estimates/, 'Estimates'], [/^\/purchasing/, 'Purchasing'], [/^\/controls/, 'Project controls'], [/^\/accounting/, 'Sage Intacct export'], [/^\/dash/, 'Dashboard'], [/^\/finance/, 'Finance'], [/^\/scheduled/, 'Scheduled reports'], [/^\/tasks/, 'Follow-ups'], [/^\/quotes/, 'Quotes'], [/^\/board/, 'Board'], [/^\/jobs/, 'Jobs'], [/^\/fleet/, 'Fleet'], [/^\/people/, 'People'], [/^\/customers/, 'Customers'], [/^\/sheets/, isCrew(meta?.role) ? 'My day' : say('Day sheets')], [/^\/capture/, 'Capture'], [/^\/records/, 'Records'], [/^\/files/, 'Files'], [/^\/sitemap/, 'Site map'], [/^\/facilities/, 'Facilities'], [/^\/costs/, 'Supplier costs'], [/^\/calendar/, 'Calendar'], [/^\/team/, 'Team'], [/^\/roads/, 'Roads and addresses'], [/^\/stock|^\/t\//, 'Equipment and stock'], [/^\/safety/, 'Safety'], [/^\/timesheets/, 'Timesheets'], [/^\/time/, 'My time'], [/^\/tickets/, isCrew(meta?.role) ? 'My work orders' : say('Work orders')], [/^\/invoices/, 'Invoices'], [/^\/prices/, 'Price book'], [/^\/inbox/, 'Inbox'], [/^\/spend/, 'Spend'], [/^\/connections/, 'Connections'], [/^\/sales\/pipeline/, 'Pipeline'], [/^\/sales/, 'Market activity'], [/^\/map/, 'Map'], [/^\/operators/, 'Operators'], [/^\/dispatch|^\/ask/, `Ask ${AGENT}`], [/^\/reports|^\/r\//, 'AI reports'], [/^\/import/, 'Import'], [/^\/settings/, 'Settings'], [/^\/portal/, 'Your work'], [/^\/more/, 'More'], [/^\/help/, 'Help']];
   const pageTitle = TITLES.find(([re]) => re.test(path === '/' ? (meta?.role === 'customer' ? '/portal' : isCrew(meta?.role) ? '/sheets' : meta?.role === 'sales' ? '/sales/pipeline' : meta?.role === 'dispatcher' ? '/board' : meta?.role === 'manager' ? '/controls' : '/home') : path))?.[1];
   useEffect(() => { document.title = noCompany && !meta ? `Set up your company · ${PRODUCT}` : pageTitle ? `${pageTitle} · ${PRODUCT}` : PRODUCT; }, [pageTitle, noCompany, meta]);
   const role = meta?.role ?? '';
@@ -300,7 +300,7 @@ function Shell() {
   else page = <div className="empty"><h1>Not found</h1><p><Link to="/">Back to the start</Link></p></div>;
   const wide = p === '/dash' || p.startsWith('/finance') || p === '/board' || p === '/fleet' || p === '/home' || p === '/calendar' || p.startsWith('/team');
   const tabs = isCrew(role)
-    ? [{ to: '/sheets', label: 'My day', icon: Icon.today }, { to: '/tickets', label: 'Tickets', icon: Icon.ticket }, { to: '/time', label: 'Time', icon: Icon.clock }, role === 'supervisor' && (meta?.settings as any)?.projects ? { to: '/master-tickets', label: 'Master', icon: Icon.reports } : { to: '/team', label: 'Team', icon: Icon.chat }, { to: '/settings', label: 'Me', icon: Icon.settings }]
+    ? [{ to: '/sheets', label: 'My day', icon: Icon.today }, { to: '/tickets', label: 'Work', icon: Icon.ticket }, { to: '/time', label: 'Time', icon: Icon.clock }, role === 'supervisor' && (meta?.settings as any)?.projects ? { to: '/master-tickets', label: 'Master', icon: Icon.reports } : { to: '/team', label: 'Team', icon: Icon.chat }, { to: '/settings', label: 'Me', icon: Icon.settings }]
     : role === 'sales' ? [{ to: '/sales/pipeline', label: 'Pipeline', icon: Icon.jobs }, OPS[5], { to: '/tasks', label: 'Follow-ups', icon: Icon.clock }, teamMode ? { to: '/dash', label: 'Dashboard', icon: Icon.board } : { to: '/sales', label: 'Market', icon: Icon.today }, { to: '/more', label: 'More', icon: Icon.more }]
     : role === 'dispatcher' ? [OPS[1], OPS[2], OPS[3], OPS[4], { to: '/more', label: 'More', icon: Icon.more }]
     : [OPS[0], OPS[1], OPS[2], OPS[3], { to: '/more', label: 'More', icon: Icon.more }];
@@ -322,9 +322,9 @@ function Shell() {
     const here = x.some((n: any) => active(n.props.to)), open = here || (folds[name] ?? short);
     return <><button type="button" className="sidebar-h" aria-expanded={open} onClick={() => setFold(name, !open)}>{name}<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg></button>{open && x}</>;
   };
-  // The short menu (worker/src/ops/screens.ts): what isn't on it waits on /add. Crews get the menu their owner set, with no Add.
+  // The short menu (worker/src/ops/screens.ts): what isn't on it waits on /add. Teams get the menu their owner set, with no Add.
   const menu = (meta?.settings as any)?.menu, short = shortMenu(menu) && !lifecycle, mayAdd = short && !isCrew(role);
-  // The phone's tabs follow the menu. A crew's own day, tickets and time are theirs whatever the office menu shows.
+  // The phone's tabs follow the menu. A team's own day, work orders and time are theirs whatever the office menu shows.
   const shown = tabs.filter(n => !fh(n.to) && !(short && (!isCrew(role) || n.to === '/team') && menuHides(menu, n.to)));
   const moreActive = !shown.slice(0, -1).some(t => active(t.to));
   return (
@@ -339,7 +339,7 @@ function Shell() {
             <button className="side-toggle" onClick={toggleSide} aria-expanded={!sideMin} aria-label={sideMin ? 'Show the menu' : 'Hide the menu'} title={`${sideMin ? 'Show' : 'Hide'} the menu (${/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl'} + \\)`}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M9.5 4.5v15" /></svg></button></div>
           {role !== 'customer' && !noAi(meta) && <button type="button" className="side-ask" onClick={() => openAsk()} aria-label={`Ask ${AGENT} or search`} title={`Ask ${AGENT} or search (${/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl'} + K)`}>{Icon.spark}<span>Ask {AGENT}</span><kbd>{/Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd></button>}
           {isCrew(role) && <Link to="/sheets" className={`navlink ${active('/sheets') ? 'on' : ''}`}>{Icon.today}My day</Link>}
-          {isCrew(role) && <Link to="/tickets" className={`navlink ${active('/tickets') ? 'on' : ''}`}>{Icon.ticket}My tickets</Link>}
+          {isCrew(role) && <Link to="/tickets" className={`navlink ${active('/tickets') ? 'on' : ''}`}>{Icon.ticket}My work orders</Link>}
           {isCrew(role) && <Link to="/time" className={`navlink ${active('/time') ? 'on' : ''}`}>{Icon.clock}My time</Link>}
           {lifecycle ? LIFECYCLE.map(([group, items]) => {
             const links = items.filter(([to, , perm]) => (!perm || meta?.permissions.includes(perm)) && !(isCrew(role) && CREW_BLOCKED.test(to)) && !fh(to)).map(([to, label, , icon]) => <Link key={to} to={to} className={`navlink ${(to === '/projects' ? active('/projects') && !p.includes('/master/') : to === '/master-tickets' ? active(to) || p.includes('/master/') : active(to)) ? 'on' : ''}`}>{icon}{say(label)}</Link>);
@@ -349,7 +349,7 @@ function Shell() {
             ...OPS.filter(n => !isCrew(role) ? (n.to !== '/home' || ['owner', 'office', 'dispatcher'].includes(role)) : ['/board', '/fleet'].includes(n.to)).map(n => <Link key={n.to} to={n.to} className={`navlink ${active(n.to) ? 'on' : ''}`}>{n.icon}{n.label}</Link>),
             usesProjects && meta?.permissions.includes('projects') && <Link to="/projects" className={`navlink ${active('/projects') && !p.includes('/master/') ? 'on' : ''}`}>{Icon.reports}Projects</Link>,
             usesProjects && meta?.permissions.includes('roster') && <Link to="/roster" className={`navlink ${active('/roster') ? 'on' : ''}`}>{Icon.people}Roster</Link>,
-            usesProjects && meta?.permissions.includes('master') && <Link to="/master-tickets" className={`navlink ${active('/master-tickets') || p.includes('/master/') ? 'on' : ''}`}>{Icon.ticket}Master tickets</Link>,
+            usesProjects && meta?.permissions.includes('master') && <Link to="/master-tickets" className={`navlink ${active('/master-tickets') || p.includes('/master/') ? 'on' : ''}`}>{Icon.ticket}Master work orders</Link>,
             <Link to="/calendar" className={`navlink ${active('/calendar') ? 'on' : ''}`}>{Icon.today}Calendar</Link>,
             <Link to="/team" className={`navlink ${active('/team') ? 'on' : ''}`}>{Icon.chat}Team<Unread /></Link>,
             meta?.permissions.includes('files') && <Link to="/files" className={`navlink ${active('/files') ? 'on' : ''}`}>{Icon.folder}Files</Link>,
@@ -357,11 +357,11 @@ function Shell() {
             meta?.permissions.includes('pages') && <Link to="/pages" className={`navlink ${active('/pages') ? 'on' : ''}`}>{Icon.reports}Pages</Link>,
             meta?.permissions.includes('sitemap') && !fh('/sitemap') && <Link to="/sitemap" className={`navlink ${active('/sitemap') ? 'on' : ''}`}>{Icon.map}Site map</Link>,
           ])}
-          {group(say('Field and yard'), [
+          {group('On the job', [
             role !== 'sales' && <Link to="/capture" className={`navlink ${active('/capture') ? 'on' : ''}`}>{Icon.camera}Capture</Link>,
             <Link to="/records" className={`navlink ${active('/records') ? 'on' : ''}`}>{Icon.reports}Records</Link>,
             meta?.permissions.includes('safety.write') && <Link to="/safety" className={`navlink ${active('/safety') ? 'on' : ''}`}>{Icon.shield}Safety</Link>,
-            !fh('/roads') && <Link to="/roads" className={`navlink ${active('/roads') ? 'on' : ''}`}>{Icon.road}Roads and LSDs</Link>,
+            oil() && !fh('/roads') && <Link to="/roads" className={`navlink ${active('/roads') ? 'on' : ''}`}>{Icon.road}Roads and addresses</Link>,
             meta?.permissions.includes('tickets.write') && <Link to="/scan" className={`navlink ${active('/scan') ? 'on' : ''}`}>{Icon.camera}Scan parts</Link>,
             role !== 'sales' && <Link to="/stock" className={`navlink ${active('/stock') || p.startsWith('/t/') ? 'on' : ''}`}>{Icon.truck}Equipment and stock</Link>,
             role !== 'customer' && !fh('/calculators') && <Link to="/calculators" className={`navlink ${active('/calculators') ? 'on' : ''}`}>{Icon.reports}Calculators</Link>,
@@ -369,8 +369,8 @@ function Shell() {
             meta?.permissions.includes('rentals') && <Link to="/rentals" className={`navlink ${active('/rentals') ? 'on' : ''}`}>{Icon.jobs}Rentals</Link>,
           ])}
           {!isCrew(role) && <>{group('Office', [
-            meta?.permissions.includes('tickets.approve') && <Link to="/tickets" className={`navlink ${active('/tickets') ? 'on' : ''}`}>{Icon.ticket}{say('Field tickets')}</Link>,
-            <Link to="/sheets" className={`navlink ${active('/sheets') ? 'on' : ''}`}>{Icon.reports}{say('Crew sheets')}</Link>,
+            meta?.permissions.includes('tickets.approve') && <Link to="/tickets" className={`navlink ${active('/tickets') ? 'on' : ''}`}>{Icon.ticket}{say('Work orders')}</Link>,
+            <Link to="/sheets" className={`navlink ${active('/sheets') ? 'on' : ''}`}>{Icon.reports}{say('Day sheets')}</Link>,
             meta?.permissions.includes('time.approve') && <Link to="/timesheets" className={`navlink ${active('/timesheets') ? 'on' : ''}`}>{Icon.clock}Timesheets</Link>,
             meta?.permissions.includes('renewals') && <Link to="/renewals" className={`navlink ${active('/renewals') ? 'on' : ''}`}>{Icon.shield}Renewals</Link>,
             meta?.permissions.includes('live.view') && !fh('/live') && <Link to="/live" className={`navlink ${active('/live') ? 'on' : ''}`}>{Icon.map}Live location</Link>,

@@ -1,5 +1,5 @@
-// Roads and LSDs: find any legal subdivision's GPS point (official Alberta Township System grid), and road
-// conditions, roadwork, closures and highway cameras from Alberta 511 along each truck's route today.
+// Roads and addresses: find any legal subdivision's GPS point (official Alberta Township System grid), and road
+// conditions, roadwork, closures and highway cameras from Alberta 511 along each vehicle's route today.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { makeMap, setBase, maplibregl, type Base } from '../map';
@@ -22,11 +22,11 @@ export function RoadList({ r, compact }: { r: any; compact?: boolean }) {
   );
 }
 
-/** For a job page / crew sheet stop. */
+/** For a job page / day sheet stop. */
 export function RoadReport({ jobId, compact }: { jobId: string; compact?: boolean }) {
   const [r, setR] = useState<any>(null); const [err, setErr] = useState('');
-  useEffect(() => { api(`/api/ops/roads/report?job=${jobId}`).then(r => r.unavailable ? setErr(r.unavailable) : setR(r)).catch(e => setErr(e.message)); }, [jobId]);
-  if (err) return compact ? null : <div className="sheet"><div className="sheet-h"><h2>Road report</h2></div><div className="sheet-b small mute">{err}</div></div>;
+  useEffect(() => { api(`/api/ops/roads/report?job=${jobId}`).then(r => r.outside ? setErr('-') : r.unavailable ? setErr(r.unavailable) : setR(r)).catch(e => setErr(e.message)); }, [jobId]);
+  if (err) return compact || err === '-' ? null : <div className="sheet"><div className="sheet-h"><h2>Road report</h2></div><div className="sheet-b small mute">{err}</div></div>;
   if (!r) return compact ? null : <div className="sheet"><div className="sheet-h"><h2>Road report</h2></div><Skeleton rows={2} /></div>;
   if (compact) return <div className={`road-mini ${r.alerts ? 'bad' : ''}`}><b>Roads:</b> {r.alerts ? `${r.alerts} alert${r.alerts > 1 ? 's' : ''}` : r.worst ?? 'no reports'}<RoadList r={r} compact /></div>;
   return <div className="sheet"><div className="sheet-h"><div><h2>Road report</h2><div className="tiny mute">{r.from} → {r.to}</div></div>{r.alerts > 0 ? <span className="pill amber">{r.alerts} alert{r.alerts > 1 ? 's' : ''}</span> : <span className="pill green">Clear</span>}</div><div className="sheet-b"><RoadList r={r} /></div></div>;
@@ -50,7 +50,7 @@ function legs(list: Hit[]) {
   return out;
 }
 
-/** The LSD finder (finding 10): flies to the spot on a satellite map, keeps every LSD looked up this session until
+/** The address finder (finding 10): flies to the spot on a satellite map, keeps every address looked up this session until
  *  Reset, gives directions to one or all in Apple Maps or Google Maps, nearby sites, and the road report there. */
 function LsdFinder({ meta }: { meta: any }) {
   const [q, setQ] = useState(''); const [busy, setBusy] = useState(false);

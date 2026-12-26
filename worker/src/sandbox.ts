@@ -1,11 +1,12 @@
 // "Try the setup assistant" on the demo (2026-12-08): a visitor gets a throwaway company of their own, owned by a
-// throwaway guest owner, and the setup assistant opens in it. Unlike the read-only Northbound demo, the visitor can add
+// throwaway guest owner, and the setup assistant opens in it. Unlike the read-only demo, the visitor can add
 // records here, so the guard below keeps everything inside the workspace:
 // - nothing leaves it: no email, no texts, no mailbox or card connections, no teammates added by email;
 // - each run has a small AI budget (wizard.ts checkBudget), and the other AI features share the demo's per-network cap;
 // - starts are capped per network and across the whole app per day;
 // - the company, its schema, its files and the guest owner are removed a day after it was made (wipeSandboxes, run by
 //   the 15-minute job).
+import { ZONE_DEFAULT, zoneOf } from './zones';
 import type { Context } from 'hono';
 import { setCookie } from 'hono/cookie';
 import type { Env, User } from './env';
@@ -54,7 +55,7 @@ export async function startSandbox(c: Ctx) {
   const env = c.env;
   if (isClientHost(c)) return c.json({ error: `The demo is at ${DEMO_TRY_URL}` }, 404);
   if (!env.provisionSchema) return c.json({ error: 'The practice workspace isn’t available here.' }, 404);
-  const b = await c.req.json<{ company?: string }>().catch(() => ({} as { company?: string }));
+  const b = await c.req.json<{ company?: string; zone?: string }>().catch(() => ({} as { company?: string; zone?: string }));
   const name = String(b.company ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'My company';
   // Service Road's own test runs start signed in as a test login (is_test, made only by Service Road). Their practice
   // workspaces are named sandbox-qa-* and count against neither cap, so a QA run never takes a visitor's place.
@@ -74,7 +75,7 @@ export async function startSandbox(c: Ctx) {
     env.DB.prepare('INSERT INTO users (id,email,name,company,phone,role,created_at,is_test) VALUES (?,?,?,?,?,?,?,0)')
       .bind(userId, `${userId}@sandbox.serviceroad.invalid`, 'Guest owner', name, '', 'sales', at),
     env.DB.prepare('INSERT INTO companies (id,name,db_binding,timezone,settings,created_at,slug) VALUES (?,?,?,?,?,?,?)')
-      .bind(companyId, name, `schema:${schema}`, 'America/Edmonton', settings, at, companyId),
+      .bind(companyId, name, `schema:${schema}`, zoneOf(b.zone) || ZONE_DEFAULT, settings, at, companyId),
     env.DB.prepare('INSERT INTO memberships (user_id,company_id,role,created_at) VALUES (?,?,?,?)').bind(userId, companyId, 'owner', at),
   ]);
   const token = hex(32);

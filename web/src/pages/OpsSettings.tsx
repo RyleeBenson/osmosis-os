@@ -4,13 +4,14 @@ import { screenOf } from '../../../worker/src/ops/screens';
 import { useEffect, useState } from 'react';
 import { api, setViewAs, leaveCompany, viewHeaders } from '../api';
 import { toast, Link, toastErr } from '../ui';
-import { useMeta, can, ow, say, vw } from '../ops';
-import { TIMEZONES, INDUSTRIES } from './SetUpCompany';
+import { useMeta, can, cap, ow, say, vw, inCanada, onTheRoad, addressHint } from '../ops';
+import { INDUSTRIES } from './SetUpCompany';
+import { ZonePick } from '../zonepick';
 import { placeTo } from '../place';
 import { restore } from '../history';
 import { AGENT, PRODUCT } from '../../../worker/src/brand';
 
-const ROLES: [string, string][] = [['owner', 'Owner'], ['dispatcher', 'Dispatcher'], ['office', 'Office'], ['field', 'Field'], ['sales', 'Sales'], ['supervisor', 'Supervisor'], ['manager', 'Manager']];
+const ROLES: [string, string][] = [['owner', 'Owner'], ['dispatcher', 'Scheduler'], ['office', 'Office'], ['field', 'Staff'], ['sales', 'Sales'], ['supervisor', 'Supervisor'], ['manager', 'Manager']];
 
 export function TypeRules() {
   const { meta, reload } = useMeta();
@@ -35,41 +36,41 @@ export function TypeRules() {
         <tr key={t.code}><td colSpan={3}>
           <div className="stack" style={{ gap: 8 }}>
             <div className="two"><div className="field"><label>Name</label><input className="input" value={f.label} onChange={e => setF({ ...f, label: e.target.value })} /></div>
-              <div className="field"><label>Licence class</label><select className="select" value={f.licence_class} onChange={e => setF({ ...f, licence_class: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>Class {n}</option>)}</select></div></div>
-            <div className="field"><label>Required tickets (comma separated)</label><input className="input" value={f.tickets} onChange={e => setF({ ...f, tickets: e.target.value })} /></div>
+              <div className="field"><label>Licence class</label><select className="select" value={f.licence_class} onChange={e => setF({ ...f, licence_class: Number(e.target.value) })}><option value={0}>Any licence</option>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>Class {n}</option>)}</select></div></div>
+            <div className="field"><label>Required certificates (comma separated)</label><input className="input" value={f.tickets} onChange={e => setF({ ...f, tickets: e.target.value })} /></div>
             <label className="row small"><input type="checkbox" checked={!!f.pretrip} onChange={e => setF({ ...f, pretrip: e.target.checked ? 1 : 0 })} /> Needs a pre-trip every day it goes out</label>
             {!!f.pretrip && <div className="field"><label htmlFor="ty-list">Pre-trip checklist (one check per line)</label><textarea id="ty-list" className="input" rows={8} value={list} onChange={e => setList(e.target.value)} /></div>}
-            {!f.pretrip && <div className="tiny mute">Crews won’t be asked for one on this type. Alberta still requires a daily trip inspection on trucks registered over 11,794 kg, and over 4,500 kg if the company runs outside the province.</div>}
+            {!f.pretrip && <div className="tiny mute">Teams won’t be asked for one on this type. Check your local rules first: many places require a daily inspection on heavier vehicles.</div>}
             <div className="row wrap small"><label className="row"><input type="checkbox" checked={!!f.air_brake} onChange={e => setF({ ...f, air_brake: e.target.checked ? 1 : 0 })} /> Air brake (Q)</label>
               <label className="row"><input type="checkbox" checked={!!f.powered} onChange={e => setF({ ...f, powered: e.target.checked ? 1 : 0 })} /> Needs a driver</label>
-              <label className="row">Crew <input className="input" style={{ width: 60 }} type="number" min={0} max={6} value={f.crew_size} onChange={e => setF({ ...f, crew_size: Number(e.target.value) })} /></label>
+              <label className="row">Staff <input className="input" style={{ width: 60 }} type="number" min={0} max={6} value={f.crew_size} onChange={e => setF({ ...f, crew_size: Number(e.target.value) })} /></label>
               <span className="sp" /><button className="btn ghost sm" onClick={remove}>Remove type</button><button className="btn ghost sm" onClick={() => setEdit('')}>Cancel</button><button className="btn sm" onClick={save}>Save</button></div>
           </div>
         </td></tr>
       ) : (
         <tr key={t.code} className={write ? 'click' : ''} onClick={() => { if (!write) return; setEdit(t.code); setF({ ...t, tickets: JSON.parse(t.tickets).join(', ') }); }}>
-          <td><b>{t.label}</b><div className="tiny mute">{t.powered ? `crew of ${t.crew_size}` : 'towed / no driver'}{(t as any).pretrip === 0 && ' · no pre-trip'}</div></td>
-          <td className="small">{t.powered ? `Class ${t.licence_class}${t.air_brake ? ' + Q' : ''}` : '—'}</td>
+          <td><b>{t.label}</b><div className="tiny mute">{t.powered ? `staff of ${t.crew_size}` : 'towed / no driver'}{(t as any).pretrip === 0 && ' · no pre-trip'}</div></td>
+          <td className="small">{t.powered ? `${t.licence_class ? `Class ${t.licence_class}` : 'Any licence'}${t.air_brake ? ' + Q' : ''}` : '—'}</td>
           <td className="small mute">{JSON.parse(t.tickets).join(', ') || '—'}</td>
         </tr>
       ))}</tbody></table>
       {write && <AddType onDone={reload} />}
-      <div className="sheet-b tiny mute">The board only offers people who hold the licence class and every ticket listed, valid on the day of the job. Tap a type to change it, or to remove one you do not run.</div>
+      <div className="sheet-b tiny mute">The board only offers people who hold the licence class and every certificate listed, valid on the day of the job. Tap a type to change it, or to remove one you do not run.</div>
     </div>
   );
 }
 
 function AddType({ onDone }: { onDone: () => void }) {
-  const [f, setF] = useState({ label: '', licence_class: 5, tickets: '', crew_size: 1, powered: true, air_brake: false });
+  const [f, setF] = useState({ label: '', licence_class: inCanada() ? 5 : 0, tickets: '', crew_size: 1, powered: true, air_brake: false });
   async function add(e: React.FormEvent) {
     e.preventDefault();
-    try { await api('/api/ops/setup/types', { method: 'POST', json: f }); toast(`${f.label} added. Pick it when you add a truck.`); setF({ ...f, label: '', tickets: '' }); onDone(); } catch (err: any) { toastErr(err.message); }
+    try { await api('/api/ops/setup/types', { method: 'POST', json: f }); toast(`${f.label} added. Pick it when you add a vehicle.`); setF({ ...f, label: '', tickets: '' }); onDone(); } catch (err: any) { toastErr(err.message); }
   }
   return (
     <form className="sheet-b row wrap" style={{ gap: 8, borderTop: '1px solid var(--line)' }} onSubmit={add}>
       <input className="input sm" style={{ flex: 2, minWidth: 160 }} required aria-label="New unit type" placeholder="New unit type, like Service van" value={f.label} onChange={e => setF({ ...f, label: e.target.value })} />
-      <select className="select sm" aria-label="Licence class" value={f.licence_class} onChange={e => setF({ ...f, licence_class: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>Class {n}</option>)}</select>
-      <input className="input sm" style={{ flex: 2, minWidth: 160 }} aria-label="Required tickets, comma separated" placeholder="Required tickets (comma separated)" value={f.tickets} onChange={e => setF({ ...f, tickets: e.target.value })} />
+      <select className="select sm" aria-label="Licence class" value={f.licence_class} onChange={e => setF({ ...f, licence_class: Number(e.target.value) })}><option value={0}>Any licence</option>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>Class {n}</option>)}</select>
+      <input className="input sm" style={{ flex: 2, minWidth: 160 }} aria-label="Required certificates, comma separated" placeholder="Required certificates (comma separated)" value={f.tickets} onChange={e => setF({ ...f, tickets: e.target.value })} />
       <label className="row small"><input type="checkbox" checked={!f.powered} onChange={e => setF({ ...f, powered: !e.target.checked })} /> Towed, no driver</label>
       <button className="btn sm">Add type</button>
     </form>
@@ -184,29 +185,31 @@ export function CompanyRules() {
     <div className="sheet">
       <div className="sheet-h"><h2>Dispatch rules</h2></div>
       <div className="sheet-b stack small">
-        {vw().oil && <label className="row"><input type="checkbox" checked={!!(s as any).teamLock} onChange={e => save({ teamLock: e.target.checked }).then(() => { location.href = '/'; })} /><span><b>Turn off market screens for everyone</b>. Market activity, the market map, operators and AI market reports are switched off for the whole company, on the server. Everything about your own trucks, people and work stays.</span></label>}
-        <label className="row"><input type="checkbox" checked={!!s.autoSheets} onChange={e => save({ autoSheets: e.target.checked })} /><span><b>Send tomorrow's crew sheets automatically</b> every evening at 7 PM (8 PM in summer). People linked to an employee get a phone notification; everyone else's sheet is ready to print.</span></label>
+        {vw().oil && <label className="row"><input type="checkbox" checked={!!(s as any).teamLock} onChange={e => save({ teamLock: e.target.checked }).then(() => { location.href = '/'; })} /><span><b>Turn off market screens for everyone</b>. Market activity, the market map, operators and AI market reports are switched off for the whole company, on the server. Everything about your own vehicles, people and work stays.</span></label>}
+        <label className="row"><input type="checkbox" checked={!!s.autoSheets} onChange={e => save({ autoSheets: e.target.checked })} /><span><b>Send tomorrow's day sheets automatically</b> every evening at 7 PM (8 PM in summer). People linked to an employee get a phone notification; everyone else's sheet is ready to print.</span></label>
         <div className="row wrap">
           <label className="row">Warn above <input className="input" style={{ width: 64 }} type="number" defaultValue={s.warnHours} onBlur={e => save({ warnHours: e.target.value })} /> h/day</label>
           <label className="row">Block above <input className="input" style={{ width: 64 }} type="number" defaultValue={s.maxHours} onBlur={e => save({ maxHours: e.target.value })} /> h/day</label>
-          <label className="row">{vw().oil ? 'Ticket warning' : 'Certificate warning'} <input className="input" style={{ width: 64 }} type="number" defaultValue={s.expiryWarnDays} onBlur={e => save({ expiryWarnDays: e.target.value })} /> days</label>
+          <label className="row">{'Certificate warning'} <input className="input" style={{ width: 64 }} type="number" defaultValue={s.expiryWarnDays} onBlur={e => save({ expiryWarnDays: e.target.value })} /> days</label>
         </div>
         <div className="row wrap" id="pretrip-photos">
           <label className="row" htmlFor="ptp-mode"><b>Pre-trip photos</b> (front, back, left, right)</label>
           <select id="ptp-mode" className="select" style={{ width: 'auto' }} value={s.pretripPhotos ?? 'off'} onChange={e => save({ pretripPhotos: e.target.value })}><option value="off">Optional</option><option value="all">Required on every {vw().vehicle}</option><option value="weight">Required over a weight</option></select>
           {s.pretripPhotos === 'weight' && <label className="row">over <input className="input" style={{ width: 88 }} type="number" defaultValue={s.pretripPhotoKg ?? 4500} onBlur={e => save({ pretripPhotoKg: e.target.value })} /> kg registered gross weight</label>}
         </div>
-        {s.pretripPhotos === 'weight' && <div className="tiny mute">Set each truck's registered gross weight on its Edit screen. Trucks with no weight entered are not asked for photos.</div>}
+        {s.pretripPhotos === 'weight' && <div className="tiny mute">Set each vehicle's registered gross weight on its Edit screen. Vehicles with no weight entered are not asked for photos.</div>}
       </div>
     </div>
   );
 }
 
+/** What an area of the AI's access is called: a company nobody drives for has no vehicles or day sheets. */
+const areaName = (k: string, l: string) => onTheRoad() ? say(l) : ({ fleet: 'Board and day sheets', people: 'People, certificates and hours', billing: 'Work orders and invoices', safety: 'Safety checks and incidents' } as Record<string, string>)[k] ?? say(l);
 const PROFILE: [string, string, string][] = [
   ['about', 'What the company does', 'What you do, for whom, and where. For example: short videos and podcasts for restaurants, or commercial landscaping and snow removal.'],
   ['services', 'Services and units', 'The work and what you run it with. For example: plowing and sanding; 4 pickups with plows, 2 skid steers; 24-hour call-out.'],
-  ['areas', 'Areas and yards', 'Towns and areas you cover, and where your yards are.'],
-  ['terms', 'Words you use', 'Names your crew uses. For example: "the north lot" is the back lot at the hospital.'],
+  ['areas', 'Areas and locations', 'Towns and areas you cover, and where your locations are.'],
+  ['terms', 'Words you use', 'Names your team uses. For example: "the north lot" is the back lot at the hospital.'],
   ['customers', 'Customers’ short names (never shown to customers)', 'For example: North Ridge Property Management is "NRPM".'],
   ['tone', 'How written things should sound', 'Short, plain, field words.'],
 ];
@@ -215,7 +218,7 @@ const BRAND: [string, string, string, number][] = [
   ['tagline', 'Tagline', 'The line under your name, if you have one.', 1],
   ['describes', 'How you describe yourselves', 'A sentence or two, the way you would say it to a customer.', 2],
   ['examples', 'Lines in your own voice', 'Two or three sentences you have written that sound like you.', 3],
-  ['useWords', 'Words you use', 'For example: daylighting, lease road, call-out.', 1],
+  ['useWords', 'Words you use', 'For example: tune-up, call-out, first look.', 1],
   ['avoidWords', 'Words to avoid', 'For example: solutions, synergy, world-class.', 1],
   ['colours', 'Colours', 'For example: #1a4d8f, #f2a900', 1],
   ['fonts', 'Fonts', 'For example: Roboto Condensed', 1],
@@ -275,7 +278,7 @@ export function TestAccounts() {
     <div className="sheet">
       <div className="sheet-h"><h2>Test accounts</h2><span className="tiny mute">one real sign-in per role</span></div>
       {!d ? <div className="sheet-b small mute">Loading…</div> : d.accounts.length === 0 ? (
-        <div className="sheet-b stack small"><div className="mute">Create a dispatcher, office, field, sales and customer login to check exactly what each role can see and do, with the server's real access rules. They use addresses that never receive email.</div><button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={create} disabled={busy}>{busy ? <><span className="spinner light" style={{ marginRight: 6 }} />Creating</> : 'Create test accounts'}</button></div>
+        <div className="sheet-b stack small"><div className="mute">Create a scheduler, office, staff, sales and customer login to check exactly what each role can see and do, with the server's real access rules. They use addresses that never receive email.</div><button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={create} disabled={busy}>{busy ? <><span className="spinner light" style={{ marginRight: 6 }} />Creating</> : 'Create test accounts'}</button></div>
       ) : <>
         <table className="log"><tbody>{d.accounts.map((a: any) => (
           <tr key={a.id}><td><b className="small">{a.role[0].toUpperCase() + a.role.slice(1)}</b><div className="tiny mute">{a.linked ? `as ${a.linked}` : a.name}</div>{links[a.id] && <input className="input" style={{ marginTop: 6, fontSize: 11.5 }} readOnly value={links[a.id]} onFocus={e => e.currentTarget.select()} />}</td>
@@ -359,8 +362,8 @@ export function CompanyDetailsCard() {
   async function dropLogo() { await api('/api/ops/setup/logo', { method: 'DELETE' }); setLogoV(v => v + 1); reload(); }
   const F: [string, string, string][] = [
     ['legalName', 'Legal business name', meta.company.name],
-    ['address', 'Mailing address', ow('4410 50 Ave, Whitecourt AB T7S 1N8', 'Street, town, province, postal code')],
-    ['phone', 'Office phone', '780-555-0100'],
+    ['address', 'Mailing address', addressHint()],
+    ['phone', 'Office phone', '212-555-0100'],
     ['email', 'Billing email', 'office@yourcompany.ca'],
     ['gst', 'GST number', '123456789 RT0001'],
     ['website', 'Website', 'yourcompany.ca'],
@@ -374,7 +377,7 @@ export function CompanyDetailsCard() {
         <div className="two">{F.slice(4).map(([k, label, ph]) => <label key={k} className="field"><span>{label}</span><input className="input" maxLength={k === 'terms' ? 400 : 120} placeholder={ph} value={d[k] ?? ''} onChange={e => setD({ ...d, [k]: e.target.value })} /></label>)}</div>
         <div className="two">
         <label className="field"><span>Kind of work</span><select className="select" value={ind} disabled={!!meta.settings.presentation} onChange={e => setInd(e.target.value)}>{!ind && <option value="">Not said yet</option>}{INDUSTRIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-        <label className="field"><span>Time zone</span><select className="select" value={tz} onChange={e => setTz(e.target.value)}>{TIMEZONES.map(([z, l]) => <option key={z} value={z}>{l}</option>)}</select></label>
+        <label className="field"><span>Time zone</span><ZonePick value={tz} onChange={setTz} /></label>
         </div>
         <div className="row wrap" style={{ gap: 10, alignItems: 'center' }}>
           {meta.settings.hasLogo ? <img src={`/api/ops/setup/logo?v=${logoV}`} alt="Company logo" style={{ maxHeight: 44, maxWidth: 160, background: '#fff', padding: 4, borderRadius: 4 }} /> : <span className="mute">No logo yet.</span>}
@@ -387,7 +390,7 @@ export function CompanyDetailsCard() {
   );
 }
 
-/** Where trucks and crews start from. A yard needs a location for drive times, suggestions and nearby work. */
+/** Where vehicles and teams start from. A location needs a location for drive times, suggestions and nearby work. */
 export function YardsCard() {
   const { meta, reload } = useMeta();
   const [f, setF] = useState({ name: '', address: '' });
@@ -398,7 +401,7 @@ export function YardsCard() {
   const yards = meta.yards;
   async function add(ev: React.FormEvent) {
     ev.preventDefault(); setBusy(true);
-    try { const r = await api('/api/ops/setup/yards', { method: 'POST', json: f }); toast(r.located ? `${r.name} added.` : `${r.name} added, but that address wasn't found on the map. Try the town name or a legal land location.`); setF({ name: '', address: '' }); reload(); } catch (err: any) { toastErr(err.message); } finally { setBusy(false); }
+    try { const r = await api('/api/ops/setup/yards', { method: 'POST', json: f }); toast(r.located ? `${r.name} added.${r.found ? ` On the map at ${r.found}.` : ''}` : `${r.name} added, but that address wasn't found on the map. ${'Try the town, with its country.'}`); setF({ name: '', address: '' }); reload(); } catch (err: any) { toastErr(err.message); } finally { setBusy(false); }
   }
   async function save(id: string) {
     setBusy(true);
@@ -410,11 +413,11 @@ export function YardsCard() {
   }
   return (
     <div className="sheet" id="yards">
-      <div className="sheet-h"><h2>Yards</h2><span className="tiny mute">{yards.length || 'none yet'}</span></div>
+      <div className="sheet-h"><h2>{onTheRoad() ? cap(vw().yards) : 'Places you work from'}</h2><span className="tiny mute">{yards.length || 'none yet'}</span></div>
       {yards.length > 0 && <table className="log"><tbody>{yards.map(y => edit === y.id ? (
         <tr key={y.id}><td colSpan={3}><div className="row wrap" style={{ gap: 8 }}>
-          <input className="input sm" style={{ flex: 1, minWidth: 140 }} aria-label="Yard name" value={e.name} onChange={x => setE({ ...e, name: x.target.value })} />
-          <input className="input sm" style={{ flex: 2, minWidth: 200 }} aria-label="Address, town or legal land location" value={e.address} onChange={x => setE({ ...e, address: x.target.value })} />
+          <input className="input sm" style={{ flex: 1, minWidth: 140 }} aria-label="Location name" value={e.name} onChange={x => setE({ ...e, name: x.target.value })} />
+          <input className="input sm" style={{ flex: 2, minWidth: 200 }} aria-label={vw().oil ? 'Address, town or legal land location' : 'Address or town'} value={e.address} onChange={x => setE({ ...e, address: x.target.value })} />
           <button className="btn ghost sm" onClick={() => setEdit('')}>Cancel</button><button className="btn sm" disabled={busy} onClick={() => save(y.id)}>Save</button>
         </div></td></tr>
       ) : (
@@ -425,18 +428,18 @@ export function YardsCard() {
         </tr>
       ))}</tbody></table>}
       <form className="sheet-b row wrap" style={{ gap: 8 }} onSubmit={add}>
-        <input className="input sm" style={{ flex: 1, minWidth: 140 }} required aria-label="Yard name" placeholder={ow('Yard name, like Whitecourt yard', 'Yard or shop name, like Main shop')} value={f.name} onChange={x => setF({ ...f, name: x.target.value })} />
-        <input className="input sm" style={{ flex: 2, minWidth: 200 }} aria-label="Address, town or legal land location" placeholder={ow('Address, town or LSD (10-09-053-13W5)', 'Address or town')} value={f.address} onChange={x => setF({ ...f, address: x.target.value })} />
-        <button className="btn sm" disabled={busy}>Add yard</button>
+        <input className="input sm" style={{ flex: 1, minWidth: 140 }} required aria-label={onTheRoad() ? 'Location name' : 'Name of the place'} placeholder={onTheRoad() ? 'Location or shop name, like Main shop' : 'What you call it, like Main Street'} value={f.name} onChange={x => setF({ ...f, name: x.target.value })} />
+        <input className="input sm" style={{ flex: 2, minWidth: 200 }} aria-label={vw().oil ? 'Address, town or legal land location' : 'Address or town'} placeholder="Address or town" value={f.address} onChange={x => setF({ ...f, address: x.target.value })} />
+        <button className="btn sm" disabled={busy}>{onTheRoad() ? 'Add location' : 'Add place'}</button>
       </form>
-      <div className="sheet-b tiny mute">Trucks and crews start from a yard. Drive times, truck suggestions, the sales list and the morning brief measure distance from here, so each yard needs a place on the map. An address, a town or a legal land location all work.</div>
+      <div className="sheet-b tiny mute">{!onTheRoad() ? 'Your studio, shop or office. An address or a town is enough, and it puts the place on the map. For one in another country, end with the country.' : <>Vehicles and teams start from a location. Drive times, {vw().oil ? 'vehicle suggestions, the sales list and the morning brief' : 'and vehicle suggestions'} measure distance from here, so each location needs a place on the map. {vw().oil ? 'An address, a town or a legal land location all work.' : 'An address or a town is enough.'}</>}</div>
     </div>
   );
 }
 
 const AREA_LIST: [string, string][] = [
   ['rentals', 'Rentals and the booking page'], ['quotes', 'Quotes'], ['crm', 'Sales pipeline and follow-ups'],
-  ['safety', 'Safety: hazard assessments, incidents, journeys'], ['time', 'Timesheets and payroll export'], ['finance', 'Finance'],
+  ['safety', 'Safety: safety checks, incidents, trips'], ['time', 'Timesheets and payroll export'], ['finance', 'Finance'],
   ['reports', 'Scheduled reports'], ['inbox', 'Email inbox and card spend'], ['calls', 'Calls and text messages'],
   ['live', 'Live location of people on shift'],
 ];
@@ -451,7 +454,7 @@ export function LiveCard() {
     <div className="sheet" id="live">
       <div className="sheet-h"><h2>Live location</h2></div>
       <div className="sheet-b stack small">
-        <p className="mute" style={{ margin: 0 }}>People on shift can share where their phone is with owners and dispatch. Each person turns it on for their own shift after reading a plain notice, can turn it off any time, and it stops at End day. Office, crew and customers never see positions.</p>
+        <p className="mute" style={{ margin: 0 }}>People on shift can share where their phone is with owners and schedulers. Each person turns it on for their own shift after reading a plain notice, can turn it off any time, and it stops at End day. Office, staff and customers never see positions.</p>
         <label className="row" style={{ gap: 8 }}>Delete positions after
           <select value={keep} onChange={e => set(Number(e.target.value))}>{[1, 3, 7, 30].map(v => <option key={v} value={v}>{v} day{v === 1 ? '' : 's'}</option>)}</select>
         </label>
@@ -509,7 +512,7 @@ export function AreasCard() {
     <div className="sheet" id="areas">
       <div className="sheet-h"><h2>Areas you use</h2></div>
       <div className="sheet-b stack small">
-        <p className="mute" style={{ margin: 0 }}>Turn off what your company doesn't do, and it disappears for everyone. {vw().oil ? 'Dispatch, fleet, crews, jobs, field tickets and invoices are always on.' : `Scheduling, ${vw().vehicles}, people, jobs, ${vw().workOrders} and invoices are always on.`} Nothing is deleted: turn an area back on and its records are still there.</p>
+        <p className="mute" style={{ margin: 0 }}>Turn off what your company doesn't do, and it disappears for everyone. {`Scheduling, ${vw().vehicles}, people, jobs, ${vw().workOrders} and invoices are always on.`} Nothing is deleted: turn an area back on and its records are still there.</p>
         {AREA_LIST.map(([k, l]) => <label key={k} className="row"><input type="checkbox" checked={!off.includes(k)} onChange={() => flip(k)} /><span>{say(l)}</span></label>)}
         {vw().oil && <label className="row"><input type="checkbox" aria-label="Oil and gas market screens" checked={!(meta.settings as any).teamLock} onChange={e => api('/api/ops/settings', { method: 'PATCH', json: { teamLock: !e.target.checked } }).then(() => { location.href = '/settings#areas'; location.reload(); }).catch((err: any) => toastErr(err.message))} /><span>Oil and gas market screens: AER licences and drilling activity, the market map, operators and facilities</span></label>}
       </div>
@@ -518,7 +521,7 @@ export function AreasCard() {
 }
 
 /** Records removed by mistake (edits keep history, 2026-12-07): each one's copy, who removed it and when. */
-const TBL_LABEL: Record<string, string> = { units: 'Truck', people: 'Person', customers: 'Customer', jobs: 'Job', sites: 'Site', quotes: 'Quote', inspections: 'Inspection', load_checks: 'Load confirmation', safety_actions: 'Safety action', contacts: 'Contact', tasks: 'Follow-up', documents: 'Document', ticket_photos: 'Field ticket photo', bookings: 'Booking', certifications: 'Ticket or certification', time_off: 'Time off', job_log: 'Job log entry', attachments: 'File', posts: 'Team post', yards: 'Yard', report_schedules: 'Scheduled report', calculators: 'Calculator', loadout_items: 'Load-out item', price_items: 'Price book rate' };
+const TBL_LABEL: Record<string, string> = { units: 'Vehicle', people: 'Person', customers: 'Customer', jobs: 'Job', sites: 'Site', quotes: 'Quote', inspections: 'Inspection', load_checks: 'Load confirmation', safety_actions: 'Safety action', contacts: 'Contact', tasks: 'Follow-up', documents: 'Document', ticket_photos: 'Work order photo', bookings: 'Booking', certifications: 'Certificate or certification', time_off: 'Time off', job_log: 'Job log entry', attachments: 'File', posts: 'Team post', yards: 'Yard', report_schedules: 'Scheduled report', calculators: 'Calculator', loadout_items: 'Load-out item', price_items: 'Price book rate' };
 export function RemovedRecords() {
   const { meta } = useMeta();
   const [rows, setRows] = useState<any[] | null>(null); const [open, setOpen] = useState('');

@@ -28,7 +28,7 @@ export default function Renewals() {
   const pickTab = (t: string) => { setTab(t); setOpen(''); history.replaceState(null, '', `/renewals?tab=${t}`); };
   const stop = async (r: any, ask: string, said: string) => { if (!confirm(ask)) return; try { await api(`/api/ops/renewals/${r.id}/cancel`, { method: 'POST' }); toast(said); } catch (e: any) { toastErr(e.message); } load(); };
   return <>
-    <div className="head"><div><div className="eyebrow">{meta.company.name}</div><h1 style={{ marginTop: 6 }}>Renewals</h1><p>Tickets, licences, CVIPs and calibrations that have run out or will in the next {d.days} days. Send the reminder, check the new card, and the record is up to date.</p></div></div>
+    <div className="head"><div><div className="eyebrow">{meta.company.name}</div><h1 style={{ marginTop: 6 }}>Renewals</h1><p>Certificates, licences, inspections and calibrations that have run out or will in the next {d.days} days. Send the reminder, check the new card, and the record is up to date.</p></div></div>
     <div className="seg tabs" role="tablist" aria-label="Renewals" style={{ marginBottom: 14 }}>{tabs.map(([k, l, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => pickTab(k)}>{l}{n ? ` ${n}` : ''}</button>)}</div>
     {tab === 'check' && (!d.to_check.length ? <div className="sheet sheet-b rn-none"><b>No new cards to check.</b> When someone sends a photo from their link, it lands here with the date read off it.</div>
       : <div className="rn-checks">{d.to_check.map((r: any, i: number) => <Check key={r.id} r={r} today={d.today} look={look} first={i === 0} onDone={load} onWrong={() => stop(r, 'Delete this photo and go back to the reminder?', 'Photo deleted. The reminder is ready to send again.')} />)}</div>)}
@@ -106,7 +106,7 @@ function Auditor() {
           <label className="field"><span>Who it is for</span><input className="input" autoFocus maxLength={300} placeholder="Company or auditor" value={f.label} onChange={e => setF({ ...f, label: e.target.value })} /></label>
           <fieldset className="rn-pick"><legend>What to show</legend>{d.kinds.map((k: any) => <label key={k.id} className="small"><input type="checkbox" checked={f.scope.kinds.includes(k.id)} onChange={() => scope({ kinds: flip(f.scope.kinds, k.id) })} /> {k.label}</label>)}</fieldset>
           {f.scope.kinds.some((k: string) => ['cert', 'lic'].includes(k)) && Pick({ k: 'people', label: 'People', rows: d.people })}
-          {f.scope.kinds.some((k: string) => ['cvip', 'reg'].includes(k)) && Pick({ k: 'units', label: 'Trucks and equipment', rows: d.units })}
+          {f.scope.kinds.some((k: string) => ['cvip', 'reg'].includes(k)) && Pick({ k: 'units', label: 'Vehicles and equipment', rows: d.units })}
           <label className="field"><span>Works for</span><select className="select" value={f.days} onChange={e => setF({ ...f, days: Number(e.target.value) })}>{d.days.map((n: number) => <option key={n} value={n}>{plural(n, 'day')}</option>)}</select></label>
           <div className="rn-go"><button className="btn primary" disabled={busy || f.label.trim().length < 2 || !pv || pv.err} onClick={make}>{busy ? 'Making it…' : 'Make the link'}</button><button className="btn ghost" onClick={() => setF(null)}>Cancel</button></div></div>
         <div className="rn-prev"><h3>What they will see</h3>{!pv ? <p className="small mute">Pick at least one thing to show.</p> : pv.err ? <p className="small mute">{pv.err}</p> : <><Groups p={pv} />{pv.bare.length > 0 && <p className="small rn-bare"><b>{plural(pv.bare.length, 'name')} left off</b> because nothing with a date is on file: {pv.bare.slice(0, 8).join(', ')}{pv.bare.length > 8 ? ` and ${pv.bare.length - 8} more` : ''}.</p>}</>}</div></div>}
@@ -156,7 +156,7 @@ export function AuditorPage({ token }: { token: string }) {
   const n = d.counts.expired + d.counts.soon, keep = (x: any) => ['expired', 'within 30 days'].includes(x.state);
   const p = !bad ? d : { groups: d.groups.map((g: any) => ({ ...g, rows: g.rows.map((r: any) => ({ ...r, items: r.items.filter(keep) })).filter((r: any) => r.items.length) })).filter((g: any) => g.rows.length) };
   return <main className="book op au-page"><div className="book-wrap">
-    <header className="book-h"><div className="eyebrow">{d.company}</div><h1>Tickets and certificates on file</h1><p className="mute">For {d.label}. Read only, as recorded {when(d.at)}</p></header>
+    <header className="book-h"><div className="eyebrow">{d.company}</div><h1>Certificates and certificates on file</h1><p className="mute">For {d.label}. Read only, as recorded {when(d.at)}</p></header>
     <div className="au-sum"><div><b>{d.counts.total}</b><span>on file</span></div><div className={d.counts.expired ? 'bad' : ''}><b>{d.counts.expired}</b><span>expired</span></div><div className={d.counts.soon ? 'low' : ''}><b>{d.counts.soon}</b><span>due in 30 days</span></div></div>
     {n > 0 && <div className="seg tabs au-seg"><button className={bad ? '' : 'on'} aria-pressed={!bad} onClick={() => setBad(false)}>Everything</button><button className={bad ? 'on' : ''} aria-pressed={bad} onClick={() => setBad(true)}>Expired or due soon {n}</button></div>}
     <div className="sheet op-card"><Groups p={p} /></div>

@@ -1,6 +1,6 @@
-// "Suggest": fill a job with the best available, qualified unit and crew, and say why.
-// Ranking is deterministic and every reason comes from a record (bookings, tickets, yards, Azure Maps),
-// so a dispatcher can check it. The final save still goes through checkBooking.
+// "Suggest": fill a job with the best available, qualified unit and staff, and say why.
+// Ranking is deterministic and every reason comes from a record (bookings, work orders, locations, Azure Maps),
+// so a scheduler can check it. The final save still goes through checkBooking.
 import type { Env } from '../env';
 import { checkBooking, serviceState, qualify, hoursOnDay, hoursBetween, dateOf, type Cert, type Person, type UnitType, type Conflict } from './rules';
 import type { Tenant } from './tenant';
@@ -41,8 +41,8 @@ export interface Option {
   reasons: string[]; conflicts: Conflict[]; score: number; shifted?: boolean;
 }
 
-/** With `replaceId` (a booking whose truck went down) it looks for one replacement unit for that booking's window,
- *  keeps the crew already on the job when they qualify on the new unit, and the save moves the booking. */
+/** With `replaceId` (a booking whose vehicle went down) it looks for one replacement unit for that booking's window,
+ *  keeps the team already on the job when they qualify on the new unit, and the save moves the booking. */
 /** `at` moves the window (propose-and-confirm scheduling: "book it Thursday instead"); without it the job's own day and start. */
 export async function suggest(env: Env, t: Tenant, jobId: string, replaceId?: string, at?: { start_at: string; end_at: string }) {
   const db = t.db;
@@ -69,7 +69,7 @@ export async function suggest(env: Env, t: Tenant, jobId: string, replaceId?: st
     db.prepare(`SELECT cr.*, b.start_at, b.end_at, b.unit_id FROM crew cr JOIN bookings b ON b.id=cr.booking_id WHERE b.start_at < ? AND b.end_at > ?`).bind(dayEnd + 'T23:59', day + 'T00:00').all<any>().then(r => r.results),
     db.prepare(`SELECT u.type, COUNT(*) n FROM bookings b JOIN units u ON u.id=b.unit_id WHERE b.job_id=? GROUP BY 1`).bind(jobId).all<any>().then(r => r.results),
   ]);
-  // Replacing: the booking being moved does not count against the unit or its crew.
+  // Replacing: the booking being moved does not count against the unit or its staff.
   const bookings = rep ? allBookings.filter(b => b.id !== rep.id) : allBookings;
   const crewRows = rep ? allCrewRows.filter(c => c.booking_id !== rep.id) : allCrewRows;
   const needs: { type: string; qty: number }[] = JSON.parse(job.needs || '[]');
@@ -88,7 +88,7 @@ export async function suggest(env: Env, t: Tenant, jobId: string, replaceId?: st
       const usable = units.filter(u => u.type === need.type && !taken.has(u.id)
         && !serviceState(u, dayEnd).blocked && !(u.cvip_expiry && u.cvip_expiry < dayEnd) && !(u.reg_expiry && u.reg_expiry < dayEnd));
       const cands = usable.filter(u => busy(u.id).length === 0).map(u => ({ u, s: start_at, e: end_at }));
-      // Busy at the requested time but free later the same day: offer a shifted start, so a close truck can beat a far one.
+      // Busy at the requested time but free later the same day: offer a shifted start, so a close vehicle can beat a far one.
       const lastStart = `${day}T${String(Math.max(0, t.settings.dayEnd - hours)).padStart(2, '0')}:00`;
       for (const u of usable.filter(u => busy(u.id).length > 0)) {
         let s0 = start_at;
@@ -101,7 +101,7 @@ export async function suggest(env: Env, t: Tenant, jobId: string, replaceId?: st
         }
       }
       const skipped = units.filter(u => u.type === need.type && !cands.some(c => c.u.id === u.id));
-      // Where does each candidate start from: the site of its previous job that day, else its yard.
+      // Where does each candidate start from: the site of its previous job that day, else its location.
       const pre = cands.map(({ u, s: cs, e: ce }) => {
         const prev = bookings.filter(b => b.unit_id === u.id && b.end_at <= cs && b.start_at.startsWith(day) && b.lat != null).sort((a, b) => b.end_at.localeCompare(a.end_at))[0];
         const yard = yardById.get(u.yard_id);
@@ -120,7 +120,7 @@ export async function suggest(env: Env, t: Tenant, jobId: string, replaceId?: st
         else if (!site) reasons.push('Job has no site coordinates, so drive time was not compared');
         if (c.u.service_due_date) reasons.push(`Next service ${c.u.service_due_date}`);
 
-        // Crew: qualified, free, not off, under the hours limit. Prefer the unit's own yard, then fewest hours today.
+        // Staff: qualified, free, not off, under the hours limit. Prefer the unit's own location, then fewest hours today.
         const crew: Option['crew'] = [];
         const roles: string[] = !type?.powered ? [] : repCrew.length ? repCrew.map(x => x.role).sort((a, b) => (a === 'operator' ? 0 : 1) - (b === 'operator' ? 0 : 1)) : ['operator', ...Array(Math.max(0, (job.crew_size || type.crew_size || 1) - 1)).fill('swamper')];
         const onJob = (pid: string, role: string) => repCrew.some(x => x.person_id === pid && x.role === role);
@@ -135,8 +135,8 @@ export async function suggest(env: Env, t: Tenant, jobId: string, replaceId?: st
           if (!best) { reasons.push(`No qualified ${role} is free for this window`); continue; }
           crew.push({ person_id: best.p.id, name: best.p.name, role });
           const tix: string[] = JSON.parse(type?.tickets || '[]');
-          const lic = role === 'operator' && type?.powered ? `Class ${best.p.licence_class}${best.p.air_brake ? ' + air brake' : ''}, ` : '';
-          reasons.push(`${short(best.p.name)} (${role}): ${lic}${tix.length ? tix.join(', ') + ' valid' : 'no tickets required'}; ${onJob(best.p.id, role) ? 'already on this job; ' : ''}${best.h ? `${+best.h.toFixed(1)} h ${onJob(best.p.id, role) ? 'on other jobs' : 'already booked'} today` : 'nothing else today'}${best.p.yard_id === c.u.yard_id ? ', same yard' : `, from ${yardById.get(best.p.yard_id ?? '')?.name ?? 'another yard'}`}`);
+          const lic = role === 'operator' && type?.powered && best.p.licence_class ? `Class ${best.p.licence_class}${best.p.air_brake ? ' + air brake' : ''}, ` : '';
+          reasons.push(`${short(best.p.name)} (${role}): ${lic}${tix.length ? tix.join(', ') + ' valid' : 'no certificates required'}; ${onJob(best.p.id, role) ? 'already on this job; ' : ''}${best.h ? `${+best.h.toFixed(1)} h ${onJob(best.p.id, role) ? 'on other jobs' : 'already booked'} today` : 'nothing else today'}${best.p.yard_id === c.u.yard_id ? ', same location' : `, from ${yardById.get(best.p.yard_id ?? '')?.name ?? 'another location'}`}`);
           for (const w of best.q.warns) reasons.push(`Watch: ${short(best.p.name)} ${w}`);
         }
         const conflicts = await checkBooking(db, t.settings, { booking_id: rep?.id, unit_id: c.u.id, job_id: jobId, start_at: c.cs, end_at: c.ce, crew: crew.map(x => ({ person_id: x.person_id, role: x.role })) });

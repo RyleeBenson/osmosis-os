@@ -1,6 +1,6 @@
-// Pictures and documents on people, trucks and equipment (Mac app review: files and photos everywhere).
+// Pictures and documents on people, vehicles and equipment (Mac app review: files and photos everywhere).
 // One avatar for the whole app (brand spec D: people are circles, things are rounded squares, no colour per role),
-// a picture button for profile and truck pages, and a Documents section with a type and an expiry date per document.
+// a picture button for profile and vehicle pages, and a Documents section with a type and an expiry date per document.
 import { EditedMark } from './history';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
@@ -11,7 +11,7 @@ export type On = 'person' | 'unit' | 'asset';
 const initials = (name: string) => name.trim().split(/\s+/).filter(Boolean).map(w => w[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase().slice(0, 2);
 export const fileUrl = (id: string) => `/api/ops/field/files/${id}`;
 
-/** A person's photo or initials (circle); a truck or tool's photo or icon (rounded square). */
+/** A person's photo or initials (circle); a vehicle or tool's photo or icon (rounded square). */
 export function Avatar({ fileId, name, thing, size = 32 }: { fileId?: string | null; name: string; thing?: boolean; size?: 20 | 24 | 32 | 40 | 72 }) {
   const [bad, setBad] = useState(false);
   return <span className={`av av-${size} ${thing ? 'thing' : ''}`} aria-hidden="true">{fileId && !bad ? <img src={fileUrl(fileId)} alt="" onError={() => setBad(true)} /> : thing ? Icon.truck : initials(name)}</span>;
@@ -30,7 +30,7 @@ async function readFile(file: File, square?: number): Promise<string> {
   return cv.toDataURL('image/jpeg', 0.86);
 }
 
-/** The big picture on a profile or truck page. With `canEdit` it is a button: choose a photo or remove it. */
+/** The big picture on a profile or vehicle page. With `canEdit` it is a button: choose a photo or remove it. */
 export function PhotoButton({ on, id, fileId, name, canEdit, onChange }: { on: On; id: string; fileId?: string | null; name: string; canEdit: boolean; onChange: () => void }) {
   const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false); const input = useRef<HTMLInputElement>(null); const box = useRef<HTMLDivElement>(null);
   useEffect(() => { if (!open) return; const close = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); }; const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false); document.addEventListener('pointerdown', close); document.addEventListener('keydown', key); return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', key); }; }, [open]);
@@ -52,7 +52,7 @@ export function PhotoButton({ on, id, fileId, name, canEdit, onChange }: { on: O
 }
 
 const TONE: Record<string, [string, string]> = { expired: ['Expired', 'red'], soon: ['Expires soon', 'amber'], ok: ['Current', 'green'], none: ['No expiry', ''] };
-/** Documents kept on one person, truck or piece of equipment: type, expiry, the file, and who can see it. */
+/** Documents kept on one person, vehicle or piece of equipment: type, expiry, the file, and who can see it. */
 export function Documents({ on, id, title = 'Documents' }: { on: On; id: string; title?: string }) {
   const [d, setD] = useState<any>(null); const [adding, setAdding] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [f, setF] = useState<{ doc_type: string; title: string; expires_on: string; file: File | null }>({ doc_type: '', title: '', expires_on: '', file: null });
