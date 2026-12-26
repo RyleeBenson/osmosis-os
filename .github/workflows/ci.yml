@@ -8,6 +8,13 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: check
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,6 +25,10 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      # Pasting your own OpenAI or Anthropic key in Settings, then asking: against stand-ins, so no real key and no spending.
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Your own AI key, from Settings to an answer
+        run: DATABASE_URL=postgres://postgres:check@127.0.0.1:5432/postgres node scripts/own-key.mjs
 
   # The readme's one command on an empty machine: it has to end at a page people can use.
   # On both kinds of processor: Intel and AMD, and ARM (Apple silicon Macs, Raspberry Pi, ARM servers).

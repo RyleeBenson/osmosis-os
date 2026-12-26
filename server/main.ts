@@ -88,6 +88,8 @@ async function start() {
     req = new Request(req, { headers: h });
     return Promise.resolve(worker.fetch(req, env, ctx)).then(async (res: Response) => secure(res, await leftOver(incoming)));
   } }, () => console.log(`${PRODUCT} listening on :${port}`));
+  // A port something else holds is not a stray error to outlive: nobody could reach this copy, and it would never say why.
+  server.on('error', (e: any) => { if (e.code !== 'EADDRINUSE') throw e; console.error(`Port ${port} is already in use. Stop what is using it, or start this with another one: PORT=9000`); process.exit(1); });
   // The AI receptionist's call audio (Twilio Media Streams) arrives as a WebSocket upgrade on /api/twilio/stream.
   attachVoice(server as any, env, { skipSignature: process.env.VOICE_SKIP_SIGNATURE === '1' && !(process.env.APP_URL ?? '').startsWith('https') });
   startJobs();
