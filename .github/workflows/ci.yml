@@ -20,8 +20,13 @@ jobs:
       - run: npm test
 
   # The readme's one command on an empty machine: it has to end at a page people can use.
+  # On both kinds of processor: Intel and AMD, and ARM (Apple silicon Macs, Raspberry Pi, ARM servers).
   first-start:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
