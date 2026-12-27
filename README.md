@@ -165,9 +165,9 @@ It answers for every workspace on the server that has no key of its own. A works
 |---|---|---|---|---|---|---|
 | **`gemma4:e4b`** (the one we suggest) | 6.6 GB | 25 of 30 | 1 | 4 | about 1.5 minutes | 16 GB computer (about 10 GB in use) |
 | `qwen3.5:4b` | 3.3 GB | 24 of 30 | 1 | 5 | just over 2 minutes | 16 GB computer (about 8 GB in use) |
-| `gemma4:12b-it-qat` | 7.2 GB | 14 of the 15 we have so far | 0 | 1 | about 4 minutes | 24 GB or more (it filled our 16 GB machine) |
+| `gemma4:12b-it-qat` | 7.2 GB | 26 of 30 | 0 | 4 | about 7 minutes | 24 GB or more (it filled our 16 GB machine) |
 
-"Wrong but sure" is the number to watch: a wrong answer said as if it were right. Before the server checked answers against the records, `qwen3.5:4b` did that on 8 of 20 questions. Some answers took much longer than usual, up to 9 minutes for `gemma4:e4b` and 12 for `qwen3.5:4b`.
+"Wrong but sure" is the number to watch: a wrong answer said as if it were right. Before the server checked answers against the records, `qwen3.5:4b` did that on 8 of 20 questions. Some answers took much longer than usual, up to 9 minutes for `gemma4:e4b`, 12 for `qwen3.5:4b` and 17 for `gemma4:12b-it-qat`. The biggest one did best, but without a graphics card it is too slow for daily use, so we suggest the smaller one.
 
 Read the scores with care. While building the checks we had already studied 20 of the 30 questions; the other 10 were new. On those 10, `gemma4:e4b` got 7 right, couldn't confirm 2 and got 1 wrong (asked who is off next week, it left one person out). It is one made-up company with tidy records, and yours will be messier. We haven't timed a graphics card or a Mac with Apple silicon, which should be a good deal faster, and we haven't tried Docker with Ollama on a Mac or on Windows.
 
