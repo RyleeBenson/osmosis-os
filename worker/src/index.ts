@@ -21,7 +21,7 @@ import { freshenAll } from './ops/builder/linked';
 import { startSandbox, sandboxGuard, wipeSandboxes } from './sandbox';
 import { dash } from './dash';
 import { pushToUser } from './push';
-import { tile, staticSatellite } from './maps';
+import { noMaps, tile, staticSatellite } from './maps';
 import { sendEmail, shell } from './email';
 import { ops, eveningSheets, mondayReports } from './ops/routes';
 import { approveLink } from './ops/tickets';
@@ -194,6 +194,7 @@ app.post('/api/inbound/work-orders/:token', async c => { try { const r = await i
 app.route('/api/signup', signup);
 // Map tiles (Azure Maps), proxied so the key stays on the server.
 app.get('/api/tiles/:set/:z/:x/:y', async c => {
+  if (!c.env.MAPS_KEY) return noMaps();
   // Signed-out visitors get map tiles too, capped per network: each tile costs us.
   if (!(await currentUser(c)) && !allow(`tiles:${ipOf(c)}`, 1500, 3600_000)) return c.text('Too many map tiles from this network this hour. Try again later.', 429);
   const set = c.req.param('set') as 'road' | 'satellite' | 'hybrid';
@@ -283,6 +284,7 @@ app.post('/api/notify/test', async c => {
 });
 
 app.get('/api/sat', async c => {
+  if (!c.env.MAPS_KEY) return noMaps();
   const r = await staticSatellite(c.env, Number(c.req.query('lat')), Number(c.req.query('lon')), Number(c.req.query('z') ?? 16));
   return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') ?? 'image/png', 'cache-control': r.ok ? 'private, max-age=2592000' : 'no-store' } });
 });

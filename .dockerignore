@@ -10,3 +10,5 @@ demo/out
 
 # written and removed by a running test suite
 dist/test-server-*
+osmosis.sql
+keys.json

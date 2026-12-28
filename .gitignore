@@ -8,3 +8,7 @@ dist/
 
 # keys the server makes for itself
 data/
+
+# A backup made the way the readme says: people's records and the keys that open saved sign-ins.
+/osmosis.sql
+/keys.json

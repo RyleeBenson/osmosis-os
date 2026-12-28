@@ -60,11 +60,28 @@ Open **http://localhost:8080**. It starts with a made-up company already filled 
 | Use your own address | put `APP_URL=https://osmosis.example.com` in `.env`, with an https proxy such as Caddy in front |
 | Start without the sample company | put `SAMPLE_COMPANY=off` in `.env` before the first start |
 | Back it up | `docker compose exec db pg_dump -U osmosis osmosis > osmosis.sql`, and `docker compose cp app:/data/keys.json .` |
+| Bring a backup back | See [Bring a backup back](#bring-a-backup-back) |
+| Show a map behind the pins | put an [Azure Maps](https://azure.microsoft.com/products/azure-maps) key in `MAPS_KEY` in `.env`. Without one the pins still work and no place is sent to Microsoft |
 | Use another port | put `PORT=9000` in `.env` |
 
 Anyone who can open the address can make a workspace and look around the sample company, so keep it on your own network or behind a sign-in proxy unless you want that. Every setting is in [.env.example](.env.example), and all of them are optional.
 
-**Without Docker.** You need Node 22 and a PostgreSQL 16 database.
+### Bring a backup back
+
+On a new machine, or after `docker compose down -v` (which deletes this copy's data), with `osmosis.sql` and `keys.json` in this folder:
+
+```bash
+docker compose up -d --wait db
+docker compose exec -T db psql -q -U osmosis osmosis < osmosis.sql
+docker compose run --rm --no-deps -T -u root app sh -c 'cat > /data/keys.json && chown node /data/keys.json' < keys.json
+docker compose up -d
+```
+
+`keys.json` opens the API keys and sign-ins people saved. Without it everything else still comes back, and they add those again. Keep it somewhere private.
+
+### Without Docker
+
+You need Node 22 and a PostgreSQL 16 database.
 
 ```bash
 npm ci && npm run build && npm run build:server
@@ -73,7 +90,7 @@ DATABASE_URL=postgres://user:password@localhost:5432/osmosis npm start
 
 The server makes its own tables on an empty database.
 
-> **Desktop companion:** the free Mac &amp; Windows app lives at [RyleeBenson/serviceroad-desktop](https://github.com/RyleeBenson/serviceroad-desktop) ([serviceroad.ca/download](https://serviceroad.ca/download/)). Point it at your own server with `osmosis --url https://your-host.example`.
+> **Desktop companion:** the free Mac &amp; Windows app lives at [RyleeBenson/serviceroad-desktop](https://github.com/RyleeBenson/serviceroad-desktop) ([serviceroad.ca/download](https://serviceroad.ca/download/)). It opens the hosted OSMOSIS. To show a copy running on the same computer, start it with `open -a OSMOSIS --args --url http://localhost:8080` on a Mac, or `serviceroad-desktop.exe --url http://localhost:8080` from its folder on Windows. A copy at any other address opens in your browser for now.
 
 ---
 
