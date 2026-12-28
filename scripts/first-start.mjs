@@ -32,6 +32,11 @@ await page.goto(`${BASE}/try`); await page.getByRole('button', { name: /^Owner/ 
 await page.waitForURL('**/home'); await sees('look around: the owner’s home', 'Needs a decision today');
 const jobs = (await (await page.request.get(`${BASE}/api/ops/jobs`)).json()).jobs ?? [];
 ok('look around: it has jobs in it', jobs.length > 5, `${jobs.length}`);
+if (!process.env.MAPS_KEY) {
+  await page.goto(`${BASE}/sitemap`); await sees('a map with no key says why it is blank', 'No map picture');
+  const sat = await page.request.get(`${BASE}/api/sat?lat=45&lon=-75`);
+  ok('and asks nobody else for one', sat.status() === 200 && sat.headers()['x-maps'] === 'off', String(sat.status()));
+}
 await page.request.post(`${BASE}/api/auth/signout`, { headers: { origin: BASE } });
 
 if (LOG) {

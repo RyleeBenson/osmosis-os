@@ -14,7 +14,8 @@ export async function gstCompany() {
   try {
     const O = F.roles.owner, C = F.roles.customer, anon = as(F.server.base, 'nobody'), q = (s, v) => sql(F.url, s, v), now = new Date().toISOString();
     await q(`UPDATE companies SET settings=(settings::jsonb - 'tax')::text WHERE id='acme'`);   // nobody has picked a tax here: its old invoice says it charges GST
-    const cust = (await q(`SELECT customer_id FROM memberships WHERE role='customer' AND customer_id IS NOT NULL LIMIT 1`))[0].customer_id;
+    // The saved record is this customer's. Which one the sample's customer sign-in belongs to moves with the calendar (it was another one on 2026-12-28).
+    const cust = 'cu-bluestem-grain-co-op'; await q(`UPDATE memberships SET customer_id=$1 WHERE role='customer'`, [cust]);
     // An invoice this company really made before the change, which is what says it has been charging GST. No tax columns are named.
     await q(`INSERT INTO invoices (id,number,customer_id,status,issue_date,due_date,po,afe,subtotal,gst,total,created_by,created_at,updated_at) VALUES ('inv-old','INV-4999',$1,'sent','2026-11-02','2026-12-02','PO-OLD','',1000,50,1050,'x',$2,$2)`, [cust, now]);
     await q(`DELETE FROM price_items WHERE customer_id=$1`, [cust]);

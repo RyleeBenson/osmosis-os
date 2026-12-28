@@ -28,7 +28,13 @@ export function makeMap(el: HTMLElement, base: Base = 'road', center: [number, n
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
   map.scrollZoom.disable(); el.addEventListener('click', () => map.scrollZoom.enable(), { once: true }); // page scrolls past the map until you click it
-  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+  const credit = new maplibregl.AttributionControl({ compact: true }); map.addControl(credit, 'bottom-right');
+  // A server with no map key: pins still work, so say why there is nothing behind them.
+  void fetch('/api/tiles/road/0/0/0').then(r => {
+    if (r.headers.get('x-maps') !== 'off' || !el.isConnected) return;
+    map.removeControl(credit);
+    const note = document.createElement('p'); note.className = 'map-off'; note.textContent = 'No map picture: this server has no Azure Maps key (MAPS_KEY). Pins still open their records.'; el.appendChild(note);
+  }).catch(() => {});
   return map;
 }
 

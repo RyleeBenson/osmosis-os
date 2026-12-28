@@ -1499,6 +1499,7 @@ table.log.people-table tr.click:hover td:first-child { background: var(--hover);
 .convo-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px 12px; margin: 0; }
 .convo-fields dd { margin: 0; }
 .dir-btns { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.map-off { position: absolute; left: 14px; bottom: 14px; z-index: 1; max-width: min(300px, calc(100% - 90px)); margin: 0; padding: 8px 12px; border-radius: 10px; font-size: 13px; background: var(--sheet); color: var(--ink-2); pointer-events: none; }
 a.place-pic { display: block; position: relative; }
 a.place-pic::after { content: 'Open on the site map'; position: absolute; right: 8px; bottom: 8px; background: color-mix(in srgb, var(--sheet) 92%, transparent); color: var(--ink); font: 600 11.5px/1.3 var(--sans); padding: 3px 8px; border-radius: var(--r-sm); box-shadow: var(--sh-2); }
 .fx-actions .dir-btns { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

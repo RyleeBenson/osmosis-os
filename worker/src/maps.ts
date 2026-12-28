@@ -22,6 +22,9 @@ function remember(key: string, img: Img) {
   for (const [k, v] of cache) { if (cacheBytes <= CACHE_BYTES) break; cache.delete(k); cacheBytes -= v.body.byteLength; }   // oldest first
 }
 const answer = (img: Img) => new Response(img.body, { status: 200, headers: { 'content-type': img.type } });
+/** No MAPS_KEY: a see-through picture, and Azure Maps is never called, so no place on this server leaves it. The map then says why it is
+ *  blank (web/src/map.ts reads the header). */
+export const noMaps = () => new Response(Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII='), x => x.charCodeAt(0)), { headers: { 'content-type': 'image/png', 'x-maps': 'off', 'cache-control': 'no-store' } });
 const unavailable = (why: string) => new Response(why, { status: 503, headers: { 'content-type': 'text/plain', 'retry-after': '15' } });
 
 /** One cached, time-limited map image from Azure Maps. Errors come back as non-200 Responses and are never cached. */

@@ -62,5 +62,17 @@ jobs:
         run: |
           docker compose restart app
           node scripts/first-start.mjs
+      - name: Back it up, delete it, and bring it back as the readme says
+        run: |
+          docker compose exec db pg_dump -U osmosis osmosis > osmosis.sql
+          docker compose cp app:/data/keys.json .
+          docker compose down -v
+          docker compose up -d --wait db
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -q -U osmosis osmosis < osmosis.sql
+          docker compose run --rm --no-deps -T -u root app sh -c 'cat > /data/keys.json && chown node /data/keys.json' < keys.json
+          docker compose up -d
+          node scripts/first-start.mjs
+          docker compose exec -T app cat /data/keys.json | cmp - keys.json
+          docker compose exec -T db psql -U osmosis -Atc "SELECT 'first person kept' FROM users WHERE email='first@example.com'" | grep kept
       - if: always()
         run: docker compose logs --no-color
