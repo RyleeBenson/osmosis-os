@@ -56,8 +56,9 @@ tests.post('/:userId/link', async c => {
   if (!u) throw new Error('Not a test account.');
   const token = [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, '0')).join('');
   await c.env.DB.prepare('INSERT INTO test_links (token_hash,user_id,expires_at,created_by) VALUES (?,?,?,?)').bind(await sha256(token), u.id, Date.now() + 7 * 86400_000, t.actor).run();
-  const origin = new URL(c.req.url).origin;
-  return c.json({ url: `${origin}/api/auth/test/${token}`, expires: new Date(Date.now() + 7 * 86400_000).toISOString() });
+  // Behind a proxy this server is spoken to over http. The link signs somebody in, so where the app is on https it says so itself.
+  const at = new URL(c.req.url); if (c.env.APP_URL.startsWith('https:')) at.protocol = 'https:';
+  return c.json({ url: `${at.origin}/api/auth/test/${token}`, expires: new Date(Date.now() + 7 * 86400_000).toISOString() });
 });
 
 tests.delete('/', async c => {

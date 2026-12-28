@@ -1757,6 +1757,8 @@ ops.get('/members', async c => {
   for (const r of rows) { const x = r.role === 'customer' ? null : tierRow(tiers.find(y => y.user_id === r.id)); r.seat = r.role === 'customer' ? '' : x?.seat || seatForRole(r.role) || ''; if (x?.next_seat) { r.next_seat = x.next_seat; r.next_at = x.next_at; } }
   const invites = (await c.env.DB.prepare('SELECT email, name, role, seat, person_id, invited_by, created_at, sent_at FROM company_invites WHERE company_id=? ORDER BY created_at, email').bind(t.company.id).all<any>()).results;
   for (const i of invites) i.seat = i.seat || seatForRole(i.role) || '';   // invites from before tiers were always written
+  // The address somebody signs in with is for owners: only they invite people or change who is on the team. Everyone keeps seeing their own.
+  if (t.role !== 'owner') for (const r of [...rows, ...invites]) if (r.id !== c.get('user').id) { if (!r.name || r.name === r.email) r.name = r.id ? 'No name yet' : 'Invited, no name yet'; delete r.email; delete r.invited_by; }
   return c.json({ members: rows, invites, role: t.role, tiers: seatSettings(t.settings).on && !t.free });
 });
 // Add people by email, one or a whole list: they join with this role and seat the first time they sign in with that

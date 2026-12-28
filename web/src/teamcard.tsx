@@ -100,13 +100,13 @@ export function TeamCard() {
         {TIERS.map(([k, l, what]) => <div key={k}><b>{l}{price(k)}</b> <span className="mute">{what}.</span></div>)}
       </details>}
       <div className="tm-list">
-        {(d?.invites ?? []).map((i: any) => <div key={i.email} className="tm-p">
-          <div className="tm-who"><b className="small">{i.name || i.email}</b><div className="tiny mute">{i.name && `${i.email} · `}{roleName(i.role)}{tiers && i.seat && `, ${tierName(i.seat)} AI`}</div></div>
+        {(d?.invites ?? []).map((i: any) => <div key={i.email ?? `${i.created_at} ${i.name}`} className="tm-p">
+          <div className="tm-who"><b className="small">{i.name || i.email}</b><div className="tiny mute">{i.name && i.email && `${i.email} · `}{roleName(i.role)}{tiers && i.seat && `, ${tierName(i.seat)} AI`}</div></div>
           <span className="pill amber">Invited</span>
           {admin && <div className="tm-do"><button className="btn ghost sm" onClick={() => copy(i)}>Copy message</button><button className="btn ghost sm" disabled={busy} onClick={() => act(() => api('/api/ops/members/invite', { method: 'POST', json: i }), `Emailed ${i.email} again.`)}>Send again</button><button className="btn ghost sm" onClick={() => act(() => api(`/api/ops/members/invite/${encodeURIComponent(i.email)}`, { method: 'DELETE' }), 'Invite taken back.')}>Take back</button></div>}
         </div>)}
         {(d?.members ?? []).map((m: any) => <div key={m.id} className="tm-p">
-          <div className="tm-who"><b className="small">{m.name || m.email}</b>{m.name && <div className="tiny mute">{m.email}</div>}{m.role === 'customer' && !m.customer_id && <span className="pill amber">Pick which customer</span>}
+          <div className="tm-who"><b className="small">{m.name || m.email}</b>{m.name && m.email && <div className="tiny mute">{m.email}</div>}{m.role === 'customer' && !m.customer_id && <span className="pill amber">Pick which customer</span>}
             {tiers && m.next_seat && <div className="tiny mute">{tierName(m.next_seat)} AI from {day(m.next_at)}, with your next bill. {admin && <button className="linkish" onClick={() => patch(m.id, { seat: m.seat })}>Keep {tierName(m.seat)}</button>}</div>}</div>
           {!admin ? <span className="pill">{roleName(m.role)}</span> : <div className="tm-do">
             <select className="select sm" aria-label={`Role for ${m.name || m.email}`} value={pick(m).role} onChange={e => change(m, { role: e.target.value })}>{ROLE_INFO.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
