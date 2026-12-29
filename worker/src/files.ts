@@ -10,6 +10,12 @@ const DATA = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/;
 // Files that came in by text (MMS) may also be GIFs and PDFs. Only putFile(..., { docs: true }) accepts them.
 const DOCS = /^data:(image\/(?:png|jpeg|webp|gif)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/;
 
+// A short recording for a website, made by our own sealed computer. Only putFile(..., { sound: true }) accepts it.
+const SOUND = /^data:(audio\/mpeg);base64,([A-Za-z0-9+/=]+)$/;
+// Safe general files uploaded through /mcp (text, CSV, Office docs, JSON, etc.); HTML/SVG/JS are always refused and non-OPENS types download as attachments.
+const ANY_DATA = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i;
+const BLOCKED_MIME = /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/javascript|application\/javascript|application\/x-msdownload)/i;
+
 export function isImageDataUrl(v: unknown): v is string { return typeof v === 'string' && v.length < MAX && DATA.test(v); }
 
 export function blobUrl(env: Env, key: string) {
@@ -18,8 +24,10 @@ export function blobUrl(env: Env, key: string) {
 }
 
 /** Store a photo. `companyId` puts it in that company's folder in blob storage, so one company's files can be listed, exported or deleted on their own. */
-export async function putFile(env: Env, db: D1Database, dataUrl: string, sample = false, companyId = '', opts: { docs?: boolean } = {}): Promise<string> {
-  const m = (opts.docs ? DOCS : DATA).exec(dataUrl); if (!m || dataUrl.length > (m[1] === 'application/pdf' ? DOC_MAX : MAX)) throw new Error(opts.docs ? 'Send a photo under about 4 MB or a PDF under about 14 MB.' : 'Send a JPEG, PNG or WebP photo under about 4 MB.');
+export async function putFile(env: Env, db: D1Database, dataUrl: string, sample = false, companyId = '', opts: { docs?: boolean; sound?: boolean; anyFile?: boolean } = {}): Promise<string> {
+  const m = (opts.sound ? SOUND : opts.anyFile ? ANY_DATA : opts.docs ? DOCS : DATA).exec(dataUrl);
+  const maxLen = opts.anyFile || m?.[1] === 'application/pdf' ? DOC_MAX : MAX;
+  if (!m || dataUrl.length > maxLen || (opts.anyFile && BLOCKED_MIME.test(m[1]))) throw new Error(opts.anyFile ? 'Send a safe file under about 14 MB (no HTML, SVG, or script files).' : opts.docs ? 'Send a photo under about 4 MB or a PDF under about 14 MB.' : 'Send a JPEG, PNG or WebP photo under about 4 MB.');
   const [, mime, b64] = m; const bytes = Math.floor(b64.replace(/=+$/, '').length * 3 / 4);   // without the padding: a size one byte too big makes a browser refuse the file
   if (!sample) await roomForFile(env, db, companyId, bytes);
   const id = `f-${crypto.randomUUID()}`; const now = new Date().toISOString();
@@ -42,7 +50,7 @@ export async function getFile(env: Env, db: D1Database, id: string): Promise<{ m
     const r = await fetch(url); if (!r.ok) return null;
     return { mime: f.mime, body: new Uint8Array(await r.arrayBuffer()) };
   }
-  const m = DOCS.exec(f.data); if (!m) return null;
+  const m = DOCS.exec(f.data) ?? SOUND.exec(f.data) ?? ANY_DATA.exec(f.data); if (!m || BLOCKED_MIME.test(m[1])) return null;
   return { mime: m[1], body: Uint8Array.from(atob(m[2]), c => c.charCodeAt(0)) };
 }
 

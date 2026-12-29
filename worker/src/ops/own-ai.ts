@@ -1,10 +1,11 @@
 // People using their own AI (Claude, ChatGPT and others) with their workspace. The AI signs in as the
 // person through worker/src/mcp.ts; this file is who may do that, how far, and the record of what was asked.
 //
-//  - Off until an owner turns it on. The owner picks the most each role may allow: off, look, change or full. Each person picks their own level inside that.
+//  - Off until an owner turns it on. The owner picks the most each role may allow: off, look, change or full.
+//    Each person picks their own level inside that.
 //  - It is checked on every request, never remembered: still on the team, the company's switch, their role now, its level now.
 //  - The AI sees what that person sees and nothing more. Every lookup goes through the person's own role and AI access.
-//  - A change is only ever prepared. The person presses Confirm here, signed in; the AI is given no way to press it.
+//  - A change is only ever prepared. The person presses Allow here, signed in; the AI is given no way to press it.
 //  - Our own AI is not used, so it takes nothing from anyone's plan or building credits.
 import { Hono } from 'hono';
 import type { Context } from 'hono';
@@ -15,6 +16,7 @@ import { logEvent } from './timeline';
 import { platformAudit } from '../platform-audit';
 import { endGrants } from '../own-ai-end';
 import { isGuest } from '../guest';
+import { sha256 } from '../auth';
 import { isSandbox } from '../sandbox-scope';
 import { AGENT, PRODUCT } from '../brand.ts';
 
@@ -25,7 +27,7 @@ const nowIso = () => new Date().toISOString();
 ownAi.onError((e: any, c) => { if (!e.status) throw e; return c.json({ error: e.message }, e.status); });
 
 /** Change the words the owner agrees to (web/src/pages/OwnAi.tsx NOTICE), change this too: it goes off until they agree again. */
-export const OWN_AI_VERSION = 'own-ai-2026-12-23';
+export const OWN_AI_VERSION = 'own-ai-2026-12-29';
 /** Apps recognised by the address they prove they own. Anything else needs the owner's "other AI apps" switch. */
 export const KNOWN_APPS: Record<string, string> = { 'claude.ai': 'Claude', 'chatgpt.com': 'ChatGPT' };
 /** Staff roles an owner can open it to. A customer sign-in never gets it: what they see is the company's to decide, not theirs. */
@@ -36,8 +38,8 @@ export const within = (a: Reach, b: Reach): Reach => RANK[a] <= RANK[b] ? a : b;
 export const covers = (have: Reach, needs: Access) => RANK[have] >= RANK[needs];
 export const LEVEL_WORDS: Record<Access, { label: string; says: string }> = {
   look: { label: ACCESS.look.label, says: 'It can look things up. It can’t prepare any change.' },
-  change: { label: ACCESS.change.label, says: 'It can also prepare things to add or change. Each one waits until you read it and press Confirm here.' },
-  full: { label: ACCESS.full.label, says: 'It can also prepare removals, cancellations, draft invoices and purchase orders. Each one waits for your Confirm here.' },
+  change: { label: ACCESS.change.label, says: 'It can also prepare things to add or change. Each one waits until you read it and press Allow here.' },
+  full: { label: ACCESS.full.label, says: 'It can also prepare removals, cancellations, draft invoices and purchase orders. Each one waits for your Allow here.' },
 };
 
 /** Which companies this is open to at all: OWN_AI_COMPANIES, 'all' or company ids. Left out, nobody: it isn't offered before it has
@@ -45,25 +47,60 @@ export const LEVEL_WORDS: Record<Access, { label: string; says: string }> = {
 export const openTo = (env: Env, company: string) => { const on = String(env.OWN_AI_COMPANIES ?? '').split(',').map(x => x.trim()); return on.includes('all') || on.includes(company); };
 export const NOT_OPEN = `Using ${PRODUCT} in your own AI isn’t open for this company yet.`;
 
-export interface OwnAiSettings { on: boolean; levels: Record<string, Reach>; any: boolean; agreed: string; by: string; at: string }
+export interface OwnAiSettings {
+  on: boolean;
+  levels: Record<string, Reach>;
+  any: boolean;
+  agreed: string;
+  by: string;
+  at: string;
+  autoLowRisk: boolean;
+  outsideEnabled: boolean;
+  filesEnabled: boolean;
+  builderEnabled: boolean;
+  batchLimit: number;
+}
 export async function settingsOf(env: Env, company: string): Promise<OwnAiSettings> {
   const r = await env.DB.prepare('SELECT * FROM own_ai_settings WHERE company_id=?').bind(company).first<any>();
   let l: any = {}; try { l = JSON.parse(r?.levels || '{}'); } catch { /* everyone but the owner off */ }
   const levels: Record<string, Reach> = { owner: isAccess(l.owner) ? l.owner : 'full' };
   for (const x of OWN_AI_ROLES) levels[x] = isAccess(l[x]) ? l[x] : 'off';
-  return { on: openTo(env, company) && !!Number(r?.is_on ?? 0) && r.agreed === OWN_AI_VERSION, levels, any: !!Number(r?.any_app ?? 0), agreed: r?.agreed ?? '', by: r?.updated_by ?? '', at: r?.updated_at ?? '' };
+  return {
+    on: openTo(env, company) && !!Number(r?.is_on ?? 0) && r?.agreed === OWN_AI_VERSION,
+    levels,
+    any: !!Number(r?.any_app ?? 0),
+    agreed: r?.agreed ?? '',
+    by: r?.updated_by ?? '',
+    at: r?.updated_at ?? '',
+    autoLowRisk: !!Number(r?.auto_low_risk ?? 0),
+    outsideEnabled: !!Number(r?.outside_enabled ?? 0),
+    filesEnabled: r?.files_enabled === undefined || r?.files_enabled === null ? true : !!Number(r.files_enabled),
+    builderEnabled: r?.builder_enabled === undefined || r?.builder_enabled === null ? true : !!Number(r.builder_enabled),
+    batchLimit: Math.max(1, Math.min(200, Number(r?.batch_limit ?? 50) || 50)),
+  };
 }
 /** The most this role may allow its own AI in this company, right now. */
 export const mostFor = (s: OwnAiSettings, role: string): Reach => s.on ? s.levels[role] ?? 'off' : 'off';
 export const appAllowed = (s: OwnAiSettings, host: string) => s.any || Object.hasOwn(KNOWN_APPS, host);
 
-export interface Grant { id: string; company_id: string; user_id: string; client_id: string; client_name: string; client_host: string; level: Access; created_at: string; last_used_at: string; ended_at: string; ended_why: string }
-export async function saveSettings(env: Env, t: Tenant, u: User, v: { on: boolean; levels: Record<string, Reach>; any: boolean }) {
-  await env.DB.prepare(`INSERT INTO own_ai_settings (company_id,is_on,levels,any_app,agreed,updated_by,updated_at) VALUES (?,?,?,?,?,?,?)
-    ON CONFLICT (company_id) DO UPDATE SET is_on=excluded.is_on, levels=excluded.levels, any_app=excluded.any_app, agreed=excluded.agreed, updated_by=excluded.updated_by, updated_at=excluded.updated_at`)
-    .bind(t.company.id, v.on ? 1 : 0, JSON.stringify(v.levels), v.any ? 1 : 0, OWN_AI_VERSION, t.actor, nowIso()).run();
+export interface Grant { id: string; company_id: string; user_id: string; client_id: string; client_name: string; client_host: string; level: Access; created_at: string; last_used_at: string; ended_at: string; ended_why: string; auto_low_risk?: number; scopes?: string }
+export async function saveSettings(
+  env: Env,
+  t: Tenant,
+  u: User,
+  v: { on: boolean; levels: Record<string, Reach>; any: boolean; autoLowRisk?: boolean; outsideEnabled?: boolean; filesEnabled?: boolean; builderEnabled?: boolean; batchLimit?: number },
+) {
+  const auto = v.autoLowRisk ? 1 : 0;
+  const out = v.outsideEnabled ? 1 : 0;
+  const files = v.filesEnabled === false ? 0 : 1;
+  const bld = v.builderEnabled === false ? 0 : 1;
+  const limit = Math.max(1, Math.min(200, Math.round(Number(v.batchLimit ?? 50) || 50)));
+  await env.DB.prepare(`INSERT INTO own_ai_settings (company_id,is_on,levels,any_app,agreed,updated_by,updated_at,auto_low_risk,outside_enabled,files_enabled,builder_enabled,batch_limit) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT (company_id) DO UPDATE SET is_on=excluded.is_on, levels=excluded.levels, any_app=excluded.any_app, agreed=excluded.agreed, updated_by=excluded.updated_by, updated_at=excluded.updated_at,
+      auto_low_risk=excluded.auto_low_risk, outside_enabled=excluded.outside_enabled, files_enabled=excluded.files_enabled, builder_enabled=excluded.builder_enabled, batch_limit=excluded.batch_limit`)
+    .bind(t.company.id, v.on ? 1 : 0, JSON.stringify(v.levels), v.any ? 1 : 0, OWN_AI_VERSION, t.actor, nowIso(), auto, out, files, bld, limit).run();
   const says = v.on ? Object.entries(v.levels).filter(([, l]) => l !== 'off').map(([r, l]) => `${r}: ${ACCESS[l as Access].label}`).join(', ') : 'off for everyone';
-  await platformAudit(env, 'own_ai.changed', { actor: u.id, subject: t.company.id, detail: `${v.on ? 'on' : 'off'}; ${says}; ${v.any ? 'any AI app' : 'known apps only'}` });
+  await platformAudit(env, 'own_ai.changed', { actor: u.id, subject: t.company.id, detail: `${v.on ? 'on' : 'off'}; ${says}; ${v.any ? 'any AI app' : 'known apps only'}; auto=${auto}; outside=${out}; files=${files}; builder=${bld}` });
   await logEvent(t.db, { kind: 'edit', actor: t.actor, title: `Using ${PRODUCT} in your own AI: ${v.on ? 'on' : 'off'}`, body: v.on ? says : '', links: [] });
 }
 
@@ -84,6 +121,8 @@ export async function tidyOwnAi(env: Env) {
   await env.DB.prepare('DELETE FROM own_ai_requests WHERE expires_at < ?').bind(now - 86400_000).run();
   await env.DB.prepare('DELETE FROM own_ai_tokens WHERE expires_at < ?').bind(now).run();
   await env.DB.prepare("DELETE FROM own_ai_calls WHERE kind='look' AND created_at < ?").bind(new Date(now - 90 * 86400_000).toISOString()).run();
+  await env.DB.prepare('DELETE FROM own_ai_uploads WHERE expires_at < ?').bind(now - 86400_000).run().catch(() => null);
+  await env.DB.prepare('DELETE FROM own_ai_downloads WHERE expires_at < ?').bind(now).run().catch(() => null);
   // No key left means it hasn't been used for 30 days and can't be again.
   await env.DB.prepare("UPDATE own_ai_grants SET ended_at=?, ended_why='Not used for 30 days' WHERE ended_at='' AND created_at < ? AND NOT EXISTS (SELECT 1 FROM own_ai_tokens k WHERE k.grant_id=own_ai_grants.id)").bind(nowIso(), new Date(now - 86400_000).toISOString()).run();
 }
@@ -92,7 +131,7 @@ export async function tidyOwnAi(env: Env) {
 /** Staff, as themselves: not a customer, a demo guest, a practice workspace or an owner previewing another role. */
 export const barred = (t: Tenant, u: User) => isGuest(u) ? 'The demo is read-only.' : isSandbox(t.settings) ? 'A practice workspace can’t connect outside apps.' : t.role === 'customer' ? 'This is for the company’s own staff.' : t.viewing ? 'Switch back from the role preview first.' : '';
 const me = (c: Context<Ctx>) => { const t = c.get('tenant'), u = c.get('user'), no = barred(t, u) || (openTo(c.env, t.company.id) ? '' : NOT_OPEN); if (no) throw fail(no, 403); return { t, u }; };
-const show = (g: any) => ({ id: g.id, app: g.client_name, host: g.client_host, level: g.level, since: g.created_at, used: g.last_used_at, who: g.who ?? '' });
+const show = (g: any) => ({ id: g.id, app: g.client_name, host: g.client_host, level: g.level, since: g.created_at, used: g.last_used_at, who: g.who ?? '', auto_low_risk: !!Number(g.auto_low_risk ?? 0) });
 
 async function listed(c: Context<Ctx>) {
   const t = c.get('tenant'), u = c.get('user'), no = barred(t, u) || (openTo(c.env, t.company.id) ? '' : NOT_OPEN);
@@ -104,7 +143,9 @@ async function listed(c: Context<Ctx>) {
   const waiting = [];
   for (const p of prepared) { const ch = await waitingChange(t, u, p.change_id); if (ch?.status === 'waiting' && !(await mayStillConfirm(c.env, t, p.change_id)).why) waiting.push({ ...ch, by: p.client_name }); }
   return c.json({
-    allowed: true, owner, on: s.on, most, levels: s.levels, any: s.any, roles: OWN_AI_ROLES, words: LEVEL_WORDS, agree: OWN_AI_VERSION, address: `${c.env.APP_URL.replace(/\/$/, '')}/mcp`,
+    allowed: true, owner, on: s.on, most, levels: s.levels, any: s.any,
+    auto_low_risk: s.autoLowRisk, outside_enabled: s.outsideEnabled, files_enabled: s.filesEnabled, builder_enabled: s.builderEnabled, batch_limit: s.batchLimit,
+    roles: OWN_AI_ROLES, words: LEVEL_WORDS, agree: OWN_AI_VERSION, address: `${c.env.APP_URL.replace(/\/$/, '')}/mcp`,
     mine: grants.filter(g => g.user_id === u.id).map(g => ({ ...show(g), level: within(g.level, most) })), team: owner ? grants.filter(g => g.user_id !== u.id).map(show) : [], waiting,
   });
 }
@@ -127,7 +168,16 @@ ownAi.put('/', async c => {
   }
   const on = b.on === undefined ? was.on : b.on === true;
   if (on && !was.on && b.agree !== OWN_AI_VERSION) throw fail('Read what is shared and agree before turning this on.', 409);
-  await saveSettings(c.env, t, u, { on, levels, any: b.any === undefined ? was.any : b.any === true });
+  await saveSettings(c.env, t, u, {
+    on,
+    levels,
+    any: b.any === undefined ? was.any : b.any === true,
+    autoLowRisk: b.auto_low_risk === undefined ? was.autoLowRisk : b.auto_low_risk === true,
+    outsideEnabled: b.outside_enabled === undefined ? was.outsideEnabled : b.outside_enabled === true,
+    filesEnabled: b.files_enabled === undefined ? was.filesEnabled : b.files_enabled === true,
+    builderEnabled: b.builder_enabled === undefined ? was.builderEnabled : b.builder_enabled === true,
+    batchLimit: b.batch_limit === undefined ? was.batchLimit : Number(b.batch_limit),
+  });
   return listed(c);
 });
 const grantOf = async (c: Context<Ctx>) => {
@@ -137,11 +187,14 @@ const grantOf = async (c: Context<Ctx>) => {
 };
 /** How far my own AI may go, any time, without connecting it again. */
 ownAi.patch('/grants/:id', async c => {
-  const { t, u, g } = await grantOf(c), { level } = await c.req.json<{ level: unknown }>();
+  const { t, u, g } = await grantOf(c), body = await c.req.json<{ level?: unknown; auto_low_risk?: boolean }>();
   if (g.user_id !== u.id) throw fail('Only the person who connected it picks its level. You can disconnect it, or lower the level for their role.', 403);
-  if (!isAccess(level) || !covers(mostFor(await settingsOf(c.env, t.company.id), t.role), level)) throw fail('That is further than an owner allows for your role.', 403);
-  await c.env.DB.prepare('UPDATE own_ai_grants SET level=? WHERE id=?').bind(level, g.id).run();
-  await platformAudit(c.env, 'own_ai.changed', { actor: u.id, subject: `${t.company.id}/${g.id}`, detail: `${g.client_name}: ${ACCESS[level].label}` });
+  const s = await settingsOf(c.env, t.company.id);
+  const nextLevel = body.level === undefined ? g.level : body.level;
+  if (!isAccess(nextLevel) || !covers(mostFor(s, t.role), nextLevel)) throw fail('That is further than an owner allows for your role.', 403);
+  const nextAuto = body.auto_low_risk === undefined ? Number(g.auto_low_risk ?? 0) : (body.auto_low_risk && s.autoLowRisk && nextLevel !== 'look' ? 1 : 0);
+  await c.env.DB.prepare('UPDATE own_ai_grants SET level=?, auto_low_risk=? WHERE id=?').bind(nextLevel, nextAuto, g.id).run();
+  await platformAudit(c.env, 'own_ai.changed', { actor: u.id, subject: `${t.company.id}/${g.id}`, detail: `${g.client_name}: ${ACCESS[nextLevel].label}${nextAuto ? ' (auto low-risk on)' : ''}` });
   return listed(c);
 });
 ownAi.delete('/grants/:id', async c => {
@@ -156,9 +209,23 @@ ownAi.get('/change/:id', async c => {
   const own = await mayStillConfirm(c.env, t, ch.id);
   return c.json({ ...ch, ...(own.why && ch.status === 'waiting' ? { status: 'cut', why: own.why } : {}), by: own.by || AGENT });
 });
+/** One prepared batch, for its Confirm Batch page (/confirm-batch/:company/:batchId). */
+ownAi.get('/batch/:batchId', async c => {
+  const { t, u } = me(c), batchId = String(c.req.param('batchId') ?? '');
+  const rows = (await t.db.prepare('SELECT id, team, title, lines, status, created_at FROM agent_changes WHERE batch_id=? AND user_id=? ORDER BY created_at').bind(batchId, u.id).all<any>()).results;
+  if (!rows.length) throw fail('That batch was not prepared for you.', 404);
+  const items = [];
+  for (const r of rows) {
+    let lines = []; try { lines = JSON.parse(r.lines || '[]'); } catch { /* keep title */ }
+    const old = r.status === 'waiting' && Date.now() - Date.parse(r.created_at) > 24 * 3600_000;
+    const own = await mayStillConfirm(c.env, t, r.id);
+    items.push({ id: r.id as string, team: r.team as string, title: r.title as string, lines, status: old ? 'old' : (own.why && r.status === 'waiting' ? 'cut' : r.status as string), ...(own.why ? { why: own.why } : {}), by: own.by || AGENT });
+  }
+  return c.json({ batch_id: batchId, company: t.company.name, by: items[0]?.by || AGENT, items });
+});
 /** What connected AIs looked up and prepared: an owner sees everyone's, anyone else their own. */
 ownAi.get('/log', async c => {
   const { t, u } = me(c), all = t.role === 'owner';
-  const rows = (await c.env.DB.prepare(`SELECT id, who, client_name AS app, title, args, kind, error, created_at AS at FROM own_ai_calls WHERE company_id=? ${all ? '' : 'AND user_id=?'} ORDER BY created_at DESC LIMIT 100`).bind(t.company.id, ...(all ? [] : [u.id])).all<any>()).results;
+  const rows = (await c.env.DB.prepare(`SELECT id, who, client_name AS app, title, args, kind, error, auto, batch_id, created_at AS at FROM own_ai_calls WHERE company_id=? ${all ? '' : 'AND user_id=?'} ORDER BY created_at DESC LIMIT 100`).bind(t.company.id, ...(all ? [] : [u.id])).all<any>()).results;
   return c.json({ rows });
 });

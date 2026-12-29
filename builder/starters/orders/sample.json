@@ -1,0 +1,9 @@
+{ "read": { "core:customers": [{ "id": "c1", "name": "Hana Okafor" }] }, "drawers": { "orders": [
+ { "customer": "Hana Okafor", "what": "Bridal bouquet and six table jars", "due": "+0", "price": 640, "note": "Pick up at 3, back door", "stage": 1 },
+ { "customer": "The Linden Room", "what": "Lobby arrangement, whites and greens", "due": "+0", "price": 185, "note": "", "stage": 2 },
+ { "customer": "Marcus Bell", "what": "Two dozen garden roses", "due": "-1", "price": 120, "note": "Asked for a call first", "stage": 0 },
+ { "customer": "Osei and Park", "what": "Ceremony arch, forty stems of delphinium", "due": "+2", "price": 980, "note": "", "stage": 0 },
+ { "customer": "Corner Table", "what": "Eight bud vases", "due": "+3", "price": 96, "note": "", "stage": 0 },
+ { "customer": "Ines Laurent", "what": "Winter wreath, large", "due": "+1", "price": 145, "note": "", "stage": 1 },
+ { "customer": "Paper Lantern Books", "what": "Window display, dried stems", "due": "+6", "price": 320, "note": "", "stage": 0 },
+ { "customer": "Theo Marsh", "what": "Thank you bunch", "due": "+1", "price": 60, "note": "", "stage": 2 } ] } }

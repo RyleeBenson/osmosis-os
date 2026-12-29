@@ -32,6 +32,11 @@ import { POST_MS, post, preparePost, readPost, stillTheirs, stillThere, type Sou
 import { askFor, give, prepareGive, takesFile, withFile } from './give';
 import { AGENT, PRODUCT } from '../brand.ts';
 import { isInternal, INTERNAL_HEADER } from '../internal';
+import { companyDb } from '../db/companies';
+import { wipeLink } from './link-wipe';
+import { socialOf, wipeChanges, youtubeLinks } from './social-keep';
+import { signinStopped, signinWorks } from './google-signin';
+import type { Ask } from './builder/cloudflare';
 // The computer queue lives in computers.ts, which pulls in the database driver; it hands its two calls over when it loads,
 // so this file (read by records, rules and their tests) doesn't depend on it.
 type LocalRun = { localHere: typeof import('./computers').localHere; localCall: typeof import('./computers').localCall };
@@ -691,10 +696,74 @@ outside.patch('/:id', async c => {
     return listed(c, t);
   });
 });
+const clears = (l: Link, s?: Secret | null) => l.known === 'google' || s?.signin === 'google' || s?.shared === 'gcal' || l.name === sharedService('gcal') ? 'google' : socialOf(l);
+async function clearLink(env: Env, db: D1Database, l: Link, seal = '') {
+  if (seal && !await env.DB.prepare("UPDATE outside_tools SET status='signin', secret='', state='', error='Sign in again.', updated_at=? WHERE id=? AND secret=? RETURNING id").bind(nowIso(), l.id, seal).first()) return false;
+  await wipeLink(env.DB, db, l.company_id, l.id, l.name, !!seal);
+  return true;
+}
+/** The company's own Cloudflare, for putting up a website (builder/publish.ts). */
+export async function hostOf(env: Env, company: string): Promise<{ state: 'none' | 'again' | 'look' | 'ready'; id: string; ask: Ask; may: string[] }> {
+  const l = (await rows(env, company)).find(x => x.known === 'cloudflare' && x.status !== 'new'), none = async () => { throw fail('Connect Cloudflare first.', 409); }; if (!l) return { state: 'none', id: '', ask: none, may: [] };
+  const s = await unseal(env, l), test = testOrigin(env), root = test ? `${test}/v1` : 'https://api.cloudflare.com/client/v4';
+  const ask: Ask = async (method, path, body = {}, as) => {
+    const go = async (key: string) => {
+      const form = body.form && new Response(body.form as any), type = form ? form.headers.get('content-type')! : body.json !== undefined ? 'application/json' : '', out = form ? await form.text() : body.json !== undefined ? JSON.stringify(body.json) : undefined;
+      const r = await safeFetch({ ms: 60_000, max: 4_000_000, test })(root + path, { method, headers: { authorization: `Bearer ${key}`, ...(type ? { 'content-type': type } : {}) }, body: out }); return { status: r.status, d: parse<any>(await r.text(), null) };
+    };
+    try { if (as) return await go(as); let r = await go(await inLine(l.id, () => keyNow(env, l, s))); if (r.status === 401 || r.status === 403) r = await go(await inLine(l.id, () => keyNow(env, l, s, true))); return r; }
+    catch (e: any) {
+      if (e?.signin) await env.DB.prepare("UPDATE outside_tools SET status='signin', error=?, updated_at=? WHERE id=?").bind('Its sign-in ended.', nowIso(), l.id).run();
+      if (e?.ours) throw e; throw fail('Cloudflare didn’t answer just now. Your site hasn’t changed. Try again in a few minutes.', 502);
+    }
+  };
+  return { state: l.status === 'signin' ? 'again' : l.access === 'change' || l.access === 'full' ? postingMissing(env, l, s).length ? 'again' : 'ready' : 'look', id: l.id, ask, may: split(s.granted ?? s.oauth?.scope) };
+}
+/** Every link Google sign-in rules cover, for the daily look (google-stops.ts). */
+export const googleLinks = async (env: Env) => [...(await env.DB.prepare("SELECT id, company_id, name FROM outside_tools WHERE (known='google' OR name=?) AND status<>'new'").bind(sharedService('gcal') ?? '').all<Pick<Link, 'id' | 'company_id' | 'name'>>()).results, ...await youtubeLinks(env)];
+/** Whether Google still takes this link's sign-in. */
+export async function askLink(env: Env, id: string): Promise<{ state: 'works' | 'refused' | 'unsure' | 'gone'; seal: string }> {
+  const l = await env.DB.prepare("SELECT * FROM outside_tools WHERE id=? AND status<>'new'").bind(id).first<Link>(); if (!l) return { state: 'gone', seal: '' };
+  try {
+    const s = await unseal(env, l);
+    if (s.signin === 'google' || s.shared === 'gcal' || socialOf(l) === 'youtube') await inLine(l.id, () => keyNow(env, l, s, true));
+    return { state: 'works', seal: l.secret };
+  } catch (e: any) {
+    if (!e?.signin) return { state: 'unsure', seal: l.secret };
+    await env.DB.prepare("UPDATE outside_tools SET status='signin', error=?, updated_at=? WHERE id=? AND secret=?").bind('The sign-in ended. Sign in again.', nowIso(), id, l.secret).run();
+    await signinStopped(env, { ref: id, company_id: l.company_id, kind: 'link', name: l.name });
+    return { state: 'refused', seal: l.secret };
+  }
+}
+/** The same as pressing Unlink, once the days are over. Not when someone signed in again in the meantime. */
+export async function endLink(env: Env, id: string, seal: string) {
+  const l = await env.DB.prepare('SELECT * FROM outside_tools WHERE id=?').bind(id).first<Link>(), co = l && await env.DB.prepare('SELECT db_binding FROM companies WHERE id=?').bind(l.company_id).first<any>(), db = co && companyDb(env, co.db_binding);
+  if (!l) return false; if (!db) throw new Error('its records could not be opened'); if (!await clearLink(env, db, l, seal)) return false; if (socialOf(l) === 'youtube') await wipeChanges(env, db, l.company_id, [l.id], nowIso());
+  await env.DB.prepare("UPDATE outside_calls SET status='dropped', done_at=? WHERE link_id=? AND status='waiting'").bind(nowIso(), id).run();
+  await logEvent(db, { kind: 'edit', actor: PRODUCT, title: `${l.name} unlinked from ${AGENT}`, body: 'Google stopped the sign-in and nobody signed in again. The copies kept from it were deleted.', links: [] }); return true;
+}
+/** Throw away a sign-in with another account that is waiting for an answer. late: only when its time is up. */
+export async function dropHeld(env: Env, id: string, late = false) {
+  const h = await env.DB.prepare(`DELETE FROM link_switches WHERE link_id=?${late ? ' AND expires_at<?' : ''} RETURNING *`).bind(id, ...(late ? [nowIso()] : [])).first<any>();
+  if (h?.secret) {
+    const tok = parse<any>(await open(env, h.secret).catch(() => ''), {}).refresh;
+    if (tok && !testOrigin(env)) await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: tok }), signal: AbortSignal.timeout(8000) }).then(r => r.body?.cancel()).catch(() => null);
+  }
+}
+/** What a lookup takes, in brackets after its name. */
+export function takes(o: Offer): string {
+  const p = o.schema?.properties, need = new Set(Array.isArray(o.schema?.required) ? o.schema.required : []); if (!p || typeof p !== 'object') return need.size ? '' : '()';
+  const all = Object.entries(p) as [string, any][], shown = [...all.filter(([k]) => need.has(k)), ...all.filter(([k]) => !need.has(k)).slice(0, 6)], plainName = (k: string) => /^[\w.\-[\]]{1,40}$/.test(k);
+  if (shown.some(([k, v]) => !plainName(k) || (need.has(k) && (v?.type === 'object' || v?.type === 'array' && v.items?.type === 'object')))) return '';
+  const says = shown.map(([k, v]) => { const e = Array.isArray(v?.enum) ? v.enum.filter((x: any) => typeof x === 'string' && plainName(x)) : [], kind = e.length && e.length <= 8 ? ` ${e.join('|')}` : v?.type === 'array' ? ' list' : v?.format === 'date' || v?.format === 'date-time' ? ' date' : ['integer', 'number'].includes(v?.type) ? ' number' : ''; return `${k}${need.has(k) ? '' : '?'}${kind}`; }).join(', ') + (all.length > shown.length ? ', …' : '');
+  return says.length > 240 ? '' : `(${says})`;
+}
 outside.delete('/:id', async c => {
   const { t } = owner(c), l = await get(c.env, t.company.id, c.req.param('id')); if (!l) throw fail('That is no longer on the list.', 404);
-  const s = await unseal(c.env, l).catch(() => null), at = (s?.found?.authorizationServerMetadata as any)?.revocation_endpoint, tok = s?.tokens?.refresh_token ?? s?.tokens?.access_token;
-  await c.env.DB.prepare('DELETE FROM outside_tools WHERE id=?').bind(l.id).run();
+  const s = await unseal(c.env, l).catch(() => null), at = (s?.found?.authorizationServerMetadata as any)?.revocation_endpoint, tok = s?.tokens?.refresh_token ?? s?.tokens?.access_token, which = socialOf(l);
+  if (which === 'youtube') await wipeChanges(c.env, t.db, l.company_id, [l.id], nowIso());
+  if (clears(l, s)) { await clearLink(c.env, t.db, l); await signinWorks(c.env, l.id); await dropHeld(c.env, l.id).catch(() => null); }
+  else await c.env.DB.prepare('DELETE FROM outside_tools WHERE id=?').bind(l.id).run();
   await c.env.DB.prepare("UPDATE outside_calls SET status='dropped', done_at=? WHERE link_id=? AND status='waiting'").bind(nowIso(), l.id).run();
   // Ask the service to end the sign-in too. Ours is already gone either way.
   const gone = s?.signin === 'google' ? s.key : s?.shared === 'youtube' ? s.refresh : '';
@@ -816,7 +885,7 @@ export async function localReport(env: Env, d: { company: string; computer: stri
 }
 
 // ---------------------------------------------------------------- Ask
-export interface AskLink { id: string; name: string; host: string; /** It runs on this person's own computer: that computer's name. */ local?: string; /** How far this person may go with it. */ access: string; offers: Offer[]; /** Auto-approve is on: who turned it on. */ auto?: string }
+export interface AskLink { id: string; name: string; host: string; live?: boolean; /** It runs on this person's own computer: that computer's name. */ local?: string; /** How far this person may go with it. */ access: string; offers: Offer[]; /** Auto-approve is on: who turned it on. */ auto?: string }
 /** Does this need name a tool that is linked already? Two of the name's own words are enough: "the Bank of Canada rate" is the Bank of Canada Valet API. */
 export const namesLink = (need: string, name: string) => { const own = [...new Set(name.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['api', 'data', 'the', 'app', 'inc', 'and', 'for'].includes(w)))], said = new Set(need.toLowerCase().split(/[^a-z0-9]+/)); return own.length > 0 && own.filter(w => said.has(w)).length >= Math.min(2, own.length); };
 /** The linked tools this person may use through Ask. */

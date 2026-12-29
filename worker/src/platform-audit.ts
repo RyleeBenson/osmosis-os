@@ -6,6 +6,7 @@ import { sha256 } from './auth';
 
 export type PlatformEvent =
   | 'code.requested' | 'code.refused' | 'code.wrong' | 'code.locked'
+  | 'password.set' | 'password.refused' | 'password.wrong' | 'password.paused'
   | 'signin' | 'signout' | 'signout.everywhere'
   | 'invite.sent' | 'invite.cancelled' | 'invite.joined' | 'membership.added' | 'membership.changed' | 'membership.removed'
   | 'ai_seats.changed' | 'billing.status' | 'billing.changed' | 'builder.agreed' | 'builder.billed' | 'phone.connected' | 'phone.disconnected'

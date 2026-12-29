@@ -17,6 +17,7 @@ const NAMES: Record<GuestRole, string> = { owner: 'Guest (owner)', dispatcher: '
 const HOURS = 4;
 export const READ_ONLY = 'This is a read-only demo of a made-up company, so nothing is saved. Sign in to change things: on a new server the first person to sign in owns this company, and anyone can name a workspace of their own';
 
+export const isSandboxUser = (u?: Pick<User, 'id'> | null) => !!u && u.id.startsWith('sbx-');
 export const isGuest = (u?: User | null) => !!u && u.id.startsWith('guest-');
 
 // Requests a guest may make that aren't plain reads: signing out, and the AI features that only read. The Home brief

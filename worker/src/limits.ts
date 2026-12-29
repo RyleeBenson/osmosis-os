@@ -19,6 +19,10 @@ export async function hasRoom(env: Env, key: string, max: number, ms: number, co
   await env.DB.prepare('UPDATE limit_hits SET n=n-? WHERE key=? AND slot=? AND n>=?').bind(cost, k, slot, cost).run();
   return false;
 }
+/** Gives back what `hasRoom` just counted, for something that turned out not to be what the limit holds back (a right password). */
+export async function giveBack(env: Env, key: string, ms: number, cost = 1) {
+  await env.DB.prepare('UPDATE limit_hits SET n=n-? WHERE key=? AND slot=? AND n>=?').bind(cost, await hash(`${ms}|${key}`), Math.floor(Date.now() / ms), cost).run();
+}
 /** True the first time it is asked for `key`, on any copy of the server, and false after that. Remembered for a week. */
 export async function once(env: Env, key: string): Promise<boolean> {
   return !!await env.DB.prepare('INSERT INTO limit_hits (key,slot,n,gone_at) VALUES (?,0,1,?) ON CONFLICT (key,slot) DO NOTHING RETURNING n').bind(await hash(`once|${key}`), Date.now() + 7 * 86400_000).first();

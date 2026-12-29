@@ -178,6 +178,25 @@ export async function syncMailboxes(env: Env, onlyId?: string) {
   return { mailboxes: rows.length, added };
 }
 
+import { signinStopped } from '../ops/google-signin';
+import { wipeDue } from './mail-wipe';
+/** Whether Google still takes this Gmail sign-in. Only the ones read through Google's server for AI agents: those are what its terms cover. */
+export async function askMailbox(env: Env, id: string): Promise<{ state: 'works' | 'refused' | 'unsure' | 'gone'; seal: string }> {
+  const a = await env.DB.prepare(`SELECT * FROM mail_accounts WHERE id=? AND provider='google' AND status<>'off'`).bind(id).first<any>(); if (!a || !a.app) return { state: 'gone', seal: '' };
+  try { await tokenCall(env, 'google', { grant_type: 'refresh_token', refresh_token: await open(env, a.token) }, a.app); }
+  catch (e: any) {
+    if (!e?.refused) return { state: 'unsure', seal: a.token };
+    await env.DB.prepare(`UPDATE mail_accounts SET status='error', error='The sign-in expired. Reconnect this mailbox.', updated_at=? WHERE id=? AND token=? AND status<>'off'`).bind(nowIso(), id, a.token).run();
+    await signinStopped(env, { ref: id, company_id: a.company_id, kind: 'mail', name: a.address }); return { state: 'refused', seal: a.token };
+  }
+  return { state: 'works', seal: a.token };
+}
+/** The same as pressing Disconnect, once the days are over. Not when someone signed in again in the meantime. */
+export async function endMailbox(env: Env, id: string, seal: string) {
+  if (!await env.DB.prepare(`UPDATE mail_accounts SET status='off', token='', send_token='', send_version='', send_by='', send_at='', wipe='due', updated_at=? WHERE id=? AND token=? AND status<>'off' RETURNING id`).bind(nowIso(), id, seal).first()) return false;
+  await wipeDue(env, id); return true;
+}
+
 // ---------- routes inside a company (/api/ops/connect/mailboxes) ----------
 type Ctx = { Bindings: Env; Variables: any };
 export const mailboxRoutes = new Hono<Ctx>();

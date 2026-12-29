@@ -6,6 +6,9 @@ import { sendEmail, shell, esc } from './email';
 import { platformAudit, emailKey } from './platform-audit';
 import { clientIp } from './clientip';
 import { endGrants } from './own-ai-end';
+import { hashPassword, mayHave, setPassword } from './password';
+import { unfit } from './password-rules.ts';
+import { LEAKED } from './leaked.ts';
 import { PRODUCT } from './brand.ts';
 
 export const EMAIL_CODES_PER_DAY = 8;
@@ -16,6 +19,11 @@ export async function sha256(s: string) {
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 const randomToken = () => [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
+export async function startSession(c: Context<{ Bindings: Env; Variables: any }>, env: Env, userId: string) {
+  const token = randomToken();
+  await env.DB.prepare('INSERT INTO sessions (token_hash,user_id,expires_at,created_at,last_seen) VALUES (?,?,?,?,?)').bind(await sha256(token), userId, Date.now() + 30 * 86400_000, Date.now(), Date.now()).run();
+  setCookie(c, 'sh_session', token, { httpOnly: true, secure: env.APP_URL.startsWith('https'), sameSite: 'Lax', path: '/', maxAge: 30 * 86400 });
+}
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i;
 
 export async function requestCode(env: Env, rawEmail: string, ip = 'unknown') {
@@ -46,9 +54,10 @@ export async function requestCode(env: Env, rawEmail: string, ip = 'unknown') {
     `Your ${PRODUCT} sign-in code is ${code}. It expires in 10 minutes.`);
 }
 
-export async function verifyCode(c: Context<{ Bindings: Env; Variables: any }>, rawEmail: string, code: string, profile: { name?: string; company?: string; phone?: string; username?: string; kind?: string }) {
+export async function verifyCode(c: Context<{ Bindings: Env; Variables: any }>, rawEmail: string, code: string, profile: { name?: string; company?: string; phone?: string; username?: string; kind?: string; password?: unknown }) {
   const env = c.env;
   const email = rawEmail.trim().toLowerCase();
+  const password = profile.password ? String(profile.password) : '', bad = password && unfit(password, email, profile.name ?? '', LEAKED); if (bad) throw new Error(bad);
   const ip = clientIp(c) ?? '', who = await emailKey(email), now = Date.now();
   // The try is counted before the code is looked at, in one step: guesses sent together, or to different copies of the server,
   // would otherwise all read the count before any of them had raised it.
@@ -72,10 +81,9 @@ export async function verifyCode(c: Context<{ Bindings: Env; Variables: any }>, 
     // The first person on a new server owns the sample company too, so there is something to work in right away (server/sample.ts).
     if (count === 0) await env.DB.prepare("INSERT INTO memberships (user_id,company_id,role,created_at) SELECT ?, id, 'owner', ? FROM companies WHERE id='fairmeasure-demo' ON CONFLICT DO NOTHING").bind(user.id, new Date().toISOString()).run();
   }
-  const token = randomToken();
-  await env.DB.prepare('INSERT INTO sessions (token_hash,user_id,expires_at,created_at,last_seen) VALUES (?,?,?,?,?)').bind(await sha256(token), user.id, Date.now() + 30 * 86400_000, Date.now(), Date.now()).run();
+  if (password && mayHave(user)) await setPassword(env, user, await hashPassword(password), { ip });
+  await startSession(c, env, user.id);
   await platformAudit(env, 'signin', { actor: user.id, subject: who, ip });
-  setCookie(c, 'sh_session', token, { httpOnly: true, secure: env.APP_URL.startsWith('https'), sameSite: 'Lax', path: '/', maxAge: 30 * 86400 });
   return user;
 }
 

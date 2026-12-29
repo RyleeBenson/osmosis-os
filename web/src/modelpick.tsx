@@ -29,7 +29,7 @@ const startOn = (work: Work, pick: Pick) => api('/api/ops/seats/models', { metho
 const above = (top: Pick) => { const x = PICKS.filter(p => !covers(top, p)); return x.length ? `${x.map((p, i) => `${PICK_NAME[p]} comes with ${PICK_PLAN[p]}`).join(' and ')}. An owner can change your plan.` : ''; };
 
 /** amount: this draws on the company's building amount (tools and films). Lists, views, calculators and pages don't. */
-export function ModelPicker({ m, disabled, amount }: { m: Model; disabled?: boolean; amount?: boolean }) {
+export function ModelPicker({ m, disabled, amount }: { m: Model; disabled?: boolean; amount?: boolean; site?: boolean }) {
   const [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null), menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;

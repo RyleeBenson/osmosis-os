@@ -7,6 +7,8 @@ import { openAsk } from '../ask';
 import { CARRY } from './Services';
 import { signInWindow, type SignInResult } from '../linkin';
 import { AGENT, PRODUCT, SIGN_IN_NAME } from '../../../worker/src/brand';
+import type { ReactNode } from 'react';
+export const Q = ({ children }: { children: ReactNode }) => <h2 tabIndex={-1}>{children}</h2>;
 
 interface Offer { request?: string; name: string; title: string; about: string; says: string; mode: 'free' | 'ask' | 'off'; news?: 'new' | 'changed'; lock: '' | 'ask' | 'off'; /** Would go without Confirm when auto-approve is on. */ auto?: boolean; /** Posts to the company's own account there. */ posts?: boolean }
 interface Linked { signed_up_to?: Level; /** The sign-in doesn't cover posting yet. */ posting?: 'signin'; access: '' | 'pick' | Level; role_access: Record<string, Level>; kind?: 'mcp' | 'api' | 'local'; /** A tool server on someone's own computer (desktop app). */ local?: { who: string; here: boolean; gone: boolean; on: boolean }; renews?: boolean; /** Signed in to with an app there (OAuth): the owner's own, or Service Road's when shared. */ oauth?: boolean; shared?: boolean; who?: string; docs?: string; id: string; name: string; host: string; known: string; status: 'ready' | 'live' | 'signin'; error: string; roles: string[]; by: string; tools?: Offer[]; /** Auto-approve: on, and who turned it on. */ auto?: { by: string; at: string } | null }

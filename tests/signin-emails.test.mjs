@@ -24,7 +24,7 @@ before(async () => {
     await q(`INSERT INTO memberships (user_id,company_id,role,created_at) VALUES ($1,'acme','office',$2)`, [id, now]);
   }
   ok(await O.post('/api/ops/members/invite', { email: SECRET[3], name: 'Cora Coming', role: 'sales' })); ok(await O.post('/api/ops/members/invite', { email: SECRET[4], role: 'office' }));
-  ok(await O.put('/api/ops/own-ai', { agree: 'own-ai-2026-12-23', on: true, any: true, levels: Object.fromEntries(['owner', 'dispatcher', 'office', 'sales', 'manager', 'supervisor', 'field'].map(r => [r, 'full'])) }));
+  ok(await O.put('/api/ops/own-ai', { agree: 'own-ai-2026-12-29', on: true, any: true, levels: Object.fromEntries(['owner', 'dispatcher', 'office', 'sales', 'manager', 'supervisor', 'field'].map(r => [r, 'full'])) }));
 });
 after(async () => { await F?.close(); site.close(); });
 

@@ -37,7 +37,7 @@ const USED: Record<string, { own?: string; main?: string }> = {
 };
 
 /** Which of these screens have something in them. */
-async function inUse(main: D1Database, own: D1Database, company: string, among: string[], used = USED) {
+export async function inUse(main: D1Database, own: D1Database, company: string, among: string[], used = USED) {
   const ask = async (db: D1Database, side: 'own' | 'main') => {
     const list = among.filter(to => used[to]?.[side]); if (!list.length) return [];
     const st = db.prepare(`SELECT ${list.map((to, i) => `EXISTS(${used[to][side]}) AS u${i}`).join(', ')}`);
@@ -45,6 +45,13 @@ async function inUse(main: D1Database, own: D1Database, company: string, among: 
     return list.filter((_, i) => !!r?.[`u${i}`]);
   };
   return [...new Set((await Promise.all([ask(own, 'own'), ask(main, 'main')])).flat())];
+}
+
+/** The screens a company works with today: what is on its menu, and for a company with the older full menu only the ones with something in them. */
+export async function menuInUse(main: D1Database, t: Co): Promise<string[]> {
+  const m = t.settings.menu as MenuPrefs, on = SCREENS.flatMap(x => x[1]).map(x => x.to).filter(to => to !== '/home' && !menuHides(m, to) && !t.settings.areasOff?.includes(screenOf(to)?.area));
+  if (shortMenu(m)) return on;
+  const used = await inUse(main, t.db, t.company.id, on, TIDY); return on.filter(to => used.includes(to) || MENU_CORE.includes(to));
 }
 
 type Co = { company: { id: string }; db: D1Database; settings: any };

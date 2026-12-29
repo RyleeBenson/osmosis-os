@@ -13,6 +13,13 @@ import { twilioHooks } from './twilio';
 import { catchUpCalls, purgeRecordings } from './callnotes';
 import type { Env, User } from './env';
 import { requestCode, verifyCode, currentUser, signOut, signOutEverywhere } from './auth';
+import { changePassword, passwordSignIn, passwordState } from './password';
+import { purgePasswords } from './ops/passwords';
+import { oldYouTube } from './ops/social-keep';
+import { googleStops } from './ops/google-stops';
+import { followAll } from './ops/builder/publish';
+import { watchBuilding } from './ops/builder/costwatch';
+import { registerMcpFileRoutes } from './mcp-extra';
 import { tidyLimits } from './limits';
 import { startGuest, guestGuard, isGuest, allow, ipOf } from './guest';
 import { frameResponse } from './ops/builder/frame';
@@ -78,6 +85,8 @@ app.use('/api/*', async (c, next) => {
 // The phone app and server-to-server hooks send no Origin and no Sec-Fetch-Site, so they pass as before.
 app.use('/api/*', async (c, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) return next();
+  // Single-use unguessable upload capability ticket used from sandboxed MCP App iframes (Origin: null) and CLI tools; reads no sign-in cookie.
+  if (/^\/api\/mcp-upload\/[^/]+$/.test(c.req.path)) return next();
   const origin = c.req.header('origin'), site = c.req.header('sec-fetch-site');
   const host = (c.req.header('host') || '').trim().toLowerCase();
   const allowed = new Set([host, ...[c.env.APP_URL, c.env.PUBLIC_URL].filter(Boolean).map(u => { try { return new URL(String(u)).host.toLowerCase(); } catch { return ''; } })].filter(Boolean));
@@ -114,9 +123,12 @@ app.post('/api/auth/code', async c => {
   try { await requestCode(c.env, email, ipOf(c)); return c.json({ ok: true, inLog: !c.env.ACS_KEY }); } catch (e) { return err(c, e); }
 });
 app.post('/api/auth/verify', async c => {
-  const b = await c.req.json<{ email: string; code: string; name?: string; company?: string; phone?: string }>();
+  const b = await c.req.json<{ email: string; code: string; name?: string; company?: string; phone?: string; password?: string }>();
   try { const user = await verifyCode(c, b.email, b.code, b); return c.json({ user }); } catch (e) { return err(c, e); }
 });
+app.post('/api/auth/password', async c => { try { const b = await c.req.json<any>(); return c.json({ user: await passwordSignIn(c, b?.email, b?.password) }); } catch (e) { return err(c, e); } });
+app.get('/api/auth/password', async c => { try { return c.json(await passwordState(c)); } catch (e) { return err(c, e); } });
+app.put('/api/auth/password', async c => { try { const b = await c.req.json<any>(); await changePassword(c, b?.now, b?.password); return c.json({ ok: true }); } catch (e) { return err(c, e); } });
 app.get('/api/health', c => c.json({ ok: true }));
 // A company's own sign-in page (/w/<slug>): only its name, and only for companies that turned the page on.
 app.get('/api/workspace/:slug', async c => {
@@ -298,6 +310,7 @@ setTextApp(app);
 setWizardApp(app);
 // People's own AI: the Allow page's data, then the sign-in and the server their AI talks to.
 app.route('/api/me/ai-request', allowAi);
+registerMcpFileRoutes(app);
 useOwnAi(app);
 
 app.all('/api/*', c => c.json({ error: 'Not found' }, 404));
@@ -327,6 +340,7 @@ async function purgePositions(env: Env) {
   for (const b of new Set(cos.map(c => c.db_binding))) { const db = companyDb(env, b); if (db) await purgeRenewalPhotos(env, db, today).then(n => n && console.log('purged renewal photos', b, n)).catch(e => console.error('purge renewals', b, String(e))); }
   // Own-category records past their category's keep period (resumes and other personal details), versions included.
   for (const b of new Set(cos.map(c => c.db_binding))) { const db = companyDb(env, b); if (db) await purgeCustomRetention(db, env).then(n => n && console.log('purged own-category records', b, n)).catch(e => console.error('purge custom', b, String(e))); }
+  for (const b of new Set(cos.map(c => c.db_binding))) { const db = companyDb(env, b); if (db) await purgePasswords(db).then(n => n && console.log('purged removed sign-ins', b, n)).catch(e => console.error('purge sign-ins', b, String(e))); }
 }
 
 export default {
@@ -341,6 +355,9 @@ export default {
     if (event.cron === '*/15 * * * *') later(() => tidyLives(env).catch(e => console.error('live browsers', (e as Error).message)));
     if (event.cron === '*/15 * * * *') later(() => tidyComputers(env).then(n => n && console.log(`computer requests past 30 days deleted: ${n}`)));
     if (event.cron === '*/15 * * * *') later(() => freshenAll(env).then(n => n && console.log(`linked numbers refreshed for built tools: ${n}`)));
+    if (event.cron === '*/15 * * * *') later(() => followAll(env).then(n => n && console.log(`websites brought up to date: ${n}`)));
+    if (event.cron === '*/15 * * * *') later(() => oldYouTube(env).then(n => n && console.log(`Google answers near 30 days cleared: ${n}`)));
+    if (event.cron === '*/15 * * * *') later(() => googleStops(env).then(r => (r.warned || r.ended) && console.log('google sign-ins', JSON.stringify(r))));
     if (event.cron === '*/5 * * * *') later(() => journeyWatch(env)); // missed trip check-ins
     if (event.cron === '*/5 * * * *') later(() => runAlerts(env).then(n => n && console.log(`alerts: told ${n}`))); // alerts and timed messages people set up
     if (event.cron === '*/5 * * * *') later(() => syncMailboxes(env).then(r => r.added && console.log('mail sync', JSON.stringify(r)))); // connected Microsoft and Google mailboxes
@@ -354,5 +371,6 @@ export default {
     if (event.cron === '0 8 * * *') later(() => tidyLimits(env)); // counts behind the limits that nobody needs any more
     if (event.cron === '0 8 * * *') later(() => purgePositions(env)); // field signals: drop exact positions past the retention period
     if (event.cron === '0 8 * * *') later(() => rollDemo(env).then(r => r.length && console.log('demo rolled', JSON.stringify(r)))); // demo companies move to today
+    if (event.cron === '0 8 * * *') later(() => watchBuilding(env));
   },
 } satisfies ExportedHandler<Env>;

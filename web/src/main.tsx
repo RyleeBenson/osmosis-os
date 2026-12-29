@@ -12,11 +12,18 @@ import '@fontsource-variable/jetbrains-mono';
 import './styles.css';
 import './calm.css';
 import './glass.css';
+import './hub.css';
+import './access.css';
+import './link.css';
+import './make.css';
+import './motion.css';
+import './rooms.css';
+import './trail.css';
 import { startGlass } from './glass';
 import { api, getViewAs, setViewAs, pinCompany, rememberCompany, type User } from './api';
 import LostCompany from './pages/LostCompany';
 import { Router, SessionCtx, useRoute, useSession, Link, Icon, Toaster } from './ui';
-import { AllowAi, ConfirmAi } from './pages/OwnAi';
+import { AllowAi, ConfirmAi, ConfirmBatchAi, UploadAi } from './pages/OwnAi';
 import { MetaCtx, type Meta, isCrew, setKind, setTax, setMoney, setPlace, say, roleOne } from './ops';
 import SignIn from './pages/SignIn';
 import TryDemo from './pages/TryDemo';
@@ -60,6 +67,9 @@ import { ViewAsPicker } from './pages/OpsSettings';
 import Capture from './pages/Capture';
 import Records from './pages/Records';
 import Files from './pages/Files';
+import Passwords from './pages/Passwords';
+import Prompts from './pages/Prompts';
+import Hub from './pages/Hub';
 import SiteMap from './pages/SiteMap';
 import Calendar from './pages/Calendar';
 import Team from './pages/Team';
@@ -215,6 +225,9 @@ function Shell() {
   else if (p === '/capture') page = <Capture />;
   else if (p === '/records') page = <Records />;
   else if (p === '/files') page = <Files />;
+  else if (p === '/passwords') page = <Passwords />;
+  else if (p === '/prompts') page = <Prompts />;
+  else if (p === '/hub') page = <Hub />;
   else if (p === '/sitemap') page = <SiteMap />;
   else if (p === '/costs') page = <Redirect to="/spend?tab=costs" />;
   else if (p === '/calendar') page = <Calendar />;
@@ -439,11 +452,12 @@ function Root() {
   if (location.pathname.startsWith('/q/')) return <Router><QuoteAccept token={decodeURIComponent(location.pathname.slice(3))} /><Toaster /></Router>;
   if (location.pathname.startsWith('/approve/')) return <Router><ApprovePage token={decodeURIComponent(location.pathname.slice(9))} /><Toaster /></Router>;
   if (location.pathname.startsWith('/pay/')) return <Router><PayPage token={decodeURIComponent(location.pathname.slice(5))} /><Toaster /></Router>;
+  if (location.pathname.startsWith('/upload/')) return <Router><UploadAi /></Router>;
   if (location.pathname === '/try') return <Router><TryDemo /></Router>;
   if (!state.ready) return null;
   return (
     <SessionCtx.Provider value={{ user: state.user, vapid: state.vapid, setUser }}>
-      <Router>{location.pathname.startsWith('/w/') ? <WorkspaceSignIn slug={decodeURIComponent(location.pathname.slice(3).split('/')[0])} /> : !state.user ? <SignIn /> : location.pathname === '/allow-ai' ? <AllowAi /> : location.pathname.startsWith('/confirm/') ? <ConfirmAi /> : <Shell />}</Router>
+      <Router>{location.pathname.startsWith('/w/') ? <WorkspaceSignIn slug={decodeURIComponent(location.pathname.slice(3).split('/')[0])} /> : !state.user ? <SignIn /> : location.pathname === '/allow-ai' ? <AllowAi /> : location.pathname.startsWith('/confirm-batch/') ? <ConfirmBatchAi /> : location.pathname.startsWith('/confirm/') ? <ConfirmAi /> : <Shell />}</Router>
     </SessionCtx.Provider>
   );
 }

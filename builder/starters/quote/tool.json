@@ -1,0 +1,20 @@
+{
+  "name": "Quote maker",
+  "about": "Your whole price list, big enough to show a customer. Tap what they want and it becomes a quote.",
+  "reads": [
+    "core:price_book",
+    "core:customers"
+  ],
+  "drawers": [],
+  "proposes": [
+    "add_quote"
+  ],
+  "uses": [],
+  "full": true,
+  "group": "money",
+  "roles": [
+    "manager",
+    "office",
+    "sales"
+  ]
+}

@@ -57,7 +57,7 @@ export async function priceList(db: D1Database, customerId: string, day?: string
 }
 /** Put each item's rate for the day on it: rate becomes the dated rate in force (if any), base_rate keeps the item's
  *  own, rate_from says since when. */
-async function applyDated(db: D1Database, items: any[], day: string) {
+export async function applyDated(db: D1Database, items: any[], day: string) {
   if (!items.length) return;
   const ids = items.map(i => i.id);
   const dated = (await db.prepare(`SELECT price_item_id, rate, effective_from FROM price_rates WHERE effective_from<=? AND price_item_id IN (${ids.map(() => '?').join(',')}) ORDER BY effective_from`).bind(day, ...ids).all<any>()).results;

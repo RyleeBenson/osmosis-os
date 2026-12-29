@@ -209,6 +209,11 @@ custom.get('/', async c => {
     canBuild: can('custom.build', t), isOwner: t.role === 'owner' && !t.viewing, fieldTypes: FIELD_TYPES, shareable: shareable() });
 });
 
+export async function seeViews(c: any): Promise<any[]> {
+  const a = await access(c), out: any[] = []; if (!settingsOf(a.t)?.on) return out;
+  for (const r of (await a.t.db.prepare("SELECT * FROM custom_views WHERE status='on' ORDER BY created_at").all<any>()).results) if (await a.sees(r)) out.push(r);
+  return out;
+}
 /** The menu's list: the categories this person can open. */
 custom.get('/nav', async c => {
   need(c, 'custom');

@@ -23,6 +23,9 @@ export const pickOf = (m: AiModel): Pick => SIZE[m];
  * switches it without a release.
  */
 export const buildTop = (env: { BUILD_TOP?: string }): 'best' | 'plan' => env.BUILD_TOP === 'plan' ? 'plan' : 'best';
+/** The best model plans a tool and checks it, the middle one builds it, on every plan (builder/crew.ts). BUILD_CREW=off, or a
+ *  BUILDER_MODEL of our own choosing, puts one model back on the whole job without a release. Films keep the best one throughout. */
+export const crewOn = (env: { BUILD_TOP?: string; BUILD_CREW?: string; BUILDER_MODEL?: string }) => env.BUILD_CREW !== 'off' && !env.BUILDER_MODEL && buildTop(env) === 'best';
 /** The biggest model this plan covers for this kind of work. */
 export const topFor = (env: { BUILD_TOP?: string }, work: Work, seat: Seat): Pick => work !== 'ask' && buildTop(env) === 'best' ? 'astra' : TOP[seat];
 export const covers = (top: Pick, p: Pick) => PICKS.indexOf(p) <= PICKS.indexOf(top);
@@ -32,4 +35,4 @@ export const isWork = (v: unknown): v is Work => WORKS.includes(v as Work);
 /** What a person's picker shows for one kind of work: every model up to top, and the one it starts on. */
 export interface Choice { top: Pick; usual: Pick; start: Pick }
 /** own: the company's own AI key answers (company-ai.ts), so these are its maker's names, and no plan holds anything back. */
-export type Choices = Partial<Record<Work, Choice>> & { own?: Record<Pick, string> };
+export type Choices = Partial<Record<Work, Choice>> & { own?: Record<Pick, string>; /** Calculators, views, pages and lists: building too, made whole by one model (seats.ts modelFor). */ small?: Choice };

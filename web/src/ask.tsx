@@ -29,6 +29,8 @@ const plain = (t: string) => String(t ?? '').replace(/\s*\(worked out\)/gi, '');
 let opener: (q?: string, team?: string) => void = () => {};
 /** Open Ask, with a question to send, or with a team's agent picked. */
 export const openAsk = (q?: string, team?: string) => opener(q, team);
+/** Put a saved prompt in the Ask box (never sent automatically). */
+export const useSaved = (p: { template: string }) => opener(p.template);
 
 /** A question for Ask to send once the next page has loaded: setup is its own screen, so Ask isn't on it. Kept in this tab
  *  only, never in the address, so a link can't make someone's Ask say anything. */

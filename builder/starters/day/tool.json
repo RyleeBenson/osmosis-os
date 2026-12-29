@@ -1,0 +1,23 @@
+{
+  "name": "Today",
+  "about": "The whole day under one sky: who is where, what is on now and what comes next.",
+  "reads": [
+    "core:people",
+    "core:jobs"
+  ],
+  "drawers": [
+    "plans"
+  ],
+  "proposes": [],
+  "uses": [],
+  "full": true,
+  "group": "work",
+  "roles": [
+    "manager",
+    "dispatcher",
+    "office",
+    "sales",
+    "supervisor",
+    "field"
+  ]
+}

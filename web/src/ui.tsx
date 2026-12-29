@@ -10,12 +10,12 @@ export function Router({ children }: { children: ReactNode }) {
   return <RouteCtx.Provider value={{ path, go }}>{children}</RouteCtx.Provider>;
 }
 export const useRoute = () => useContext(RouteCtx);
-export function Link({ to, className, children, onClick, 'aria-label': label }: { to: string; className?: string; children: ReactNode; onClick?: () => void; 'aria-label'?: string }) {
+export function Link({ to, className, children, onClick, card, 'aria-label': label }: { to: string; className?: string; children: ReactNode; onClick?: (e?: any) => void; card?: string; 'aria-label'?: string }) {
   const { go } = useRoute();
   // Links to a person, vehicle, job or customer get a peek card on hover (desktop) or first tap (phone).
   const m = to.match(/^\/(people|fleet|jobs|customers)\/([^/?#]+)/);
   const peek = m ? `${({ people: 'person', fleet: 'unit', jobs: 'job', customers: 'customer' } as Record<string, string>)[m[1]]}:${m[2]}` : undefined;
-  return <a href={to} className={className} aria-label={label} data-peek={peek} onClick={e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); if (peek && (window as any).__peekTap?.(e, peek, to)) return; onClick?.(); go(to); }}>{children}</a>;
+  return <a href={to} className={className} aria-label={label} data-peek={peek} data-card={card} onClick={e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); if (peek && (window as any).__peekTap?.(e, peek, to)) return; onClick?.(e); go(to); }}>{children}</a>;
 }
 
 /** A name inside a clickable row or card: opens its own page (and peek card), not the row's. */
@@ -28,18 +28,21 @@ export const SessionCtx = createContext<{ user: User | null; vapid: string; setU
 export const useSession = () => useContext(SessionCtx);
 
 // ---- toast ----
-let pushToast: (s: string, stay?: boolean) => void = () => {};
+type Act = { label: string; run: () => void };
+let pushToast: (s: string, stay?: boolean, act?: Act) => void = () => {};
 export const toast = (s: string) => pushToast(s);
 /** A reason something was refused or failed. It stays 12 seconds, or until closed, so it is not missed. */
 export const toastErr = (s: string) => pushToast(s, true);
+/** Something done that can be taken back from right here, for the same 12 seconds. */
+export const toastUndo = (s: string, run: () => void) => pushToast(s, true, { label: 'Undo', run });
 export function Toaster() {
-  const [t, setT] = useState<{ msg: string; n: number; out: boolean; stay: boolean } | null>(null);
+  const [t, setT] = useState<{ msg: string; n: number; out: boolean; stay: boolean; act?: Act } | null>(null);
   useEffect(() => {
     let a = 0, b = 0, n = 0;
-    pushToast = (s, stay = false) => { clearTimeout(a); clearTimeout(b); n++; const ms = stay ? 12000 : 3200; setT({ msg: s, n, out: false, stay }); a = window.setTimeout(() => setT(x => x && { ...x, out: true }), ms); b = window.setTimeout(() => setT(null), ms + 200); };
+    pushToast = (s, stay = false, act) => { clearTimeout(a); clearTimeout(b); n++; const ms = stay ? 12000 : 3200; setT({ msg: s, n, out: false, stay, act }); a = window.setTimeout(() => setT(x => x && { ...x, out: true }), ms); b = window.setTimeout(() => setT(null), ms + 200); };
   }, []);
   if (!t) return null;
-  return <div key={t.n} className={`toast ${t.stay ? 'stay' : ''} ${t.out ? 'out' : ''}`} role={t.stay ? 'alert' : 'status'}><span>{t.msg}</span>{t.stay && <button className="toast-x" onClick={() => setT(null)}>Close</button>}</div>;
+  return <div key={t.n} className={`toast ${t.stay ? 'stay' : ''} ${t.out ? 'out' : ''}`} role={t.stay ? 'alert' : 'status'}><span>{t.msg}</span>{t.act && <button className="toast-x" onClick={() => { const run = t.act!.run; setT(null); run(); }}>{t.act.label}</button>}{t.stay && <button className="toast-x" onClick={() => setT(null)}>Close</button>}</div>;
 }
 
 // ---- icons (stroke, 24px) ----

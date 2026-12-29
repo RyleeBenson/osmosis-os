@@ -58,21 +58,27 @@ export function cardToText(d: any) {
   return out ? `${out}\n${MORE}` : '';
 }
 
-/** Run the question through /api/ask as that person, with a login that lasts for this one request. */
-export async function askAs(env: Env, s: Sender, companyId: string, question: string, history: { q: string; a: string }[], via: 'text' | 'alert' = 'text') {
-  if (!app || !s.userId) return '';
+/** One request to our own app as that person, with a login that lasts for this one request. Their role and every rule apply as usual. */
+export async function requestAs(env: Env, userId: string, companyId: string, path: string, body: unknown, headers: Record<string, string> = {}): Promise<Response | null> {
+  if (!app || !userId) return null;
   const token = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
   const hash = await sha256(token);
-  await env.DB.prepare('INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,?)').bind(hash, s.userId, Date.now() + 3 * 60_000).run();
+  await env.DB.prepare('INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,?)').bind(hash, userId, Date.now() + 3 * 60_000).run();
   try {
-    const r = await app.request('/api/ask', {
-      method: 'POST', body: JSON.stringify({ question: question.slice(0, 800), history }),
-      headers: { 'content-type': 'application/json', cookie: `sh_session=${token}`, 'x-company': companyId, 'x-ask-via': via },
+    return await app.request(path, {
+      method: 'POST', body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json', cookie: `sh_session=${token}`, 'x-company': companyId, ...headers },
     }, env, { waitUntil: (p: Promise<unknown>) => { p.catch(() => 0); }, passThroughOnException() {}, props: {} } as any);
-    const d = await r.json().catch(() => ({})) as any;
-    if (!r.ok) { console.error(JSON.stringify({ level: 'WARN', message: 'text ask refused', status: r.status, err: String(d.error ?? '').slice(0, 160) })); return ''; }
-    return cardToText(d);
   } finally {
     await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(hash).run();
   }
+}
+
+/** Run the question through /api/ask as that person, with a login that lasts for this one request. */
+export async function askAs(env: Env, s: Sender, companyId: string, question: string, history: { q: string; a: string }[], via: 'text' | 'alert' = 'text') {
+  if (!app || !s.userId) return '';
+  const r = await requestAs(env, s.userId, companyId, '/api/ask', { question: question.slice(0, 800), history }, { 'x-ask-via': via }); if (!r) return '';
+  const d = await r.json().catch(() => ({})) as any;
+  if (!r.ok) { console.error(JSON.stringify({ level: 'WARN', message: 'text ask refused', status: r.status, err: String(d.error ?? '').slice(0, 160) })); return ''; }
+  return cardToText(d);
 }

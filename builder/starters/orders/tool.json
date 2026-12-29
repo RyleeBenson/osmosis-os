@@ -1,0 +1,22 @@
+{
+  "name": "Order wall",
+  "about": "Every order on one wall, due first. Move each one from new to made to ready to gone.",
+  "reads": [
+    "core:customers"
+  ],
+  "drawers": [
+    "orders"
+  ],
+  "proposes": [],
+  "uses": [],
+  "full": true,
+  "group": "work",
+  "roles": [
+    "manager",
+    "dispatcher",
+    "office",
+    "sales",
+    "supervisor",
+    "field"
+  ]
+}

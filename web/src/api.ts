@@ -6,7 +6,7 @@ if (typeof crypto !== 'undefined' && !crypto.randomUUID) crypto.randomUUID = () 
 export interface User { id: string; email: string; name: string; company: string; phone: string; role: string; is_test?: number; kind?: string; username?: string | null }
 
 // "View as": an owner previews the app as another role. The server only honours this for real owners.
-export interface ViewAs { role: string; person?: string; customer?: string; label?: string }
+export interface ViewAs { role: string; person?: string; customer?: string; member?: string; label?: string }
 export const getViewAs = (): ViewAs | null => { try { return JSON.parse(localStorage.getItem('viewAs') || 'null'); } catch { return null; } };
 export const setViewAs = (v: ViewAs | null) => { if (v) localStorage.setItem('viewAs', JSON.stringify(v)); else localStorage.removeItem('viewAs'); location.href = '/'; };
 // The Market/Team switch is gone (2026-12-05); clear any choice an older build left in this browser.

@@ -23,6 +23,8 @@ export const licenceCovers = (held: number | null, needed: number) => !needed ||
 
 export const dateOf = (iso: string) => iso.slice(0, 10);
 export const hoursBetween = (a: string, b: string) => (Date.parse(b + ':00Z') - Date.parse(a + ':00Z')) / 3600_000;
+/** YYYY-MM-DD, and a day that is on the calendar: 2026-02-31 is not. */
+export const realDay = (v: unknown) => { const d = String(v ?? ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false; const x = new Date(d + 'T12:00:00Z'); return !isNaN(+x) && x.toISOString().slice(0, 10) === d; };
 export const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400_000).toISOString().slice(0, 10);
 const hm = (iso: string) => iso.slice(11, 16);
 const daysUntil = (from: string, to: string) => Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86400_000);

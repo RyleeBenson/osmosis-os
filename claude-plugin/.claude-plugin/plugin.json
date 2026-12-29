@@ -1,0 +1,14 @@
+{
+  "name": "osmosis",
+  "displayName": "OSMOSIS",
+  "version": "2.0.0",
+  "description": "The only custom self-building workspace. Connect Claude to your company's records, files, connected tools, live dashboards, and custom apps with inline Approve cards and opt-in auto-approve for low-risk edits.",
+  "author": {
+    "name": "Service Road",
+    "email": "rylee@serviceroad.ca",
+    "url": "https://serviceroad.ca"
+  },
+  "homepage": "https://serviceroad.ca/claude-connector/",
+  "license": "AGPL-3.0-or-later",
+  "mcpServers": "./.mcp.json"
+}

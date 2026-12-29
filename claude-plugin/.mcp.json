@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "osmosis": {
+      "type": "http",
+      "url": "https://app.serviceroad.ca/mcp"
+    }
+  }
+}

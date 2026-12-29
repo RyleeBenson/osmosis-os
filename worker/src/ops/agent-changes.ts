@@ -305,9 +305,10 @@ export const levelOf = (key: string, body?: V): 'change' | 'full' => !MONEY.has(
  *  Left out for OSMO and team agents, which have no levels. */
 export const kindsFor = (t: Tenant, team: string, level?: 'change' | 'full') => { const p = permissions(t.role, t.settings); return Object.entries(KINDS).filter(([key, k]) => (team === 'ask' || k.teams.includes(team)) && p.includes(k.perm) && (level !== 'change' || levelOf(key) === 'change') && !(level && key === 'add_ad')); };
 
+const kindLine = ([key, k]: [string, Kind]) => `- ${key}${k.by ? `: record = ${k.by}` : ''}${k.fields ? `${k.by ? ';' : ':'} ${Object.entries(k.fields).map(([n, f]) => `${n}${f.req ? ' (needed)' : ''} = ${f.d}`).join('; ')}` : ''}${k.says ? `. Note: ${k.says}` : ''}`;
 export function changeTool(t: Tenant, team: string, level?: 'change' | 'full') {
   const ks = kindsFor(t, team, level); if (!ks.length) return null;
-  const lines = ks.map(([key, k]) => `- ${key}${k.by ? `: record = ${k.by}` : ''}${k.fields ? `${k.by ? ';' : ':'} ${Object.entries(k.fields).map(([n, f]) => `${n}${f.req ? ' (needed)' : ''} = ${f.d}`).join('; ')}` : ''}${k.says ? `. Note: ${k.says}` : ''}`).join('\n');
+  const lines = ks.map(kindLine).join('\n');
   return { name: 'propose_change', description: `Prepare one change for the person asking. It changes nothing: ${level ? `you get a link to give the person, who reads the change in ${PRODUCT} and presses Confirm there. You can not confirm it, and it is not saved until they do` : 'the answer gets a Confirm button, and the server checks it again when the lead presses it'}. Call it once for each change, up to 20. Look the record up first so the name or number is exact. Use only these:\n${lines}`,
     input_schema: { type: 'object', properties: { change: { type: 'string', enum: ks.map(x => x[0]) }, record: { type: 'string', description: 'For a change or removal: the record, as people call it.' }, fields: { type: 'object', description: 'The values, using only the names listed for that change. Leave out what the person did not say.' } }, required: ['change'] } };
 }
@@ -365,3 +366,27 @@ export async function stillAsBefore(t: Tenant, ch: { kind: string; tbl: string; 
 }
 /** Where something new opens once it is saved. */
 export const opensAt = (kind: string, d: V) => { const k = KINDS[kind], id = d?.id ?? d?.invoices?.[0]?.id; return k?.opens && id ? `${k.opens}${encodeURIComponent(id)}` : (kind === 'add_list' || kind === 'add_records') && d?.slug ? `/custom/${encodeURIComponent(d.slug)}` : kind === 'add_list_button' && d?.slug ? `/custom/${d.slug}` : kind === 'add_job' && d?.number ? `/jobs/${d.number}` : ''; };
+
+// Someone's own AI gets three tools instead of one, so clients can treat taking something away differently from adding it.
+export type Way = 'addition' | 'change' | 'removal';
+const REPLACES = new Set(['set_usual_part', 'add_list_button']);
+const wayOf = (key: string): Way => REPLACES.has(key) || KINDS[key].verb === 'Change' ? 'change' : KINDS[key].verb === 'Add' ? 'addition' : 'removal';
+const WAYS: Record<Way, { name: string; title: string; does: string; destructive: boolean }> = {
+  addition: { name: 'prepare_addition', title: 'Prepare something new', does: 'Prepare one new thing for the person asking, like a job, a customer, a quote or a record in one of their lists', destructive: false },
+  change: { name: 'prepare_change', title: 'Prepare a change', does: 'Prepare one change to something already on file', destructive: true },
+  removal: { name: 'prepare_removal', title: 'Prepare a removal', does: 'Prepare taking one thing away: removing, cancelling or retiring it', destructive: true },
+};
+export interface ChangeTool { way: Way; name: string; title: string; destructive: boolean; description: string; input_schema: { type: 'object'; properties: Record<string, any>; required: string[] } }
+export function changeTools(t: Tenant, level: 'change' | 'full'): ChangeTool[] {
+  return (Object.keys(WAYS) as Way[]).flatMap(way => {
+    const ks = kindsFor(t, 'ask', level).filter(([key]) => wayOf(key) === way), w = WAYS[way]; if (!ks.length) return [];
+    const record = way !== 'addition' || ks.some(([, k]) => k.by);
+    return [{ way, name: w.name, title: w.title, destructive: w.destructive,
+      description: `${w.does}. Nothing is saved by this: it returns a link where the person reads it in ${PRODUCT} and presses Confirm. One call for each thing. Names and numbers have to match what is on file. The values for change, and what each takes:\n${ks.map(kindLine).join('\n')}`,
+      input_schema: { type: 'object' as const, properties: { change: { type: 'string', enum: ks.map(x => x[0]), description: 'Which one, from the list above.' }, ...(record ? { record: { type: 'string', description: way === 'addition' ? 'Only where the list above says record.' : 'The record, by the name or number the list above says.' } } : {}), fields: { type: 'object', description: 'The values, using only the names listed for that one.' } }, required: ks.every(([, k]) => k.by) ? ['change', 'record'] : ['change'] } }];
+  });
+}
+export const otherTool = (t: Tenant, way: Way, change: string, level: 'change' | 'full') => {
+  if (!kindsFor(t, 'ask', level).some(([key]) => key === change) || wayOf(change) === way) return '';
+  return `Nothing was prepared yet: ${change} goes through ${WAYS[wayOf(change)].name} now. Call ${WAYS[wayOf(change)].name} with the same change, record and fields.`;
+};

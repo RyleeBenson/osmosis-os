@@ -95,12 +95,26 @@ export interface Env {
   SIGNUP_DAILY?: string;          // set only to hold sign-ups back: past this many in a day (0: all of them) they wait for a person
   STRIPE_LIVE?: string;           // '1' allows a live key
   STRIPE_API_BASE?: string;       // only for tests: a local stand-in for https://api.stripe.com // company id that gets calls from numbers we have never texted or spoken to
-  // The builder agent (ops/builder): its sealed computers in Azure, and the companies it is on for, by id, or 'all'.
+  // The builder agent (ops/builder): sealed computers in Azure OR a local Docker image for self-hosted / BYOK runners.
   BUILDER_GROUP?: string; BUILDER_IMAGE?: string; BUILDER_REGION?: string; BUILDER_CLIENT_ID?: string; BUILDER_COMPANIES?: string;
+  BUILDER_RUNNER?: string;        // 'docker' | 'azure' (auto-detects Azure when configured, else Docker when BUILDER_DOCKER_IMAGE is set)
+  BUILDER_DOCKER_IMAGE?: string;  // local Docker image built from builder/Dockerfile (runs with --network=none, --cap-drop=ALL, non-root user)
+  BUILDER_DOCKER_BIN?: string;    // optional path to docker binary (default 'docker')
+  BUILD_CREW?: string; BUILDER_LEAD?: string; AI_DRAW?: string;
   AI_KEY_COMPANIES?: string;      // a company's own OpenAI or Anthropic key (ops/ai-key): who may add one, by id, or 'all'; left out, only free accounts
   FREE_ACCOUNTS?: string;         // 'on': the sign-up page offers a free account with no card (signup.ts, ops/free.ts); left out, it doesn't
+  SIGNUP_COUNTS?: string;         // 'on': daily totals of how many sign-ups reach each step, no names (signup-counts.ts)
+  WEBSITE_COMPANIES?: string;     // building websites (ops/builder/siteson): 'all' or comma-separated company IDs
+  SITE_DOMAINS?: string;          // custom domains for websites (ops/builder/domain)
+  SHARED_CLOUDFLARE_ID?: string; SHARED_CLOUDFLARE_SECRET?: string;
+  GMAIL_AGENT?: string; GMAIL_SIGNIN?: string;
+  PASSWORDS_COMPANIES?: string;   // shared team passwords (ops/passwords): 'all' or company IDs
+  PASSWORDS_FILL_COMPANIES?: string;
   LIVE_BROWSER_COMPANIES?: string; // the live browser (ops/livebrowser): the companies it is on for, by id, or 'all'; left out, nobody
+  GOOGLE_AI_ID?: string; GOOGLE_AI_SECRET_HASH?: string; GOOGLE_AI_REDIRECTS?: string;
+  OPENAI_APPS_WORD?: string; GOOGLE_APPS_WORDS?: string;
   OWN_AI_COMPANIES?: string;      // people's own AI (ops/own-ai): the companies it is open to, by id, or 'all'; left out, nobody
+  OWN_AI_GOOGLE_TOOLS?: string;   // 'on' to allow proxying Google Drive/Sheets/Calendar & YouTube via /mcp
   BUILDER_TOKEN?: string;         // only for running it from a Mac
   IDENTITY_ENDPOINT?: string; IDENTITY_HEADER?: string; // given by Azure to the app's own identity
   // Companies created by sign-up approval live in their own Postgres schema (Node/Azure only; see server/env.ts).

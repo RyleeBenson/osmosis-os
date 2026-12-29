@@ -8,7 +8,7 @@ import { isInternal, INTERNAL_HEADER } from '../internal';
 import type { Tenant } from './tenant';
 import { logEvent } from './timeline';
 import { keepVersion, versionsOf } from './versions';
-import { changeTool, levelOf, prepare, stillAsBefore, opensAt } from './agent-changes';
+import { changeTool, changeTools, otherTool, levelOf, prepare, stillAsBefore, opensAt, type Way } from './agent-changes';
 import { mayStillConfirm } from './own-ai';
 import { listsOf } from './listbuttons';
 import { seatOf, teamLabel, TEAMS, resetsOn, type SeatInfo } from './seats';
@@ -113,19 +113,20 @@ const inside = (c: any) => isInternal(c.req.header(INTERNAL_HEADER));
 // Team 'ask' is plain Ask: anyone, for what their own role may do on its screens, whatever their AI tier.
 const asker = (c: any) => { const t = c.get('tenant') as Tenant; if (t.viewing) throw fail('You are looking at this as someone else, so nothing can be changed.', 403); return { t, user: c.get('user') as User, i: { leads: ['ask'] } }; };
 /** Prepare a change and keep it waiting for the person it was prepared for. Nothing is saved to the record yet. */
-export async function keepChange(c: any, t: Tenant, user: User, team: string, input: any, level?: 'change' | 'full') {
+export async function keepChange(c: any, t: Tenant, user: User, team: string, input: any, level?: 'change' | 'full', batchId = '') {
   const p = await prepare(t, team, user.id, input, listsOf(c), level), id = `ch-${crypto.randomUUID()}`;
-  await t.db.prepare(`INSERT INTO agent_changes (id,team,user_id,actor,kind,title,lines,method,path,body,tbl,row_id,before,status,result,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'waiting','',?)`)
-    .bind(id, team, user.id, t.actor, p.kind, p.title, JSON.stringify(p.lines), p.method, p.path, JSON.stringify(p.body), p.tbl, p.row_id, JSON.stringify(p.before), nowIso()).run();
-  return { id, team, title: p.title, lines: p.lines, ...(level ? { needs: levelOf(p.kind, p.body) } : {}) };
+  await t.db.prepare(`INSERT INTO agent_changes (id,team,user_id,actor,kind,title,lines,method,path,body,tbl,row_id,before,status,result,created_at,batch_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'waiting','',?,?)`)
+    .bind(id, team, user.id, t.actor, p.kind, p.title, JSON.stringify(p.lines), p.method, p.path, JSON.stringify(p.body), p.tbl, p.row_id, JSON.stringify(p.before), nowIso(), batchId).run();
+  return { id, team, title: p.title, lines: p.lines, kind: p.kind, method: p.method, path: p.path, body: p.body, ...(batchId ? { batch_id: batchId } : {}), ...(level ? { needs: levelOf(p.kind, p.body) } : {}) };
 }
 const levelIn = (x: unknown) => x === undefined ? undefined : x === 'full' ? 'full' as const : 'change' as const;   // sent only for someone's own AI (mcp.ts)
-agents.post('/changes/tool', async c => { if (!inside(c)) return c.json({ error: 'Not found' }, 404); const { level } = await c.req.json<{ level?: string }>().catch(() => ({} as { level?: string })); return c.json({ tool: changeTool(asker(c).t, 'ask', levelIn(level)) }); });
+agents.post('/changes/tool', async c => { if (!inside(c)) return c.json({ error: 'Not found' }, 404); const { level } = await c.req.json<{ level?: string }>().catch(() => ({} as { level?: string })); const t = asker(c).t, l = levelIn(level); return c.json(l ? { tools: changeTools(t, l) } : { tool: changeTool(t, 'ask') }); });
 agents.post('/changes', async c => {
   if (!inside(c)) return c.json({ error: 'Not found' }, 404);
-  const b = await c.req.json<{ team: string; input: any; level?: string }>(), { t, user, i } = b.team === 'ask' ? asker(c) : await mine(c);
+  const b = await c.req.json<{ team: string; input: any; level?: string; way?: Way; batch_id?: string }>(), { t, user, i } = b.team === 'ask' ? asker(c) : await mine(c);
   if (!i.leads.includes(b.team)) throw fail(`Only the ${teamLabel(b.team)} lead can have the agent prepare changes.`, 403);
-  return c.json(await keepChange(c, t, user, b.team, b.input, levelIn(b.level)));
+  const level = levelIn(b.level), other = level && b.way ? otherTool(t, b.way, String(b.input?.change ?? ''), level) : ''; if (other) return c.json({ other });
+  return c.json(await keepChange(c, t, user, b.team, b.input, level, typeof b.batch_id === 'string' ? b.batch_id.slice(0, 80) : ''));
 });
 /** The lead pressed Confirm or Not now. Taken once, by the person it was prepared for, while they still lead the team. */
 agents.post('/changes/:id/claim', async c => {

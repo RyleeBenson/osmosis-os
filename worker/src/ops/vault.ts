@@ -433,7 +433,7 @@ vault.post('/folders/:id/files', async c => {
   for (const a of list) {
     const now = nowIso(); let fileId: string, name: string;
     if (a.upload) { const f = await takeUpload(t.db, u.id, a.upload); fileId = f.id; name = a.name || f.name; }
-    else { try { fileId = await putFile(c.env, t.db, a.data!, false, t.company.id, { docs: true }); } catch (e) { throw fail((e as Error).message); } name = a.name || 'File'; }
+    else { try { fileId = await putFile(c.env, t.db, a.data!, false, t.company.id, { anyFile: true }); } catch (e) { throw fail((e as Error).message); } name = a.name || 'File'; }
     const vid = nid('vfi');
     await t.db.prepare('INSERT INTO vault_files (id,folder_id,file_id,name,source,created_by,created_by_user,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)').bind(vid, id, fileId, typed(name, 200) || 'File', 'upload', t.actor, u.id, now, now).run();
     made.push(vid);

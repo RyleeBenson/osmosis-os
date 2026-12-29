@@ -1,0 +1,26 @@
+/* The small movements, in one style (Rylee, 2026-12-24): things ease in from close by and leave the way they came, a little
+   quicker. Nothing bounces. Loads last. */
+:root { --in: cubic-bezier(.22,1,.36,1); --out: cubic-bezier(.4,0,1,1); }
+/* A card opening into its screen (grow.ts): the browser's own fade is off, the page is uncovered from where the card stands. */
+html[data-turn]::view-transition-group(root), html[data-turn]::view-transition-old(root), html[data-turn]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html[data-turn=shut]::view-transition-old(root) { z-index: 1; }
+html[data-opened] .main > * { animation: none; }   /* it has already come in */
+/* Menus open from the button they belong to. */
+:is(.hb-menu, .tw-menu, .at-menu, .menu[role=menu]) { animation: mo-menu .2s var(--in); transform-origin: var(--mo, 50% 0); } .hb-menu { --mo: 100% 0; } .tw-menu { --mo: 0 100%; } .at-menu { --mo: 0 100%; }
+@keyframes mo-menu { from { opacity: 0; transform: scale(.96); } } @keyframes mo-menu-out { to { opacity: 0; transform: scale(.97); } }
+/* On its way out (leaving.ts). */
+.leaving { pointer-events: none; } .leaving, .leaving * { transition: none !important; }
+.leaving:is(.panel) { animation: mo-side .19s var(--out) both !important; } .leaving:is(.panel-back, .modal-back) { animation: mo-gone .19s linear both !important; } .leaving > .modal { animation: mo-menu-out .19s var(--out) both; } .leaving[class*=menu] { animation: mo-menu-out .15s var(--out) both !important; } .leaving.dk { animation: mo-down .19s var(--out) both !important; }
+@keyframes mo-gone { to { opacity: 0; } } @keyframes mo-side { to { opacity: 0; transform: translateX(28px); } } @keyframes mo-down { to { opacity: 0; transform: translateY(28px); } }
+@media (max-width: 860px) { .leaving:is(.panel) { animation-name: mo-down !important; } }
+/* What unfolds comes in under its line. */
+:is(.lk, .st, .bdx, .hub, .cx) details[open] > :not(summary) { animation: tr-row .26s var(--in); }
+@media (prefers-reduced-motion: reduce) { :is(.hb-menu, .tw-menu, .at-menu, .menu[role=menu]), :is(.lk, .st, .bdx, .hub, .cx) details[open] > :not(summary) { animation: none; } }
+/* A thumb needs room: on a phone every small button, box and picker is pressed over at least 44 px, whatever it looks like. */
+@media (max-width: 860px) {
+  :is(.btn, .input, .select, .fu-chip).sm, .fu-chip, .seg button, .ask-box > .btn { min-height: 44px; } .btn.icon.sm, .ask-box > .btn:is(.ask-cam, .ask-send) { min-width: 44px; }
+  .fu-chip { border-radius: 22px; padding: 0 18px; }
+  .mode-b, .linkish, .cx-head a { position: relative; } .mode-b::after, .linkish::after, .cx-head a::after { content: ''; position: absolute; inset: -10px -4px; }
+}
+/* A note that something happened stands out on every colour of page: the page's own ink, with its paper for the words. */
+html .toast { background: var(--ink); color: var(--paper); box-shadow: 0 10px 30px color-mix(in srgb, var(--ink) 24%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none; width: max-content; max-width: min(560px, calc(100vw - 32px)); } html .toast::before { content: none; } html .toast-x { border-color: color-mix(in srgb, var(--paper) 45%, transparent); }

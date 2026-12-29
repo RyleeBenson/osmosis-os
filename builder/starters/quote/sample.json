@@ -1,0 +1,3 @@
+{ "read": { "core:customers": [{ "id": "c1", "name": "Hana Okafor" }], "core:price_book": [
+ { "id": "1", "label": "Bridal bouquet", "rate": 285, "uom": "each", "customer": "Standard" }, { "id": "2", "label": "Bridesmaid bouquet", "rate": 95, "uom": "each", "customer": "Standard" }, { "id": "3", "label": "Table jar", "rate": 42, "uom": "each", "customer": "Standard" },
+ { "id": "4", "label": "Ceremony arch", "rate": 980, "uom": "each", "customer": "Standard" }, { "id": "5", "label": "Setup and pack down", "rate": 65, "uom": "hr", "customer": "Standard" }, { "id": "6", "label": "Delivery in town", "rate": 25, "uom": "each", "customer": "Standard" } ] }, "drawers": {} }

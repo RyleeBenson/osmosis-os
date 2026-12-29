@@ -356,12 +356,16 @@ const note = (o: Open, kind: string, visit: string, detail = '') => o.db.prepare
 const used = (o: Open) => !!o.link && !!Number(o.link.once) && !!o.link.used_at;
 /** Something sent in is counted across every copy of the server; a page that is only opened is counted in this one. */
 export const slow = async (c: any, what: string, max: number) => { const key = `page-${what}:${ipOf(c)}`; if (!(what === 'send' ? await hasRoom(c.env, key, max, 3600_000) : allow(key, max, 3600_000))) throw fail('Too many tries from this network in the last hour. Call the company instead.', 429); };
-/** The body, refused as soon as it is too big, whatever the browser said its size was. */
-export async function readBody(c: any, max: number) {
+/** The body bytes, refused as soon as they are too big, whatever the browser said their size was. */
+export async function readRaw(c: any, max: number): Promise<Buffer> {
   if (Number(c.req.header('content-length') ?? 0) > max) throw fail('Those files are too big. Send fewer, or smaller ones.', 413);
   const rd = c.req.raw.body?.getReader(); if (!rd) throw fail('Nothing came through. Try again.'); const parts: Uint8Array[] = []; let n = 0;
   for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (n > max) { await rd.cancel().catch(() => 0); throw fail('Those files are too big. Send fewer, or smaller ones.', 413); } parts.push(value); }
-  try { const b = JSON.parse(Buffer.concat(parts).toString('utf8')); if (b && typeof b === 'object') return b; } catch { /* below */ } throw fail('That did not come through. Try again.');
+  return Buffer.concat(parts);
+}
+export async function readBody(c: any, max: number) {
+  const got = await readRaw(c, max);
+  try { const b = JSON.parse(got.toString('utf8')); if (b && typeof b === 'object') return b; } catch { /* below */ } throw fail('That did not come through. Try again.');
 }
 /** What the bytes are, not what the sender says they are. */
 export function checkBytes(a: AttachIn) {

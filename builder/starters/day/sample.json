@@ -1,0 +1,8 @@
+{ "read": { "core:people": [{ "id": "p1", "name": "Maya Ellis", "status": "active" }, { "id": "p2", "name": "Jonah Reyes", "status": "active" }, { "id": "p3", "name": "Priya Nair", "status": "active" }], "core:jobs": [] }, "drawers": { "plans": [
+ { "who": "Maya Ellis", "what": "Flower market", "where": "Pier 9", "date": "+0", "from": "06:30", "to": "08:30" },
+ { "who": "Maya Ellis", "what": "Okafor wedding call", "where": "", "date": "+0", "from": "10:00", "to": "11:00" },
+ { "who": "Maya Ellis", "what": "Set up the Linden Room", "where": "14 Quay Street", "date": "+0", "from": "14:00", "to": "17:00" },
+ { "who": "Jonah Reyes", "what": "Deliveries, north run", "where": "", "date": "+0", "from": "09:00", "to": "13:00" },
+ { "who": "Jonah Reyes", "what": "Van to the garage", "where": "Harbour Auto", "date": "+0", "from": "15:30", "to": "16:30" },
+ { "who": "Priya Nair", "what": "Wreath workshop", "where": "Studio", "date": "+0", "from": "11:00", "to": "15:00" },
+ { "who": "Priya Nair", "what": "Close up", "where": "Studio", "date": "+0", "from": "17:00", "to": "18:30" } ] } }

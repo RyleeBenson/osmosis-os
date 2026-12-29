@@ -1,5 +1,6 @@
 // Control plane: which company a request is for, the caller's role there, and that company's database.
 import { currencyOf, currencySays } from './currency';
+import { readGiven, type Given } from './given';
 import { moneyIs } from './currency-scope';
 import { FREE_WORDS, freeOpen } from './free';
 import { isGuest } from '../guest';
@@ -121,10 +122,13 @@ export interface Tenant {
   personId: string | null;
   customerId: string | null;   // set for the customer role: everything is filtered to this customer
   viewing: Role | null;        // an owner previewing another role ("view as"); null when acting as themselves
+  viewingUser?: string;        // whose page an owner is looking at, when it is one real person who has joined
   db: D1Database;
   settings: CompanySettings;
-  actor: string;             // display name for the timeline
-  free?: boolean;            // a free account (company-ai.ts): no AI of ours, and the limits in free.ts. Set for requests only
+  actor: string;               // display name for the timeline
+  userId?: string;             // the account behind it: who made or approved a record (maker.ts)
+  given?: Given;               // what this person was given on top of their role (given.ts)
+  free?: boolean;              // a free account (company-ai.ts): no AI of ours, and the limits in free.ts. Set for requests only
 }
 
 // What each role may do. Owner: everything. Scheduler: operations. Office: customers, jobs, people admin.
@@ -254,7 +258,7 @@ export async function tenantMiddleware(c: Context<{ Bindings: Env; Variables: an
   // A demo guest has one company, and may carry the choice of whoever used this browser before.
   const want = isGuest(user) ? '' : c.req.header('x-company') ?? (c.req.header('cookie') ?? '').match(/(?:^|;\s*)sr_company=([A-Za-z0-9_-]{1,80})/)?.[1] ?? '';
   const rows = (await c.env.DB.prepare(
-    `SELECT m.role, m.person_id, m.customer_id, co.id, co.name, co.timezone, co.db_binding, co.settings, CASE WHEN b.status='free' THEN a.needs_key ELSE 0 END AS free FROM memberships m JOIN companies co ON co.id=m.company_id LEFT JOIN company_ai a ON a.company_id=co.id LEFT JOIN company_billing b ON b.company_id=co.id WHERE m.user_id=? ORDER BY m.created_at`,
+    `SELECT m.role, m.person_id, m.customer_id, m.access, co.id, co.name, co.timezone, co.db_binding, co.settings, CASE WHEN b.status='free' THEN a.needs_key ELSE 0 END AS free FROM memberships m JOIN companies co ON co.id=m.company_id LEFT JOIN company_ai a ON a.company_id=co.id LEFT JOIN company_billing b ON b.company_id=co.id WHERE m.user_id=? ORDER BY m.created_at`,
   ).bind(user.id).all<any>()).results.filter((r: any) => !isClosed(r.settings));
   // No company asked for: pick one that works. A customer sign-in nobody has linked to a customer yet can't open
   // anything, and the public demo is a last resort, so neither may hide a company where this person can work.
@@ -293,7 +297,8 @@ export async function tenantMiddleware(c: Context<{ Bindings: Env; Variables: an
     customerId = as === 'customer' ? (c.req.header('x-view-customer') || null) : null;
   }
   if (role === 'customer' && !customerId) return c.json({ error: viewing ? 'Pick which customer to view as.' : `Your sign-in is waiting for access. An owner at ${m.name} needs to link it to your company in Team and roles.`, pending: !viewing }, 403);
-  const t: Tenant = { company: { id: m.id, name: m.name, timezone: m.timezone }, role, personId, customerId, viewing, db, settings, actor: user.name || user.email, ...(Number(m.free ?? 0) ? { free: true } : {}) };
+  const given = readGiven((m as any).access, role);
+  const t: Tenant = { company: { id: m.id, name: m.name, timezone: m.timezone }, role, personId, customerId, viewing, db, settings, actor: user.name || user.email, userId: user.id, ...(Object.keys(given).length ? { given } : {}), ...(Number(m.free ?? 0) ? { free: true } : {}) };
   const stop = await billingStop(c.env, t, c.req.method, c.req.path);
   if (stop) return c.json(stop, 402);
   c.set('tenant', t); moneyIs(settings);

@@ -8,6 +8,14 @@ import { can, need, type Role } from './ops/tenant';
 import { localToday } from './ops/sample';
 import { isGuest } from './guest';
 import { keepCopy, versionFor, noteRestore, insertRow } from './ops/versions';
+import { isShown, ownerOpens, readGiven, type Given } from './ops/given';
+
+/** Dashboards this person may open (including those shared with their role or granted explicitly). */
+export async function dashesFor(env: Env, t: { company: { id: string }; role: string; given?: Given }, me: string): Promise<any[]> {
+  if (t.role === 'customer') return [];
+  const rows = (await env.DB.prepare(`SELECT d.*, m.role AS maker FROM dashboards d LEFT JOIN memberships m ON m.user_id=d.user_id AND m.company_id=d.company_id WHERE d.company_id=? AND d.mode='team' ORDER BY d.created_at`).bind(t.company.id).all<any>()).results;
+  return rows.filter(d => me && d.user_id === me || d.shared_role && d.shared_role === t.role || d.maker === 'owner' && (t.role === 'owner' ? ownerOpens(t.given, `dash:${d.id}`) : t.given?.all) || isShown({ things: t.given?.things }, `dash:${d.id}`));
+}
 
 type Ctx = Context<{ Bindings: Env; Variables: any }>;
 export const dash = new Hono<{ Bindings: Env; Variables: any }>();

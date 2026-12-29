@@ -106,24 +106,24 @@ The server makes its own tables on an empty database.
 | **Core workspace** | Included (20+ business modules) | Every ready-made screen | Every ready-made screen |
 | **Custom lists, calculators &amp; dashboards** | Included | Included | Included |
 | **Server-enforced RBAC &amp; version history** | Included | Included | Included |
-| **Remote API / MCP / OAuth &amp; own-Claude MCP** | Included (bring your own app creds) | Included (bring your own app creds) | Included |
+| **Remote API / MCP / OAuth &amp; own-Claude MCP** | Included (`/mcp` v2 + `/mcp/v1`, bring your own app creds) | Included (bring your own app creds) | Included |
 | **Zero-AI mode** | Included | Included | Optional |
 | **BYO OpenAI / Anthropic API key** | Included (AES-GCM encrypted, zero fallback) | Included (zero markup, zero fallback) | Optional (kept when upgrading) |
 | **Local models (Ollama)** | Experimental, for questions only ([what it can and can't do](#a-model-on-your-own-computer-ollama)) | Not live yet (testing) | Not included |
 | **Frontier AI built in** | Not included | Not included | GPT-6 Luna / Sol / Astra + Claude backup |
-| **Cloud custom tool &amp; film builder** | Not included | Not included | Included (monthly build credit = plan price) |
+| **Custom tool &amp; app builder** | Local Docker runner (`BUILDER_RUNNER=docker`, `BUILDER_DOCKER_IMAGE` from `builder/Dockerfile`); no cloud GPU films | Not included | Managed cloud sandboxes &amp; GPU films (monthly build credit = plan price) |
 | **Hosted web search &amp; page screenshots** | Not included (BYO key only) | Not included | Included |
 | **Transcription &amp; managed phone / SMS / AI line** | Not included | Not included | Included on Pro &amp; Max |
 
 <sub><sup>1</sup> 3 days free, then first month half price through January 31, 2027. Starter $29, Pro $129, Max $399 CAD/person/mo; no company minimum. &nbsp;<sup>2</sup> Customer portal guests do not count toward the 3-person cap.</sub>
 
-> **Cloud-only features &amp; DIY alternatives:** Only the core workspace is open source. See **[CLOUD_FEATURES_AND_ALTERNATIVES.md](CLOUD_FEATURES_AND_ALTERNATIVES.md)** for the exact list of all 12 features kept in OSMOSIS Cloud plus independent self-hosted alternatives you can wire up yourself.
+> **Cloud-only features &amp; DIY alternatives:** See **[CLOUD_FEATURES_AND_ALTERNATIVES.md](CLOUD_FEATURES_AND_ALTERNATIVES.md)** for the exact list of features kept in OSMOSIS Cloud (managed sandboxes, GPU films, hosted search, telephony, billing) plus independent self-hosted alternatives you can wire up yourself.
 
 ---
 
-## Made with OSMOSIS Cloud
+## Made with OSMOSIS
 
-Tools people described in a sentence and OSMOSIS Cloud built. The builder is part of the paid cloud, not of this repository.
+Tools people described in a sentence and OSMOSIS built. On self-hosted servers, build custom tools locally inside an isolated Docker container (`docker build -t ops-builder:local builder`, then set `BUILDER_RUNNER=docker` and `BUILDER_DOCKER_IMAGE=ops-builder:local` in `.env` with your own OpenAI or Anthropic key). Managed cloud sandboxes and GPU film rendering are part of OSMOSIS Cloud.
 
 <table>
   <tr>

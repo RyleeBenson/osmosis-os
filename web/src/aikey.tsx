@@ -62,7 +62,7 @@ export function AiKeyCard() {
 }
 
 /** In place of the Ask bar on Home while there is no AI: one line for the owner, nothing for anyone else. */
-export function NoAiLine() {
+export function NoAiLine(_props: { fresh?: boolean } = {}) {
   const { meta } = useMeta(); if (meta?.role !== 'owner' || meta.viewing) return null;
   return <div className="no-ai"><span><b>{AGENT} is off.</b> Your records, jobs, invoices and files all work without it. Add your own OpenAI or Anthropic key to switch it on.</span><Link to="/settings#ai-key" className="btn ghost sm">Add your key</Link></div>;
 }
