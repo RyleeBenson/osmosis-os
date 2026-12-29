@@ -41,6 +41,20 @@ const TICKET_MS = 15 * 60_000;
 const DOWNLOAD_MS = 10 * 60_000;
 const INLINE_MAX = 1_200_000; // ~1.2 MB base64 (~900 KB raw file)
 const PROGRAM = /\.(exe|msi|msix|bat|cmd|com|scr|pif|cpl|vbs?|vbe|jse?|mjs|wsf|wsh|hta|ps1|psm1|jar|app|dmg|pkg|deb|rpm|apk|ipa|sh|command|reg|lnk|iso|img|html?|xhtml)$/i;
+/** Friendly MIME type shown on upload ticket metadata (browser serving stays restricted by uploads.ts + nosniff). */
+const TICKET_MIME: Record<string, string> = {
+  csv: 'text/csv', txt: 'text/plain', md: 'text/markdown', json: 'application/json', xml: 'application/xml',
+  doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  zip: 'application/zip', svg: 'image/svg+xml',
+};
+const ticketMime = (name: string) => {
+  const m = typeOf(name);
+  if (m !== 'application/octet-stream') return m;
+  const e = /\.([a-z0-9]{1,8})$/i.exec(name)?.[1]?.toLowerCase() ?? '';
+  return TICKET_MIME[e] ?? m;
+};
 const nowIso = () => new Date().toISOString();
 const secret = () => {
   let s = '';
@@ -601,7 +615,7 @@ export function registerExtraMcpTools(s: McpServer, ctx: ExtraCtx) {
             upload_id: id,
             name,
             size,
-            mime: typeOf(name),
+            mime: ticketMime(name),
             upload_url: `${at}/api/mcp-upload/${token}`,
             browser_upload_url: `${at}/upload/${token}`,
             target_label: target.folder_id ? `Folder ${target.folder_id}` : target.attach_owner ? `${target.attach_owner} ${target.attach_id}` : 'Files',
