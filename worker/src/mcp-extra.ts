@@ -102,6 +102,26 @@ async function executePreparedChange(app: Hono<any>, env: Env, executionCtx: any
   return d;
 }
 
+/** Build a reversible undo snapshot reference for a newly applied change (auto-approved or inline-approved). */
+async function buildUndoRef(db: D1Database | null | undefined, beforeAt: string, method: unknown, path: unknown, resId: unknown): Promise<string> {
+  if (!db || !resId) return '';
+  const id = String(resId);
+  const vRow = await db.prepare('SELECT id FROM record_versions WHERE row_id=? AND at>=? ORDER BY at DESC LIMIT 1').bind(id, beforeAt).first<any>().catch(() => null);
+  if (vRow?.id) return JSON.stringify({ kind: 'version', id: vRow.id });
+  if (String(method || '') !== 'POST') return '';
+  const p = String(path || ''), rid = encodeURIComponent(id);
+  const delPath = /^\/api\/ops\/custom\/categories\/[^/]+\/records$/.test(p) ? `/api/ops/custom/records/${rid}`
+    : p === '/api/ops/files/folders' ? `/api/ops/files/folders/${rid}`
+    : /^\/api\/ops\/comments\/[^/]+\/[^/]+$/.test(p) ? `/api/ops/comments/${rid}`
+    : p === '/api/ops/prices' ? `/api/ops/prices/${rid}`
+    : p === '/api/ops/customers' ? `/api/ops/customers/${rid}`
+    : p === '/api/ops/sites' ? `/api/ops/sites/${rid}`
+    : p === '/api/ops/units' ? `/api/ops/units/${rid}`
+    : p === '/api/ops/people' ? `/api/ops/people/${rid}`
+    : p === '/api/ops/tasks' ? `/api/ops/tasks/${rid}` : '';
+  return delPath ? JSON.stringify({ kind: 'delete', path: delPath }) : '';
+}
+
 /** Register MCP Apps ui:// HTML resources on the /mcp server. */
 export function registerUiResources(s: McpServer) {
   for (const r of UI_RESOURCES) {
@@ -171,21 +191,29 @@ export function registerExtraMcpTools(s: McpServer, ctx: ExtraCtx) {
         const approve = a?.approve === true;
         const db = companyDb(env, st.binding);
         if (!db) throw new Error('Workspace database unavailable.');
-        let ids: string[] = [];
+        let rows: { id: string; title?: string; method?: string; path?: string }[] = [];
         if (p.b) {
-          ids = (await db.prepare("SELECT id FROM agent_changes WHERE batch_id=? AND user_id=? AND status='waiting' ORDER BY created_at").bind(p.b, g.user_id).all<any>()).results.map(x => String(x.id));
+          rows = (await db.prepare("SELECT id, title, method, path FROM agent_changes WHERE batch_id=? AND user_id=? AND status='waiting' ORDER BY created_at").bind(p.b, g.user_id).all<any>()).results.map(x => ({ id: String(x.id), title: String(x.title || ''), method: String(x.method || ''), path: String(x.path || '') }));
         } else if (p.ch) {
-          ids = [p.ch];
+          const one = await db.prepare('SELECT id, title, method, path FROM agent_changes WHERE id=? AND user_id=?').bind(p.ch, g.user_id).first<any>().catch(() => null);
+          rows = [{ id: p.ch, title: String(one?.title || ''), method: String(one?.method || ''), path: String(one?.path || '') }];
         }
-        if (!ids.length) return textOut({ saved: false, status: 'done', result_note: 'Already answered.' }, false, { saved: false, status: 'done', result_note: 'Already answered.' });
+        if (!rows.length) return textOut({ saved: false, status: 'done', result_note: 'Already answered.' }, false, { saved: false, status: 'done', result_note: 'Already answered.' });
         const done: any[] = [], errs: string[] = [];
-        for (const cid of ids) {
+        for (const ch of rows) {
           try {
-            const res = await executePreparedChange(app, env, c.executionCtx, headers, cid, approve);
-            done.push({ id: cid, ok: true, opens: res.opens || '' });
+            const beforeAt = nowIso();
+            const res = await executePreparedChange(app, env, c.executionCtx, headers, ch.id, approve);
+            const undoRef = approve ? await buildUndoRef(db, beforeAt, ch.method, ch.path, res.id) : '';
+            done.push({ id: ch.id, ok: true, opens: res.opens || '', undo: !!undoRef });
+            if (approve && undoRef && p.b) {
+              await note('osmosis_apply_decision', ch.title || `Inline approved ${ch.id}`, { batch_id: p.b, change_id: ch.id }, 'change', ch.id, '', '', { batch_id: p.b, undo_ref: undoRef });
+            }
           } catch (e: any) { errs.push(e.message); }
         }
-        await note('osmosis_apply_decision', approve ? `Inline approved ${done.length} item(s)` : `Inline declined ${done.length} item(s)`, { batch_id: p.b || '', change_id: p.ch || '', errs }, 'change', p.ch || '', errs.join('; '), '', { batch_id: p.b || '' });
+        if (!approve || !p.b || !done.some(x => x.undo) || errs.length) {
+          await note('osmosis_apply_decision', approve ? `Inline approved ${done.length} item(s)` : `Inline declined ${done.length} item(s)`, { batch_id: p.b || '', change_id: p.ch || '', errs }, 'change', p.ch || '', errs.join('; '), '', { batch_id: p.b || '' });
+        }
         const payload = {
           saved: approve && done.length > 0 && errs.length === 0,
           status: approve ? (errs.length ? 'partial' : 'done') : 'dropped',
@@ -816,20 +844,7 @@ export function registerExtraMcpTools(s: McpServer, ctx: ExtraCtx) {
             if (wantAuto && lowRisk) {
               const beforeAt = nowIso();
               const res = await executePreparedChange(app, env, c.executionCtx, headers, ch.id, true);
-              let undoRef = '';
-              if (db && res.id) {
-                const vRow = await db.prepare('SELECT id FROM record_versions WHERE row_id=? AND at>=? ORDER BY at DESC LIMIT 1').bind(String(res.id), beforeAt).first<any>().catch(() => null);
-                if (vRow?.id) {
-                  undoRef = JSON.stringify({ kind: 'version', id: vRow.id });
-                } else if (ch.method === 'POST') {
-                  const p = String(ch.path || ''), rid = encodeURIComponent(String(res.id));
-                  const delPath = /^\/api\/ops\/custom\/categories\/[^/]+\/records$/.test(p) ? `/api/ops/custom/records/${rid}`
-                    : p === '/api/ops/files/folders' ? `/api/ops/files/folders/${rid}`
-                    : /^\/api\/ops\/comments\/[^/]+\/[^/]+$/.test(p) ? `/api/ops/comments/${rid}`
-                    : p === '/api/ops/prices' ? `/api/ops/prices/${rid}` : '';
-                  if (delPath) undoRef = JSON.stringify({ kind: 'delete', path: delPath });
-                }
-              }
+              const undoRef = await buildUndoRef(db, beforeAt, ch.method, ch.path, res.id);
               await note('prepare_batch', ch.title, item, 'direct', ch.id, '', ch.needs || '', { batch_id: batchId, auto: 'low_risk', undo_ref: undoRef });
               applied.push({ id: ch.id, title: ch.title, saved: true, undo: !!undoRef });
             } else {
@@ -863,8 +878,8 @@ export function registerExtraMcpTools(s: McpServer, ctx: ExtraCtx) {
     });
 
     s.registerTool('undo_batch', {
-      title: 'Undo auto-approved batch',
-      description: 'Restore earlier versions saved before a recent auto-approved batch run by this connection.',
+      title: 'Undo recent batch',
+      description: 'Restore earlier versions or remove newly created rows from a recent auto-approved or inline-approved batch run by this connection.',
       inputSchema: fromJsonSchema({ type: 'object', properties: { batch_id: { type: 'string' } }, required: ['batch_id'] }, openCheck()),
       annotations: { title: 'Undo batch', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     }, async (a: any) => {
