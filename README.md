@@ -9,6 +9,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GNU%20AGPLv3-1B2FC4.svg" alt="License: GNU AGPLv3"></a>
   <a href="https://serviceroad.ca/open-source/"><img src="https://img.shields.io/badge/web-serviceroad.ca%2Fopen--source-090B1A.svg" alt="Open Source & Free Tier"></a>
   <a href="https://github.com/RyleeBenson/serviceroad-desktop"><img src="https://img.shields.io/badge/desktop-Mac%20%26%20Windows-2E365C.svg" alt="Desktop Companion"></a>
+  <a href="https://claude.ai/directory/osmosis"><img src="https://img.shields.io/badge/Claude%20Directory-Live-1B2FC4.svg" alt="OSMOSIS in the Claude Directory"></a>
 </p>
 
 <p align="center">
